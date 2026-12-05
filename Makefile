@@ -1,5 +1,7 @@
 # Boot chain (addresses in layout.mk):
-#   bootloader-jmp/bl.bin                -> 0x14000000
+#   bootloader-jmp/bl-14000000.bin       -> 0x14000000
+#   (bootloader-jmp/bl-10000000.bin is the same loader for local SRAM; not
+#   in the flash image)
 #   bootloader-main/blmain.bin           -> BLMAIN_BASE
 #   bootloader-app/bootloader-app.bin    -> BLAPP_BASE
 #   app-1/app-1.bin                      -> APP_SLOT_BASE, uploaded over USB
@@ -18,7 +20,7 @@ stages:
 
 $(FLASH_IMAGE): stages tools/mkflash.py layout.mk
 	python3 tools/mkflash.py $@ 0x14000000 $(SPIFI_SIZE) \
-	    0x14000000:bootloader-jmp/bl.bin:0x10000 \
+	    0x14000000:bootloader-jmp/bl-14000000.bin:0x10000 \
 	    $(BLMAIN_BASE):bootloader-main/blmain.bin:0x10000 \
 	    $(BLAPP_BASE):bootloader-app/bootloader-app.bin:0x10000
 

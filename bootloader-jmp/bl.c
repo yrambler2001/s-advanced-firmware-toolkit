@@ -1,14 +1,18 @@
 /*
- * bootloader-jmp: stage 1 for the LPC4330, booted from SPIFI flash.
+ * bootloader-jmp: stage 1 for the LPC4330. It jumps to bootloader-main's
+ * reset handler, word 1 of the vector table at BLMAIN_BASE (layout.mk,
+ * 0x14330000), and sets nothing up: stack pointer, VTOR etc. are the next
+ * stage's job. It is meant to be written once and rarely touched again.
  *
- *   Boot ROM --> 0x14000000  this: jump to the next stage's reset handler
- *                    |
- *                    +-----> BLMAIN_BASE  bootloader-main vector table; word 1
- *                                         (BLMAIN_BASE + 4) = its reset handler
+ * The same code is built for each address that has a bl-<ADDR>.ld:
  *
- * BLMAIN_BASE comes from layout.mk (0x14330000). This stage sets nothing up.
- * Stack pointer, VTOR, etc. are the next stage's job. It is meant to be
- * written once and rarely touched again.
+ *   0x14000000  SPIFI flash block 0: the boot ROM starts it
+ *   0x10000000  local SRAM: whatever copies it there starts it, with the
+ *               SPIFI flash already readable (memory mode)
+ *
+ *   0x14000000 / 0x10000000  this
+ *        |
+ *        +--> *(BLMAIN_BASE + 4)  bootloader-main's reset handler
  */
 #include <stdint.h>
 
@@ -44,5 +48,5 @@ static const vec_t vectors[8] = {
     Fault_Handler,      /* MemManage  */
     Fault_Handler,      /* BusFault   */
     Fault_Handler,      /* UsageFault */
-    0,                  /* checksum, filled in by tools/cksum.py */
+    0,                  /* checksum, filled in by tools/post.py */
 };

@@ -4,6 +4,7 @@
 *.map
 *.lst
 *.o
+bootloader-jmp/bl-*.h
 
 # tools/usb.sh's private Python environment
 tools/.venv/

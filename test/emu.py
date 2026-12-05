@@ -4,6 +4,8 @@
   boot ROM -> bootloader-jmp (0x14000000) -> bootloader-main (BLMAIN_BASE)
            -> bootloader-app (BLAPP_BASE) --"boot"--> app slot (APP_SLOT_BASE)
 
+and bootloader-jmp's SRAM build (0x10000000) in place of the first step.
+
 (addresses from layout.mk)
 
 LPC4330 pieces modelled:
@@ -46,8 +48,10 @@ def u32(uc, addr):
     return struct.unpack("<I", uc.mem_read(addr, 4))[0]
 
 
-def run(bl, blmain, blapp, slot=None, stop_at=None, image=None):
-    """Boot from the given parts, or from a whole flash `image` if given."""
+def run(bl, blmain, blapp, slot=None, stop_at=None, image=None, ram=None):
+    """Boot from the given parts, or from a whole flash `image` if given.
+    With `ram`, start that loader from local SRAM (0x10000000) instead of
+    flash block 0, as if something had copied it there."""
     if image is not None:
         assert len(image) == FLASH_SIZE
         flash = bytearray(image)
@@ -70,6 +74,8 @@ def run(bl, blmain, blapp, slot=None, stop_at=None, image=None):
     uc.mem_write(ALIAS, bytes(flash))
     uc.mem_write(0, bytes(flash))                     # shadow -> 0x14000000
     uc.mem_write(M4MEMMAP, struct.pack("<I", SPIFI))
+    if ram is not None:
+        uc.mem_write(0x10000000, bytes(ram))
 
     out = {"result": "timeout", "memmap_writes": [], "entered": {}}
 
@@ -101,7 +107,7 @@ def run(bl, blmain, blapp, slot=None, stop_at=None, image=None):
     uc.hook_add(UC_HOOK_MEM_WRITE, on_memmap, begin=M4MEMMAP, end=M4MEMMAP + 3)
     uc.hook_add(UC_HOOK_CODE, on_code)
 
-    sp, pc = struct.unpack_from("<2I", bl, 0)
+    sp, pc = struct.unpack_from("<2I", ram if ram is not None else bl, 0)
     uc.reg_write(A.UC_ARM_REG_SP, sp)
     try:
         uc.emu_start(pc | 1, 0, count=10000)
@@ -112,7 +118,8 @@ def run(bl, blmain, blapp, slot=None, stop_at=None, image=None):
 
 def main():
     rd = lambda p: (ROOT / p).read_bytes()
-    bl, blm = rd("bootloader-jmp/bl.bin"), rd("bootloader-main/blmain.bin")
+    bl, blm = rd("bootloader-jmp/bl-14000000.bin"), rd("bootloader-main/blmain.bin")
+    bl_ram = rd("bootloader-jmp/bl-10000000.bin")
     blapp, app1 = rd("bootloader-app/bootloader-app.bin"), rd("app-1/app-1.bin")
     probe = {k: rd(f"test/probe_{k}.bin") for k in ("blapp", "shadow", "wrong", "slot")}
     handoff = rd("test/handoff.bin")
@@ -213,6 +220,25 @@ def main():
           and reset_like(a, blapp_sp) and a.get("vtor") == BLAPP
           and image[OFF["slot"] : OFF["slot"] + SLOT_SIZE] == b"\xff" * SLOT_SIZE,
           f"Reset_Handler @0x{r.get('at', 0):08X}, app slot erased")
+
+    # 11. bootloader-jmp's SRAM build, started at 0x10000000 with flash block 0
+    #     erased, reaches bootloader-app the same way.
+    r = run(None, blm, blapp, stop_at="blapp", ram=bl_ram)
+    m, a = r["entered"].get("blmain", {}), r["entered"].get("blapp", {})
+    check("bl-10000000 from SRAM -> bootloader-app entry",
+          r["result"] == "blapp entered" and r["at"] == blapp_reset & ~1
+          and m.get("vtor") == 0 and reset_like(a, blapp_sp) and a.get("vtor") == BLAPP,
+          f"bootloader-main entered from SRAM, Reset_Handler @0x{r.get('at', 0):08X}")
+
+    # 12. Both stage-1 builds are the same code: only the vector table differs,
+    #     by the link address, and both checksums hold.
+    delta = 0x14000000 - 0x10000000
+    v14, v10 = struct.unpack_from("<8I", bl), struct.unpack_from("<8I", bl_ram)
+    check("bl-14000000 / bl-10000000 are the same code",
+          len(bl) == len(bl_ram) and bl[0x20:] == bl_ram[0x20:]
+          and v14[0] == v10[0] and all(a - b == delta for a, b in zip(v14[1:7], v10[1:7]))
+          and sum(v14) & 0xFFFFFFFF == 0 and sum(v10) & 0xFFFFFFFF == 0,
+          f"{len(bl)} bytes each, code from 0x20 identical")
 
     print("all passed" if not failures else f"{failures} FAILED")
     return 1 if failures else 0

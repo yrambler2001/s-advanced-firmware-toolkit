@@ -2,7 +2,7 @@
 
 ```
 SPIFI flash                                         CPU address
-0x000000  bootloader-jmp/bl.bin               46 B  0x14000000  <- boot ROM starts here
+0x000000  bootloader-jmp/bl-14000000.bin      46 B  0x14000000  <- boot ROM starts here
    ...    free
 0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
 0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
@@ -69,6 +69,7 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `usb-read.sh OUT [ADDR LEN]` | USB: read the flash (default all 4 MB, about 20 s) into a file; ADDR/LEN in 64 KB blocks |
 | `upload-app.sh [FILE]` | USB: write an image into the app slot, `boot` it, wait for its `version` reply. Default: builds and sends app-1 |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
+| `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
 | `status.sh` | J-Link, no halt: running image, uptime, core/fault state, flash mode, USB state, leftover breakpoints |
 | `reset.sh` | J-Link: reset and run (always lands in bootloader-app) |
 | `clear-debug.sh` | J-Link: clear breakpoints/watchpoints/vector catch left by a debug session |
@@ -89,6 +90,27 @@ arguments it gives an interactive prompt, where `write FILE`,
 `BLMAIN_BASE + 4` (`0x14330004`, bootloader-main's reset handler). It has
 no checks and changes no registers. It rarely needs rewriting: only when
 bootloader-main moves.
+
+One source (`bl.c`, `bl.ld`) is built once for each `bl-<ADDR>.ld`. The
+code is the same in each build; only the vector table differs:
+
+| build | runs from | for |
+|---|---|---|
+| `bl-14000000` | SPIFI flash block 0 | the boot ROM starts it; it's the one in `flash-4mb.bin` |
+| `bl-10000000` | local SRAM at `0x10000000` | something else copies it there and starts it, with the flash already readable (memory mode) |
+
+Each build gives:
+- `bl-<ADDR>.elf`;
+- `.bin`, with the vector checksum at `0x1C` filled in;
+- `.lst`;
+- `.h`: the `.bin` as `bootloader_jmp_<addr>_bytes[]`, plus its address,
+  `BLMAIN_BASE` and SHA256.
+
+`tools/post.py` does the checksum, the vector checks and the header.
+
+The compiler is Zig 0.17.1 (clang 22.1.8), not arm-none-eabi-gcc. It's
+pinned so the bytes come out the same on every machine, and
+`tools/zig.sh` installs it into `tools/.venv` on first use.
 
 **`bootloader-main/`**, stage 2. It sets its own SP and VTOR, checks
 bootloader-app's vector table and starts it as if from reset: `MSP` = word 0,
@@ -194,6 +216,10 @@ make            # all four images + flash-4mb.bin (tools/mkflash.py)
 make test       # boot chain in Unicorn (pip install unicorn)
 ```
 
+`make` needs `arm-none-eabi-gcc` and `python3`. The first build also
+downloads Zig for bootloader-jmp (`pip install ziglang==0.17.1` into
+`tools/.venv`, about 50 MB).
+
 The emulator has no clocks, USB or flash writing. It checks:
 
 - the loader logic with probe images (`test/probe.c`);
@@ -201,7 +227,9 @@ The emulator has no clocks, USB or flash writing. It checks:
   (`test/handoff.c`);
 - the real bootloader-app up to its first instruction;
 - that `app-1.bin` passes the vector check;
-- that `flash-4mb.bin` itself boots to bootloader-app with the app slot empty.
+- that `flash-4mb.bin` itself boots to bootloader-app with the app slot empty;
+- bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
+  erased, and that both of its builds are the same code.
 
 ## Gotchas
 
@@ -214,7 +242,10 @@ The emulator has no clocks, USB or flash writing. It checks:
   - `program` of free blocks, of the boot blocks and of bootloader-app
     itself.
 
-  Other flash chips are untested.
+  Other flash chips are untested. bootloader-jmp's Zig build (`bl-14000000`
+  in block 0, `bl-10000000` from SRAM) has only run in the emulator so far;
+  the board was last flashed with its earlier arm-none-eabi-gcc build, the
+  same jump in different instructions.
 * **USB SET_ADDRESS.** TinyUSB's ChipIdea driver writes DEVICEADDR after
   queuing the status ZLP. Running from SPIFI that's too late, and macOS failed
   enumeration with "transaction error" on the first request to the new
@@ -248,6 +279,6 @@ The emulator has no clocks, USB or flash writing. It checks:
 * **Flash size.** The layout assumes a 4 MB part (`SPIFI_SIZE`). On a
   smaller chip, addresses wrap silently. Writes check the size the ROM
   driver reports.
-* **Checksum.** `bootloader-jmp/tools/cksum.py` writes the LPC vector
+* **Checksum.** `bootloader-jmp/tools/post.py` writes the LPC vector
   checksum at `0x1C` of stage 1. I'm not sure the SPIFI boot path checks it,
   but it does no harm.
