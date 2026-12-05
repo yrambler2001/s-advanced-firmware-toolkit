@@ -1,5 +1,5 @@
 /*
- * app-1: the application in the app slot (0x14300000). bootloader-app
+ * app-1: the application in the app slot (APP_SLOT_BASE). bootloader-app
  * writes it there and starts it. It brings up its own USB CDC serial port
  * (USB ID cafe:4002, so the PC can tell it from bootloader-app's cafe:4001).
  *

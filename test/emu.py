@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Run the boot chain in Unicorn (Cortex-M4) and check each handoff.
 
-  boot ROM -> bootloader-jmp (0x14000000) -> bootloader-main (0x142E0000)
-           -> bootloader-app (0x142F0000) --"boot"--> app slot (0x14300000)
+  boot ROM -> bootloader-jmp (0x14000000) -> bootloader-main (BLMAIN_BASE)
+           -> bootloader-app (BLAPP_BASE) --"boot"--> app slot (APP_SLOT_BASE)
+
+(addresses from layout.mk)
 
 LPC4330 pieces modelled:
   * SPIFI flash at 0x14000000 and its alias at 0x80000000
@@ -14,6 +16,7 @@ with SP and PC from the first two flash words), clocks, USB and flash
 writing. So loader logic is checked with small probe images (probe.c,
 handoff.c), and the real bootloader-app only up to its first instruction.
 """
+import re
 import struct
 import sys
 from pathlib import Path
@@ -23,11 +26,18 @@ from unicorn import (UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE,
 from unicorn import arm_const as A
 
 ROOT = Path(__file__).resolve().parent.parent
-FLASH_SIZE = 0x400000
+LAYOUT = {m[1]: int(m[2], 16) for m in re.finditer(
+    r"^(\w+)\s*:?=\s*(0x[0-9A-Fa-f]+)", (ROOT / "layout.mk").read_text(), re.M)}
+FLASH_SIZE = LAYOUT["SPIFI_SIZE"]
 SPIFI, ALIAS, CREG, SCS = 0x14000000, 0x80000000, 0x40043000, 0xE000E000
-OFF = {"blmain": 0x2E0000, "blapp": 0x2F0000, "slot": 0x300000}
-BLMAIN, BLAPP, SLOT = (SPIFI + OFF[k] for k in ("blmain", "blapp", "slot"))
-SLOT_SIZE = 0x10000
+BLMAIN, BLAPP, SLOT = LAYOUT["BLMAIN_BASE"], LAYOUT["BLAPP_BASE"], LAYOUT["APP_SLOT_BASE"]
+OFF = {"blmain": BLMAIN - SPIFI, "blapp": BLAPP - SPIFI, "slot": SLOT - SPIFI}
+SLOT_SIZE = BLOCK = 0x10000
+
+
+def within(addr, base):
+    """Is addr inside the 64 KB block at base?"""
+    return base <= addr < base + BLOCK
 M4MEMMAP, VTOR = 0x40043100, 0xE000ED08
 MAGIC = 0xA990C0DE
 
@@ -122,7 +132,7 @@ def main():
     r = run(bl, blm, probe["blapp"])
     m, a = r["entered"].get("blmain", {}), r["entered"].get("blapp", {})
     check("jmp -> main -> bootloader-app slot",
-          r["result"] == "asleep" and BLAPP <= r["at"] < SLOT and m.get("vtor") == 0
+          r["result"] == "asleep" and within(r["at"], BLAPP) and m.get("vtor") == 0
           and reset_like(a, probe_sp) and a.get("vtor") == BLAPP
           and r["magic"] == MAGIC and r["memmap"] == SPIFI and not r["memmap_writes"],
           f"entered with MSP=0x{a.get('msp', 0):08X} VTOR=0x{a.get('vtor', 0):08X} "
@@ -140,14 +150,14 @@ def main():
     # 3. Wrongly linked image: refused.
     r = run(bl, blm, probe["wrong"])
     check("image linked for 0x14000000 -> refused",
-          r["result"] == "asleep" and BLMAIN <= r["at"] < BLAPP and "blapp" not in r["entered"],
+          r["result"] == "asleep" and within(r["at"], BLMAIN) and "blapp" not in r["entered"],
           f"parked in bootloader-main @0x{r.get('at', 0):08X}")
 
     # 4. bootloader-app erased, valid image in the app slot: still never booted
     #    by bootloader-main (only bootloader-app's "boot" starts it).
     r = run(bl, blm, None, slot=probe["slot"])
     check("bootloader-app erased -> app slot NOT booted",
-          r["result"] == "asleep" and BLMAIN <= r["at"] < BLAPP and "slot" not in r["entered"],
+          r["result"] == "asleep" and within(r["at"], BLMAIN) and "slot" not in r["entered"],
           f"parked in bootloader-main @0x{r.get('at', 0):08X}")
 
     # 5. No bootloader-main: stage 1 branches to 0xFFFFFFFE and faults (on
@@ -168,12 +178,12 @@ def main():
           f"Reset_Handler @0x{r.get('at', 0):08X} MSP=0x{a.get('msp', 0):08X} "
           f"VTOR=0x{a.get('vtor', 0):08X}")
 
-    # 7. "boot": start_image(0x14300000) from 0x142F0000 (handoff.c), probe in
-    #    the app slot.
+    # 7. "boot": start_image(APP_SLOT_BASE) from BLAPP_BASE (handoff.c), probe
+    #    in the app slot.
     r = run(bl, blm, handoff, slot=probe["slot"])
     s = r["entered"].get("slot", {})
-    check("start_image from 0x142F0000 -> app slot",
-          r["result"] == "asleep" and SLOT <= r["at"] < SLOT + SLOT_SIZE
+    check(f"start_image from 0x{BLAPP:08X} -> app slot",
+          r["result"] == "asleep" and within(r["at"], SLOT)
           and reset_like(s, probe_sp) and s.get("vtor") == SLOT and r["magic"] == MAGIC
           and not r["memmap_writes"],
           f"slot entered with MSP=0x{s.get('msp', 0):08X} VTOR=0x{s.get('vtor', 0):08X}; "
@@ -182,14 +192,14 @@ def main():
     # 8. "boot" with an empty app slot: start_image returns, nothing jumps.
     r = run(bl, blm, handoff, slot=None)
     check("start_image with empty app slot -> refused",
-          r["result"] == "asleep" and BLAPP <= r["at"] < SLOT and "slot" not in r["entered"],
+          r["result"] == "asleep" and within(r["at"], BLAPP) and "slot" not in r["entered"],
           f"stays in caller @0x{r.get('at', 0):08X}")
 
     # 9. app-1.bin passes the same vector check "write" and "boot" apply.
     sp, pc = struct.unpack_from("<2I", app1, 0)
     sp_ok = sp % 4 == 0 and 0x10000000 < sp <= 0x10020000
     pc_ok = pc & 1 and SLOT <= (pc & ~1) < SLOT + SLOT_SIZE
-    check("app-1.bin is bootable from 0x14300000",
+    check(f"app-1.bin is bootable from 0x{SLOT:08X}",
           sp_ok and pc_ok and len(app1) <= SLOT_SIZE,
           f"SP=0x{sp:08X} reset=0x{pc:08X} size={len(app1)}")
 

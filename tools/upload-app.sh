@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Upload an image into the app slot (0x14300000) over USB, start it, and
-# ask it for its version.
+# Upload an image into the app slot (APP_SLOT_BASE in layout.mk, 0x14350000)
+# over USB, start it, and ask it for its version.
 #
 #   tools/upload-app.sh               # make app-1, upload app-1/app-1.bin
-#   tools/upload-app.sh FILE          # any slot image (linked for 0x14300000)
+#   tools/upload-app.sh FILE          # any slot image linked for the app slot
 #
 # bootloader-app must be running: after a reset or power-up it always is.
 set -euo pipefail

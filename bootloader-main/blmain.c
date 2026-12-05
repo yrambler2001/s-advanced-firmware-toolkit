@@ -1,8 +1,8 @@
 /*
- * bootloader-main: stage 2, at 0x142E0000 (SPIFI flash offset 0x2E0000).
+ * bootloader-main: stage 2, at BLMAIN_BASE (layout.mk).
  *
- *   boot ROM -> bootloader-jmp (0x14000000) -> this (0x142E0000)
- *            -> bootloader-app (0x142F0000), always
+ *   boot ROM -> bootloader-jmp (0x14000000) -> this (BLMAIN_BASE)
+ *            -> bootloader-app (BLAPP_BASE), always
  *
  * Stage 1 only branched here, so this sets up its own SP and VTOR first.
  * It then checks bootloader-app's vector table and starts it as if from
@@ -15,15 +15,8 @@
 #include <stdint.h>
 #include "boot_common.h"
 
-#ifndef SELF_OFFSET
-#define SELF_OFFSET  0x002E0000u   /* where this stage sits (must match the link) */
-#endif
-#define SELF_BASE    (SPIFI_BASE + SELF_OFFSET)
-
-/* 4 KB covers both the M4MEMMAP granularity and VTOR alignment. */
-_Static_assert(((BLAPP_BASE | APP_SLOT_BASE) & 0xFFFu) == 0, "images must be 4 KB aligned");
-_Static_assert(BLAPP_BASE >= SELF_BASE + 0x10000u, "bootloader-app overlaps bootloader-main");
-_Static_assert(APP_SLOT_BASE >= BLAPP_BASE + BLAPP_SIZE, "app slot overlaps bootloader-app");
+/* boot_common.h checks the layout: every image has a 64 KB block of its
+ * own, which also covers the M4MEMMAP granularity and VTOR alignment. */
 
 typedef void (*vec_t)(void);
 extern uint32_t _estack;
@@ -57,7 +50,7 @@ static void Fault_Handler(void)
         ;
 }
 
-/* Word 1 is what stage 1 reads (0x142E0004). */
+/* Word 1 is what stage 1 reads (BLMAIN_BASE + 4). */
 __attribute__((section(".vectors"), used))
 const vec_t vectors[16] = {
     (vec_t)&_estack,

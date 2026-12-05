@@ -59,20 +59,28 @@ void usbcdc_stop(void)
 
 /* ---- Output ----------------------------------------------------------- */
 
-void usbcdc_put(const char *s)
+void usbcdc_write(const void *data, uint32_t len)
 {
-    size_t n = strlen(s);
-    while (n) {
-        uint32_t w = tud_cdc_write(s, (uint32_t)n);
-        s += w;
-        n -= w;
-        if (n) {
+    const uint8_t *p = data;
+    while (len) {
+        /* TinyUSB truncates the count to 16 bits (65536 -> 0): hand it
+         * pieces no bigger than its FIFO. */
+        uint32_t n = len < CFG_TUD_CDC_TX_BUFSIZE ? len : CFG_TUD_CDC_TX_BUFSIZE;
+        uint32_t w = tud_cdc_write(p, n);
+        p += w;
+        len -= w;
+        if (len) {
             tud_cdc_write_flush();
             tud_task();
             if (!tud_cdc_connected())
                 return;
         }
     }
+}
+
+void usbcdc_put(const char *s)
+{
+    usbcdc_write(s, (uint32_t)strlen(s));
 }
 
 void usbcdc_put_u32(uint32_t v)

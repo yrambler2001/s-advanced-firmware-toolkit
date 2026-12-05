@@ -18,9 +18,10 @@ void usbcdc_idle(void);
  * starting another image. */
 void usbcdc_stop(void);
 
-/* Output. put() blocks while the TX FIFO is full but gives up if the host
- * closes the port. flush() pushes buffered output to the host. */
+/* Output. put() and write() block while the TX FIFO is full but give up if
+ * the host closes the port. flush() pushes buffered output to the host. */
 void usbcdc_put(const char *s);
+void usbcdc_write(const void *data, uint32_t len);     /* raw bytes */
 void usbcdc_put_u32(uint32_t v);        /* decimal              */
 void usbcdc_put_hex32(uint32_t v);      /* 8 hex digits, no 0x  */
 void usbcdc_flush(void);

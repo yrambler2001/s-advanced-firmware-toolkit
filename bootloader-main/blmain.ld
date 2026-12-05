@@ -1,10 +1,10 @@
 /*
- * bootloader-main: runs in place from its own 64 KB slot. The Makefile passes
- * SELF_ORIGIN; 0x142E0000 is the default.
+ * bootloader-main: runs in place from its own 64 KB block. The Makefile passes
+ * SELF_ORIGIN (BLMAIN_BASE from layout.mk).
  */
 MEMORY
 {
-  FLASH (rx)  : ORIGIN = DEFINED(SELF_ORIGIN) ? SELF_ORIGIN : 0x142E0000, LENGTH = 64K
+  FLASH (rx)  : ORIGIN = SELF_ORIGIN, LENGTH = 64K
   RAM   (rwx) : ORIGIN = 0x10000000, LENGTH = 128K
 }
 

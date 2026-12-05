@@ -4,16 +4,16 @@ OBJCOPY := $(CROSS)objcopy
 OBJDUMP := $(CROSS)objdump
 SIZE    := $(CROSS)size
 
-TARGET_OFFSET ?= 0x002E0000
+include ../layout.mk
 
 CFLAGS  := -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -std=c11 \
            -ffreestanding -fno-common -ffunction-sections -Wall -Wextra \
-           -DTARGET_OFFSET=$(TARGET_OFFSET)u
+           -DBLMAIN_BASE=$(BLMAIN_BASE)u
 LDFLAGS := -nostdlib -nostartfiles -T bl.ld -Wl,--gc-sections -Wl,-Map=bl.map
 
 all: bl.bin bl.lst
 
-bl.elf: bl.c bl.ld Makefile
+bl.elf: bl.c bl.ld Makefile ../layout.mk
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ bl.c
 
 bl.bin: bl.elf tools/cksum.py

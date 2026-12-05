@@ -1,6 +1,7 @@
-# Shared build for bootloader-app and app-1. The including Makefile sets:
+# Shared build for bootloader-app and app-1. The including Makefile
+# includes ../layout.mk, then sets:
 #   NAME        output name (NAME.elf / NAME.bin)
-#   APP_ORIGIN  flash address the image runs at
+#   APP_ORIGIN  flash address the image runs at (from layout.mk)
 #   APP_SRCS    its own sources
 # and provides app_config.h (USB product ID/name, firmware name/version).
 
@@ -22,7 +23,7 @@ HDRS        := $(wildcard *.h $(COMMON)/*.h $(COMMON)/port/*.h $(COMMON)/port/li
 
 CFLAGS  := -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -Os -std=gnu11 \
            -ffreestanding -ffunction-sections -fdata-sections \
-           -fno-tree-loop-distribute-patterns -Wall -Wextra \
+           -fno-tree-loop-distribute-patterns -Wall -Wextra $(LAYOUT_DEFS) \
            -I. -I$(COMMON) -I$(COMMON)/port -I$(COMMON)/port/libc -I$(TUSB)
 LDFLAGS := -nostdlib -nostartfiles -T $(COMMON)/app.ld -Wl,--defsym=APP_ORIGIN=$(APP_ORIGIN) \
            -Wl,--gc-sections -Wl,--no-warn-rwx-segments -Wl,-Map=$(NAME).map \
@@ -30,7 +31,7 @@ LDFLAGS := -nostdlib -nostartfiles -T $(COMMON)/app.ld -Wl,--defsym=APP_ORIGIN=$
 
 all: $(NAME).bin $(NAME).lst
 
-$(NAME).elf: $(SRCS) $(HDRS) $(COMMON)/app.ld $(COMMON)/app.mk Makefile
+$(NAME).elf: $(SRCS) $(HDRS) $(COMMON)/app.ld $(COMMON)/app.mk Makefile ../layout.mk
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRCS) -lgcc
 
 $(NAME).bin: $(NAME).elf

@@ -1,14 +1,25 @@
 /*
- * bootloader-app (0x142F0000): always started by bootloader-main. A USB CDC
- * serial port (USB ID cafe:4001) that can write the app slot (0x14300000)
- * and start whatever is in it.
+ * bootloader-app (BLAPP_BASE): always started by bootloader-main. A USB CDC
+ * serial port (USB ID cafe:4001) that can write the flash and start the app
+ * slot (APP_SLOT_BASE). Addresses: layout.mk.
  *
  *   flashinfo              probe the flash with the boot ROM driver (no writes)
  *   write <len> <crc32>    receive <len> raw bytes, then erase + program the app
  *                          slot. Replies "ready" before the data, then "ok ..."
  *                          or "error: ..." (<len> decimal, <crc32> hex, zlib CRC)
+ *   read <addr>            one 64 KB block: replies "data 65536 <crc32>", then
+ *                          the 65536 raw bytes
+ *   crc <addr>             CRC-32 of one 64 KB block
+ *   program <addr> <crc32> receive exactly 65536 raw bytes and write them to
+ *                          the block at <addr> ("ready" / "ok ..." as write)
+ *   unlock                 let the next command program a boot block
  *   boot                   stop USB, clocks back to the IRC, start the app slot
  *   ping, version, uptime, echo <text>, reset, help
+ *
+ * <addr> is a hex CPU address (0x14000000 window), 64 KB aligned. The boot
+ * blocks are 0x14000000 (bootloader-jmp), BLMAIN_BASE and BLAPP_BASE; a bad
+ * write there means only J-Link can bring the board back. Programming
+ * BLAPP_BASE (this image) ends in a chip reset.
  *
  * Every reset or power cycle comes back here, so a bad image in the app slot
  * can't lock you out.
@@ -23,13 +34,22 @@
 
 #define RX_TIMEOUT_MS   3000u
 
-/* Image buffer in the 72 KB SRAM bank (not zeroed at start-up). */
-static uint8_t image[APP_SLOT_SIZE] __attribute__((section(".ram2"), aligned(4)));
+/* Receive buffer in the 72 KB SRAM bank (not zeroed at start-up). */
+static uint8_t image[FLASH_BLOCK] __attribute__((section(".ram2"), aligned(4)));
+_Static_assert(APP_SLOT_SIZE == FLASH_BLOCK, "the app slot is one block");
 
 static struct {
     int      active;
-    uint32_t len, crc, got, last_ms;
+    int      raw;           /* 0: "write" (app slot image), 1: "program" */
+    uint32_t addr, len, crc, got, last_ms;
 } rx;
+
+static int unlocked;        /* "unlock" was the previous command */
+
+static int boot_block(uint32_t addr)
+{
+    return addr == SPIFI_BASE || addr == BLMAIN_BASE || addr == BLAPP_BASE;
+}
 
 /* Parse an unsigned number in `base` after optional spaces. */
 static int parse_u32(const char **s, unsigned base, uint32_t *out)
@@ -71,6 +91,30 @@ static void reply_err(const char *msg, int32_t rc)
     usbcdc_flush();
 }
 
+/* "<what> 0x<addr>\r\n" */
+static void put_addr_line(const char *what, uint32_t addr)
+{
+    usbcdc_put(what);
+    usbcdc_put(" 0x");
+    usbcdc_put_hex32(addr);
+    usbcdc_put("\r\n");
+    usbcdc_flush();
+}
+
+/* The <addr> argument of read/crc/program: a 64 KB block of the flash. */
+static int parse_block(const char **args, uint32_t *addr)
+{
+    if (!parse_u32(args, 16, addr)) {
+        reply_err("missing <addr> (hex)", 0);
+        return 0;
+    }
+    if (!flash_block_valid(*addr)) {
+        reply_err("<addr> must be the start of a 64 KB block of the flash", 0);
+        return 0;
+    }
+    return 1;
+}
+
 static void cmd_flashinfo(void)
 {
     flash_info_t fi;
@@ -89,6 +133,52 @@ static void cmd_flashinfo(void)
     usbcdc_flush();
 }
 
+/* "read <addr>": header line, then the block's 65536 bytes. */
+static void cmd_read(const char *args)
+{
+    uint32_t addr;
+    if (!parse_block(&args, &addr))
+        return;
+    if (*args) {
+        reply_err("usage: read <addr>", 0);
+        return;
+    }
+    usbcdc_put("data 65536 ");
+    usbcdc_put_hex32(crc32((const void *)addr, FLASH_BLOCK));
+    usbcdc_put("\r\n");
+    usbcdc_write((const void *)addr, FLASH_BLOCK);
+    usbcdc_flush();
+}
+
+static void cmd_crc(const char *args)
+{
+    uint32_t addr;
+    if (!parse_block(&args, &addr))
+        return;
+    if (*args) {
+        reply_err("usage: crc <addr>", 0);
+        return;
+    }
+    usbcdc_put("crc ");
+    usbcdc_put_hex32(crc32((const void *)addr, FLASH_BLOCK));
+    usbcdc_put("\r\n");
+    usbcdc_flush();
+}
+
+static int start_rx(int raw, uint32_t addr, uint32_t len, uint32_t crc)
+{
+    rx.active  = 1;
+    rx.raw     = raw;
+    rx.addr    = addr;
+    rx.len     = len;
+    rx.crc     = crc;
+    rx.got     = 0;
+    rx.last_ms = millis();
+    usbcdc_put("ready\r\n");
+    usbcdc_flush();
+    return 1;
+}
+
 /* "write <len> <crc>": returns 1 when switching to binary receive. */
 static int cmd_write(const char *args)
 {
@@ -101,17 +191,45 @@ static int cmd_write(const char *args)
         reply_err("length must be 8..65536", 0);
         return 0;
     }
-    rx.active  = 1;
-    rx.len     = len;
-    rx.crc     = crc;
-    rx.got     = 0;
-    rx.last_ms = millis();
-    usbcdc_put("ready\r\n");
-    usbcdc_flush();
-    return 1;
+    return start_rx(0, APP_SLOT_BASE, len, crc);
 }
 
-static void finish_write(void)
+/* "program <addr> <crc>": returns 1 when switching to binary receive. */
+static int cmd_program(const char *args, int unlocked_now)
+{
+    uint32_t addr, crc;
+    if (!parse_block(&args, &addr))
+        return 0;
+    if (!parse_u32(&args, 16, &crc) || *args) {
+        reply_err("usage: program <addr> <crc32-hex>", 0);
+        return 0;
+    }
+    if (boot_block(addr) && !unlocked_now) {
+        reply_err("boot block: send \"unlock\" right before \"program\"", 0);
+        return 0;
+    }
+    return start_rx(1, addr, FLASH_BLOCK, crc);
+}
+
+/* Data for "program BLAPP_BASE" is in: write it and reset. Returns only on
+ * an error before anything was erased. */
+static void rewrite_self(void)
+{
+    flash_info_t fi;
+    int32_t rc;
+    const char *err = flash_probe(&fi, &rc);     /* fail here, not after the stop */
+    if (err) {
+        reply_err(err, rc);
+        return;
+    }
+    put_addr_line("ok: writing bootloader-app, then reset:", BLAPP_BASE);
+    usbcdc_service_for(50);         /* let the reply reach the host */
+    usbcdc_stop();                  /* the host sees a detach now   */
+    flash_write_self_and_reset(image, &rc);
+    chip_reset();                   /* driver set-up failed, nothing erased */
+}
+
+static void finish_rx(void)
 {
     uint32_t crc = crc32(image, rx.len);
     if (crc != rx.crc) {
@@ -121,15 +239,22 @@ static void finish_write(void)
         usbcdc_flush();
         return;
     }
-    const uint32_t *v = (const uint32_t *)image;
-    if (!vectors_bootable(v[0], v[1], APP_SLOT_BASE, APP_SLOT_SIZE)) {
-        reply_err("not an image linked for 0x14300000 (check SP/reset vector)", 0);
+    if (!rx.raw) {                  /* "write": an image for the app slot */
+        const uint32_t *v = (const uint32_t *)image;
+        if (!vectors_bootable(v[0], v[1], APP_SLOT_BASE, APP_SLOT_SIZE)) {
+            put_addr_line("error: not an image linked for the app slot (check SP/reset "
+                          "vector):", APP_SLOT_BASE);
+            return;
+        }
+        memset(image + rx.len, 0xFF, APP_SLOT_SIZE - rx.len);   /* clean tail */
+    }
+    if (rx.addr == BLAPP_BASE) {
+        rewrite_self();
         return;
     }
-    memset(image + rx.len, 0xFF, APP_SLOT_SIZE - rx.len);   /* clean tail */
 
     int32_t rc;
-    const char *err = flash_write_app_slot(image, &rc);
+    const char *err = flash_write_block(rx.addr, image, &rc);
     if (err) {
         reply_err(err, rc);
         return;
@@ -137,23 +262,31 @@ static void finish_write(void)
     usbcdc_put("ok: wrote ");
     usbcdc_put_u32(rx.len);
     usbcdc_put(" bytes at 0x");
-    usbcdc_put_hex32(APP_SLOT_BASE);
+    usbcdc_put_hex32(rx.addr);
     usbcdc_put(", crc ");
     usbcdc_put_hex32(crc);
     usbcdc_put("\r\n");
     usbcdc_flush();
 }
 
-/* Binary phase of "write": copy bytes into the buffer until done/timeout. */
+/* Binary phase of "write"/"program": fill the buffer until done/timeout. */
 static void poll_rx(void)
 {
     while (rx.got < rx.len && tud_cdc_available()) {
-        rx.got += tud_cdc_read(image + rx.got, rx.len - rx.got);
+        /* TinyUSB truncates the count to 16 bits (65536 -> 0): ask for at
+         * most its FIFO's worth. */
+        uint32_t want = rx.len - rx.got;
+        if (want > CFG_TUD_CDC_RX_BUFSIZE)
+            want = CFG_TUD_CDC_RX_BUFSIZE;
+        uint32_t n = tud_cdc_read(image + rx.got, want);
+        if (!n)
+            break;
+        rx.got += n;
         rx.last_ms = millis();
     }
     if (rx.got == rx.len) {
         rx.active = 0;
-        finish_write();
+        finish_rx();
     } else if (millis() - rx.last_ms > RX_TIMEOUT_MS) {
         rx.active = 0;
         usbcdc_put("error: timeout after ");
@@ -168,11 +301,10 @@ static void poll_rx(void)
 static void cmd_boot(void)
 {
     if (!image_bootable(APP_SLOT_BASE, APP_SLOT_SIZE)) {
-        reply_err("no bootable image at 0x14300000", 0);
+        put_addr_line("error: no bootable image at", APP_SLOT_BASE);
         return;
     }
-    usbcdc_put("ok: starting 0x14300000\r\n");
-    usbcdc_flush();
+    put_addr_line("ok: starting", APP_SLOT_BASE);
     usbcdc_service_for(50);         /* let the reply reach the host */
 
     usbcdc_stop();                  /* detach, USB controller reset      */
@@ -185,14 +317,28 @@ static void cmd_boot(void)
 
 static int handle(char *cmd)
 {
+    int unlocked_now = unlocked;
+    unlocked = 0;                   /* "unlock" covers the next command only */
+
     if (strcmp(cmd, "help") == 0) {
-        usbcdc_put("bootloader-app commands: flashinfo, write <len> <crc32>, boot, "
+        usbcdc_put("bootloader-app commands: flashinfo, write <len> <crc32>, "
+                   "read <addr>, crc <addr>, program <addr> <crc32>, unlock, boot, "
                    "ping, version, uptime, echo <text>, reset, help\r\n");
         usbcdc_flush();
     } else if (strcmp(cmd, "flashinfo") == 0) {
         cmd_flashinfo();
     } else if (strncmp(cmd, "write ", 6) == 0) {
         return cmd_write(cmd + 6);
+    } else if (strncmp(cmd, "read ", 5) == 0) {
+        cmd_read(cmd + 5);
+    } else if (strncmp(cmd, "crc ", 4) == 0) {
+        cmd_crc(cmd + 4);
+    } else if (strncmp(cmd, "program ", 8) == 0) {
+        return cmd_program(cmd + 8, unlocked_now);
+    } else if (strcmp(cmd, "unlock") == 0) {
+        unlocked = 1;
+        usbcdc_put("ok: unlocked: the next command may program a boot block\r\n");
+        usbcdc_flush();
     } else if (strcmp(cmd, "boot") == 0) {
         cmd_boot();
     } else if (!usbcdc_common_command(cmd)) {

@@ -1,5 +1,5 @@
 /*
- * Test stand-in for bootloader-app's "boot" command, linked at 0x142F0000:
+ * Test stand-in for bootloader-app's "boot" command, linked at BLAPP_BASE:
  * starts the app slot with the same start_image() code. (The USB and clock
  * shutdown before it needs real hardware, so it's left out.)
  */

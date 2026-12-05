@@ -1,6 +1,6 @@
 /*
- * Start-up code and vector table, shared by bootloader-app (0x142F0000) and
- * app-1 (0x14300000).
+ * Start-up code and vector table, shared by bootloader-app (BLAPP_BASE) and
+ * app-1 (APP_SLOT_BASE); addresses in layout.mk.
  *
  * Reset_Handler sets SP and VTOR itself. Whoever started us (bootloader-main
  * or bootloader-app) already did both, but this way an app also starts

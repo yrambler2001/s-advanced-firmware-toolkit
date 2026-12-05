@@ -4,16 +4,24 @@
 SPIFI flash                                         CPU address
 0x000000  bootloader-jmp/bl.bin               46 B  0x14000000  <- boot ROM starts here
    ...    free
-0x2E0000  bootloader-main/blmain.bin         316 B  0x142E0000  (64 KB)
-0x2F0000  bootloader-app/bootloader-app.bin 11.7 KB 0x142F0000  (64 KB)  always started
-0x300000  app-1/app-1.bin                    9.1 KB 0x14300000  (64 KB)  the app slot
+0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
+0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
+0x350000  app-1/app-1.bin                    9.1 KB 0x14350000  (64 KB)  the app slot
+   ...    free
 0x400000  end of a 4 MB part
 ```
 
+The addresses live in **`layout.mk`**, and nowhere else. The Makefiles pass
+them to the C code, and `tools/` and `test/` read the file. Each image is
+one 64 KB erase block. To move an image, change `layout.mk`, run `make`,
+and flash `flash-4mb.bin`; stage 1 changes too, since it holds
+bootloader-main's address.
+
 ```
 boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app  (USB serial, cafe:4001)
-                                                    |  write: flash the app slot
-                                                    |  boot:  start the app slot
+                                                    |  write:   flash the app slot
+                                                    |  program: flash any 64 KB block
+                                                    |  boot:    start the app slot
                                                     v
                                                   app-1          (USB serial, cafe:4002)
 ```
@@ -25,35 +33,42 @@ app slot can't lock you out.
 
 `make` also builds **`flash-4mb.bin`**: the whole 4 MB flash with
 bootloader-jmp, bootloader-main and bootloader-app in place. Everything else
-is 0xFF (erased), including the app slot: app-1 isn't in it. Program it at
-`0x14000000` with `tools/flash.sh` (below), or in J-Link Commander:
+is 0xFF (erased), including the app slot: app-1 isn't in it. You can program
+it at `0x14000000` three ways:
 
-```
-loadbin flash-4mb.bin 0x14000000
-```
+- `tools/flash.sh` over J-Link;
+- `tools/usb-flash.sh --unlock` over USB, if bootloader-app is already
+  running (see below);
+- `loadbin flash-4mb.bin 0x14000000` in J-Link Commander.
 
-J-Link only erases and programs the 64 KB blocks that differ. This
-rewrites the whole chip, so it also erases whatever was in the app
-slot. Upload app-1 afterwards over USB.
+Both tools only erase and program the 64 KB blocks that differ. Programming
+this image also erases whatever was in the app slot. Upload app-1 afterwards
+over USB.
 
 ## Using it
 
 ```
 tools/flash.sh              # make, flash flash-4mb.bin over J-Link, verify, reset
 tools/usb.sh flashinfo      # safe first test over USB, writes nothing
-tools/upload-app.sh         # make app-1, write it to 0x14300000 over USB, boot it
+tools/upload-app.sh         # make app-1, write it to the app slot over USB, boot it
 tools/usb.sh version        # now answered by app-1
 tools/usb.sh reset          # back to bootloader-app
 tools/status.sh             # what is the board doing? (J-Link, no halt)
+
+tools/usb-read.sh all.bin               # read the whole flash over USB
+tools/usb-flash.sh data.bin 0x14100000  # write 64 KB blocks over USB
+tools/usb-flash.sh --unlock             # make, then all of flash-4mb.bin over USB
 ```
 
 Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 
 | script | what it does |
 |---|---|
-| `flash.sh [FILE [ADDR]]` | J-Link: program, verify, reset and run. No args: `make` + `flash-4mb.bin` at `0x14000000`. One image: e.g. `tools/flash.sh bootloader-app/bootloader-app.bin 0x142F0000` |
+| `flash.sh [FILE [ADDR]]` | J-Link: program, verify, reset and run. No args: `make` + `flash-4mb.bin` at `0x14000000`. One image: e.g. `tools/flash.sh bootloader-app/bootloader-app.bin 0x14340000` |
+| `usb-flash.sh [--unlock] [FILE [ADDR]]` | USB: program whole 64 KB blocks (last one padded with 0xFF), skipping blocks that already match. No args: `make` + `flash-4mb.bin`. Boot blocks need `--unlock` |
+| `usb-read.sh OUT [ADDR LEN]` | USB: read the flash (default all 4 MB, about 20 s) into a file; ADDR/LEN in 64 KB blocks |
 | `upload-app.sh [FILE]` | USB: write an image into the app slot, `boot` it, wait for its `version` reply. Default: builds and sends app-1 |
-| `usb.sh [CMD ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
+| `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `status.sh` | J-Link, no halt: running image, uptime, core/fault state, flash mode, USB state, leftover breakpoints |
 | `reset.sh` | J-Link: reset and run (always lands in bootloader-app) |
 | `clear-debug.sh` | J-Link: clear breakpoints/watchpoints/vector catch left by a debug session |
@@ -65,28 +80,41 @@ when several are plugged in), `JLINK_DEVICE` (`LPC4330_M4`), `JLINK_SPEED`
 (4000), `JLINKEXE`.
 
 `usbcmd.py` finds whichever of the two devices is plugged in. With no
-arguments it gives an interactive prompt (`write <file>` works there too).
+arguments it gives an interactive prompt, where `write FILE`,
+`read ADDR LEN FILE` and `flash FILE ADDR [unlock]` work too.
 
 ## The images
 
 **`bootloader-jmp/`**, stage 1. It branches to the address stored at
-`0x142E0004` (bootloader-main's reset handler). It has no checks and changes
-no registers. Write it once and don't touch it again.
+`BLMAIN_BASE + 4` (`0x14330004`, bootloader-main's reset handler). It has
+no checks and changes no registers. It rarely needs rewriting: only when
+bootloader-main moves.
 
 **`bootloader-main/`**, stage 2. It sets its own SP and VTOR, checks
 bootloader-app's vector table and starts it as if from reset: `MSP` = word 0,
 `VTOR`, `CONTROL` = 0, `LR` = `0xFFFFFFFF`, interrupts off and un-pended
 (`start_image()` in `common/boot_common.h`). It never starts the app slot.
 
-**`bootloader-app/`**: a USB CDC serial port with these commands:
+**`bootloader-app/`**: a USB CDC serial port with these commands
+(`<addr>` is a hex CPU address of a 64 KB block, e.g. `14100000`):
 
-| command               | what it does |
-|-----------------------|--------------|
-| `flashinfo`           | runs the boot ROM flash driver's init, reports JEDEC ID and size. Writes nothing. |
-| `write <len> <crc32>` | replies `ready`, receives `<len>` raw bytes into RAM, checks CRC and vector table, erases + programs `0x14300000`, verifies, replies `ok …` |
-| `boot`                | checks the app slot, stops USB, puts clocks back on the IRC, then `start_image(0x14300000)` |
-| `reset`               | chip reset (watchdog), back to bootloader-app |
+| command                  | what it does |
+|--------------------------|--------------|
+| `flashinfo`              | runs the boot ROM flash driver's init, reports JEDEC ID and size. Writes nothing. |
+| `write <len> <crc32>`    | app slot upload: replies `ready`, receives `<len>` raw bytes, checks CRC and that the image is linked for the app slot, pads it with 0xFF, erases + programs the slot, verifies, replies `ok …` |
+| `read <addr>`            | replies `data 65536 <crc32>`, then the block's 65536 raw bytes |
+| `crc <addr>`             | replies `crc <crc32>` of the block |
+| `program <addr> <crc32>` | replies `ready`, receives exactly 65536 raw bytes, checks CRC, erases + programs the block, verifies, replies `ok …`. No check of the contents |
+| `unlock`                 | lets the *next* command program a boot block. Any other command in between locks again |
+| `boot`                   | checks the app slot, stops USB, puts clocks back on the IRC, then `start_image()` on the app slot |
+| `reset`                  | chip reset (watchdog), back to bootloader-app |
 | `ping`, `version`, `uptime`, `echo <text>`, `help` | as named |
+
+The **boot blocks** are `0x14000000` (bootloader-jmp), `BLMAIN_BASE` and
+`BLAPP_BASE`. A bad write to any of them leaves the board unable to reach
+USB, and only J-Link brings it back. Without `unlock`, `program` refuses
+them. `usb-flash.sh` also refuses data whose vector table can't boot from
+that address, because that is usually a wrong file or a wrong address.
 
 **`app-1/`**: the app for the slot. It brings up its own USB CDC port
 (`cafe:4002`) with `ping`, `version`, `uptime`, `echo`, `reset` and `help`.
@@ -96,7 +124,7 @@ Add your own commands in `handle()` in `app-1/main.c`.
 
 | file | what |
 |---|---|
-| `boot_common.h` | flash layout, image check, `start_image()`, `chip_reset()` (also used by bootloader-main) |
+| `boot_common.h` | flash layout checks, image check, `start_image()`, `chip_reset()` (also used by bootloader-main) |
 | `startup.c` | vector table (all 53 IRQs, weak), SP/VTOR, FPU, `.data`/`.bss`/`.ramfunc` set-up |
 | `clock.c` | 24 MHz crystal → CPU 96 MHz, USB 480 MHz; `clock_deinit()` undoes it |
 | `usbcdc.c` | USB start/stop, line input, reply output, common commands |
@@ -114,14 +142,15 @@ controller erases or programs, it can't serve instruction fetches, so:
 
 - the boot ROM's SPIFI driver does the flash work. Its code is in ROM, and
   the ROM used it to bring up this flash, so it knows the chip;
-- it's called from small functions in RAM (`.ramfunc`, copied at start-up).
-  Each one runs `spifi_init()`, the erase or program, `spifi_init()` again,
-  then `set_mem_mode()`, and only then returns to flash;
-- interrupts are off during each call, because the vector table and ISRs
-  are in flash. The 64 KB block is erased once, then programmed in 4 KB
-  pieces;
+- it's called from functions in RAM (`.ramfunc`, copied at start-up) that
+  never call back into flash. Each driver call is bracketed:
+  `spifi_init()`, the erase or program, `spifi_init()` again, then
+  `set_mem_mode()`, and only then back to flash;
+- interrupts are off while a block is written, because the vector table and
+  ISRs are in flash. The work is always one whole 64 KB block: erase it,
+  then program it 4 KB at a time, skipping 4 KB pieces that are all 0xFF;
 - the ROM's own read-back (`S_VERIFY_ERASE` / `S_VERIFY_PROG`) is not used.
-  bootloader-app checks the CRC of the whole slot itself, once memory mode
+  bootloader-app checks the CRC of the whole block itself, once memory mode
   is back.
 
 Why the extra `spifi_init()`: on the bench board (W25Q32, SPIFI at 12 MHz),
@@ -130,15 +159,29 @@ reading as all ones. The ROM's verify then failed, and the return into
 flash code executed `0xFFFF…` (NOCP fault). `spifi_init()` +
 `set_mem_mode()` is the sequence that worked every time.
 
-Guards: nothing is written unless the ROM driver table points into ROM and
-the driver reports the flash at `0x14000000` or its `0x80000000` alias (the
-LPC4330 ROM reports the alias) with room for the app slot. Only
-`0x14300000–0x1430FFFF` is ever erased.
+**bootloader-app's own block** can't be written that way: after the erase,
+there's no code to return to. For `program <BLAPP_BASE>`, bootloader-app
+works through these steps:
+1. Check that the flash driver comes up.
+2. Reply `ok: writing bootloader-app, then reset`.
+3. Stop USB, so the host sees a detach.
+4. Hand over to one RAM function that erases, programs and verifies the
+   block (up to 3 tries), then resets the chip through the watchdog.
+
+The host waits for the port to go away and come back, then checks the
+block with `crc`. `usb-flash.sh` writes this block last. A power cut during
+that second or so leaves no bootloader-app; recover with J-Link
+(`tools/flash.sh`).
+
+Guards: nothing is written unless the ROM driver table points into ROM, and
+the driver reports the flash at `0x14000000` or its `0x80000000` alias
+(the LPC4330 ROM reports the alias) with at least the 4 MB the layout
+needs. Addresses must be 64 KB aligned and inside the flash.
 
 ## What a slot image must do
 
-- be linked for `0x14300000` (or `0x0`) and be at most 64 KB. `write`
-  refuses images whose vector table doesn't fit;
+- be linked for the app slot (`APP_SLOT_BASE`, `0x14350000`, or `0x0`) and
+  be at most 64 KB. `write` refuses images whose vector table doesn't fit;
 - set up its own clocks: it starts on the 12 MHz IRC, PLLs off, USB off,
   like after a reset (the crystal is left running).
 
@@ -163,35 +206,48 @@ The emulator has no clocks, USB or flash writing. It checks:
 ## Gotchas
 
 * **Tested on one board.** On an LPC4330 with a 24 MHz crystal and a
-  W25Q32 (JEDEC `EF 40 16`) on SPIFI, this all works: `flash-4mb.bin`
-  over J-Link, bootloader-app enumerating at high speed, `flashinfo`, `write`
-  of app-1, `boot`, app-1's own USB port, and `reset` back. Other flash
-  chips are untested.
+  W25Q32 (JEDEC `EF 40 16`) on SPIFI, all of the following work:
+  - `flash-4mb.bin` over J-Link;
+  - bootloader-app enumerating at high speed, and `flashinfo`;
+  - `write` of app-1, `boot`, app-1's own USB port, and `reset` back;
+  - `read` of the whole chip;
+  - `program` of free blocks, of the boot blocks and of bootloader-app
+    itself.
+
+  Other flash chips are untested.
 * **USB SET_ADDRESS.** TinyUSB's ChipIdea driver writes DEVICEADDR after
   queuing the status ZLP. Running from SPIFI that's too late, and macOS failed
   enumeration with "transaction error" on the first request to the new
   address. `__wrap_dcd_set_address` in `common/usbcdc.c` (linked with
   `-Wl,--wrap`, see `common/app.mk`) writes the address first. TinyUSB
   itself is unmodified.
+* **TinyUSB counts are 16 bits.** `tud_cdc_write()` / `tud_cdc_read()` take
+  a `uint32_t` but truncate it to 16 bits inside, so a 65536-byte request
+  becomes 0 and a loop around it never ends. `usbcdc_write()` and the
+  receive loop in `bootloader-app/main.c` ask for at most a FIFO's worth.
 * **ROM driver interface.** `bootloader-app/spifi_rom.h` was written from
   memory of NXP's `spifi_rom_api.h`. The function table (at `0x104075DC` on
   this chip) and the base/size/ID fields check out on hardware. If
-  `flashinfo` reports an odd base or size on another chip, `write` refuses.
+  `flashinfo` reports an odd base or size on another chip, writes are
+  refused.
 * **Debugger leftovers.** A J-Link breakpoint or vector catch left armed
   after a session survives a reset and turns into a HardFault (HFSR
-  DEBUGEVT) once no debugger is attached. Clear FP_COMP0..5 and DEMCR if
-  you've used breakpoints.
-* **A hang during write.** If the app hangs during a write, power-cycle it:
-  the boot ROM re-initialises the flash and bootloader-app comes back.
+  DEBUGEVT) once no debugger is attached. `tools/clear-debug.sh` clears
+  them.
+* **A hang during write.** If the board hangs while writing a block other
+  than bootloader-app's, power-cycle it: the boot ROM re-initialises the
+  flash and bootloader-app comes back.
 * **USB doesn't show up.** Check the clocks first (`clock.c` assumes a
   24 MHz crystal); a PLL that doesn't lock hangs in `clock_init()`.
   USB0_VBUS must see 5 V.
 * **SPIFI speed.** `clock.c` runs the SPIFI from the 12 MHz IRC, so
-  execute-in-place is slow. Raise it once you know your flash's limits.
+  execute-in-place is slow, and so is `read` (about 210 KB/s). Raise it
+  once you know your flash's limits.
 * **USB IDs.** `0xCafe` is TinyUSB's test vendor ID: fine for development,
   but a product needs its own.
-* **Flash size.** The flash must reach `0x14310000` (4 MB part). On a
-  smaller chip, addresses wrap silently.
+* **Flash size.** The layout assumes a 4 MB part (`SPIFI_SIZE`). On a
+  smaller chip, addresses wrap silently. Writes check the size the ROM
+  driver reports.
 * **Checksum.** `bootloader-jmp/tools/cksum.py` writes the LPC vector
   checksum at `0x1C` of stage 1. I'm not sure the SPIFI boot path checks it,
   but it does no harm.

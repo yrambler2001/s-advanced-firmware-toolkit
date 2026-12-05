@@ -3,18 +3,19 @@
  *
  *   Boot ROM --> 0x14000000  this: jump to the next stage's reset handler
  *                    |
- *                    +-----> 0x142E0000  bootloader-main vector table; word 1
- *                                        (0x142E0004) = its reset handler
+ *                    +-----> BLMAIN_BASE  bootloader-main vector table; word 1
+ *                                         (BLMAIN_BASE + 4) = its reset handler
  *
- * This stage sets nothing up. Stack pointer, VTOR, etc. are the next stage's
- * job. It is meant to be written once and never touched again.
+ * BLMAIN_BASE comes from layout.mk (0x14330000). This stage sets nothing up.
+ * Stack pointer, VTOR, etc. are the next stage's job. It is meant to be
+ * written once and rarely touched again.
  */
 #include <stdint.h>
 
-#ifndef TARGET_OFFSET
-#define TARGET_OFFSET   0x002E0000u
+#ifndef BLMAIN_BASE
+#error "BLMAIN_BASE missing: build through the Makefile (layout.mk)"
 #endif
-#define TARGET_BASE     (0x14000000u + TARGET_OFFSET)
+#define TARGET_BASE     BLMAIN_BASE
 
 typedef void (*vec_t)(void);
 

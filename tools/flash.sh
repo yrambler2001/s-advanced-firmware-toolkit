@@ -3,7 +3,7 @@
 #
 #   tools/flash.sh                 # make, then all of flash-4mb.bin at 0x14000000
 #   tools/flash.sh FILE [ADDR]     # FILE at ADDR (default 0x14000000), e.g.
-#   tools/flash.sh bootloader-app/bootloader-app.bin 0x142F0000
+#   tools/flash.sh bootloader-app/bootloader-app.bin 0x14340000
 #
 # J-Link only rewrites 64 KB blocks that differ, but a block it does touch
 # is erased whole: what FILE doesn't cover in it ends up 0xFF.

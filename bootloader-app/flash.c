@@ -1,16 +1,18 @@
 /*
- * Writing the app slot (0x14300000) while executing from the same flash.
+ * Writing 64 KB flash blocks while executing from the same flash.
  *
  * While the SPIFI controller erases or programs, it can't serve
  * memory-mapped reads, and that includes instruction fetches. So:
  *   - the work is done by the boot ROM's SPIFI driver (its code is in ROM);
- *   - it's called from small functions placed in RAM (.ramfunc, copied with
- *     .data at start-up), which also put the flash back into memory mode
- *     before returning;
- *   - interrupts are off during each call (vector table and ISRs are in
- *     flash).
+ *   - it's called from functions placed in RAM (.ramfunc, copied with .data
+ *     at start-up), which also put the flash back into memory mode before
+ *     returning. They must not call anything in flash;
+ *   - interrupts are off meanwhile (vector table and ISRs are in flash).
  *
- * Only APP_SLOT_BASE..+APP_SLOT_SIZE is ever erased or programmed.
+ * bootloader-app's own block is the exception: after its erase there is
+ * nothing in flash to return to, so that write ends in a reset from RAM.
+ *
+ * Which blocks may be written is main.c's decision ("unlock").
  */
 #include <stddef.h>
 #include "boot_common.h"
@@ -23,9 +25,13 @@
 #define SPIFI_MCMD          REG(0x40003018u)
 #define SPIFI_STAT          REG(0x4000301Cu)
 #define SPIFI_STAT_RESET    (1u << 4)
+#define WWDT_MOD            REG(0x40080000u)
+#define WWDT_TC             REG(0x40080004u)
+#define WWDT_FEED           REG(0x40080008u)
 
 #define SPIFI_MHZ   12u         /* clock.c runs SPIFI from the 12 MHz IRC */
-#define CHUNK       4096u       /* program in pieces; USB runs in between */
+#define BLOCK       FLASH_BLOCK
+#define CHUNK       4096u       /* program in 4 KB pieces, as tested */
 
 #define RAMFUNC     __attribute__((section(".ramfunc"), noinline, long_call))
 
@@ -73,6 +79,56 @@ RAMFUNC int32_t ram_spifi_op(const spifi_rom_t *rom, char *source)
     return rc ? rc : rc_init;
 }
 
+RAMFUNC static int ram_all_ff(const uint8_t *p, uint32_t len)
+{
+    const uint32_t *w = (const uint32_t *)p;
+    for (uint32_t i = 0; i < len / 4u; i++)
+        if (w[i] != 0xFFFFFFFFu)
+            return 0;
+    return 1;
+}
+
+/* Erase the block at `addr` (0x14000000 window) and program `img` into it,
+ * 4 KB at a time. Pieces that are all 0xFF are skipped: erased already. */
+RAMFUNC static int32_t ram_write_block(const spifi_rom_t *rom, uint32_t addr,
+                                       const uint8_t *img)
+{
+    /* The driver addresses the flash through its own window (obj.h.base). */
+    char *dest = (char *)(obj.h.base + (addr - SPIFI_BASE));
+    opers.dest    = dest;
+    opers.length  = BLOCK;
+    opers.scratch = NULL;
+    opers.protect = 0;
+    opers.options = 0;
+    int32_t rc = ram_spifi_op(rom, NULL);
+    for (uint32_t off = 0; rc == 0 && off < BLOCK; off += CHUNK) {
+        if (ram_all_ff(img + off, CHUNK))
+            continue;
+        opers.dest    = dest + off;
+        opers.length  = CHUNK;
+        opers.options = S_CALLER_ERASE;
+        rc = ram_spifi_op(rom, (char *)(img + off));
+    }
+    return rc;
+}
+
+/* bootloader-app's own block: write and verify (up to 3 tries), then a
+ * watchdog reset (as chip_reset(), which is in flash). Never returns. */
+RAMFUNC __attribute__((noreturn))
+static void ram_rewrite_self(const spifi_rom_t *rom, const uint8_t *img, uint32_t crc)
+{
+    for (int i = 0; i < 3; i++)
+        if (ram_write_block(rom, BLAPP_BASE, img) == 0
+            && crc32((const void *)BLAPP_BASE, BLOCK) == crc)
+            break;
+    WWDT_MOD  = 3u;                 /* WDEN | WDRESET  */
+    WWDT_TC   = 0xFFu;              /* shortest timeout */
+    WWDT_FEED = 0xAAu;
+    WWDT_FEED = 0x55u;
+    for (;;)
+        ;
+}
+
 RAMFUNC uint32_t crc32(const void *data, uint32_t len)
 {
     const uint8_t *p = data;
@@ -118,6 +174,11 @@ static const spifi_rom_t *rom_table(void)
     return (const spifi_rom_t *)t;
 }
 
+int flash_block_valid(uint32_t addr)
+{
+    return addr % BLOCK == 0 && addr >= SPIFI_BASE && addr - SPIFI_BASE < SPIFI_SIZE;
+}
+
 static const char *init(const spifi_rom_t **romp, int32_t *rc)
 {
     const spifi_rom_t *rom = rom_table();
@@ -135,10 +196,10 @@ static const char *init(const spifi_rom_t **romp, int32_t *rc)
     /* If these don't match, the ROM's struct layout isn't what spifi_rom.h
      * assumes: refuse rather than risk erasing the wrong place. The base is
      * the window the driver addresses the flash through: on hardware the
-     * LPC4330 ROM reports the 0x80000000 alias, not 0x14000000. */
-    uint32_t need = APP_SLOT_BASE + APP_SLOT_SIZE - SPIFI_BASE;
+     * LPC4330 ROM reports the 0x80000000 alias, not 0x14000000. The size
+     * must cover the whole layout (SPIFI_SIZE, layout.mk). */
     if ((obj.h.base != SPIFI_BASE && obj.h.base != SPIFI_ALIAS)
-        || obj.h.devSize < need || obj.h.devSize > 0x4000000u)
+        || obj.h.devSize < SPIFI_SIZE || obj.h.devSize > 0x4000000u)
         return "ROM driver data doesn't look as expected, not writing";
 
     *romp = rom;
@@ -158,41 +219,38 @@ const char *flash_probe(flash_info_t *info, int32_t *rc)
     return err;
 }
 
-/* `addr` is a 0x14000000-window address; the driver wants it in its own
- * window (obj.h.base). */
-static int32_t op(const spifi_rom_t *rom, uint32_t addr, uint32_t len,
-                  const uint8_t *source, uint32_t options)
+const char *flash_write_block(uint32_t addr, const uint8_t *img, int32_t *rc)
 {
-    opers.dest    = (char *)(obj.h.base + (addr - SPIFI_BASE));
-    opers.length  = len;
-    opers.scratch = NULL;
-    opers.protect = 0;
-    opers.options = options;
+    *rc = 0;
+    if (!flash_block_valid(addr))
+        return "not the start of a 64 KB block of the flash";
+    if (addr == BLAPP_BASE)
+        return "bootloader-app's own block: use flash_write_self_and_reset";
+
+    const spifi_rom_t *rom;
+    const char *err = init(&rom, rc);
+    if (err)
+        return err;
 
     uint32_t pm = irq_save_disable();
-    int32_t rc = ram_spifi_op(rom, (char *)source);
+    *rc = ram_write_block(rom, addr, img);
     irq_restore(pm);
-    return rc;
+    if (*rc)
+        return "erase/program failed";
+
+    if (crc32((const void *)addr, BLOCK) != crc32(img, BLOCK))
+        return "read-back verify failed";
+    return NULL;
 }
 
-const char *flash_write_app_slot(const uint8_t *img, int32_t *rc)
+const char *flash_write_self_and_reset(const uint8_t *img, int32_t *rc)
 {
     const spifi_rom_t *rom;
     const char *err = init(&rom, rc);
     if (err)
         return err;
 
-    *rc = op(rom, APP_SLOT_BASE, APP_SLOT_SIZE, NULL, 0);
-    if (*rc)
-        return "erase failed";
-
-    for (uint32_t off = 0; off < APP_SLOT_SIZE; off += CHUNK) {
-        *rc = op(rom, APP_SLOT_BASE + off, CHUNK, img + off, S_CALLER_ERASE);
-        if (*rc)
-            return "program failed";
-    }
-
-    if (crc32((const void *)APP_SLOT_BASE, APP_SLOT_SIZE) != crc32(img, APP_SLOT_SIZE))
-        return "read-back verify failed";
-    return NULL;
+    uint32_t crc = crc32(img, BLOCK);
+    irq_save_disable();             /* for good: this ends in a reset */
+    ram_rewrite_self(rom, img, crc);
 }

@@ -15,6 +15,8 @@ ticks_addr() {          # address of ms_ticks in an ELF, or nothing
     [ -f "$1" ] && command -v "$nm" > /dev/null || return 0
     "$nm" "$1" | awk '$3 == "ms_ticks" { print "0x" $1 }'
 }
+lay() { awk -v k="$1" '$1 == k { print $3 }' "$root/layout.mk"; }
+blmain_base=$(lay BLMAIN_BASE); blapp_base=$(lay BLAPP_BASE); slot_base=$(lay APP_SLOT_BASE)
 blapp_ticks=$(ticks_addr "$root/bootloader-app/bootloader-app.elf")
 app1_ticks=$(ticks_addr "$root/app-1/app-1.elf")
 
@@ -41,9 +43,9 @@ bit() { [ $(( (${1:-0} >> $2) & 1 )) -eq 1 ]; }
 
 vtor=$(val 0xE000ED08)
 case $(( ${vtor:-0} )) in
-    $((0x142E0000))) image="bootloader-main"; ticks= ;;
-    $((0x142F0000))) image="bootloader-app";  ticks=$blapp_ticks ;;
-    $((0x14300000))) image="app-1 (app slot)"; ticks=$app1_ticks ;;
+    $((blmain_base))) image="bootloader-main"; ticks= ;;
+    $((blapp_base)))  image="bootloader-app";  ticks=$blapp_ticks ;;
+    $((slot_base)))   image="app-1 (app slot)"; ticks=$app1_ticks ;;
     *)               image="unknown";         ticks= ;;
 esac
 echo "image     : $image (VTOR ${vtor:-?}, M4MEMMAP $(val 0x40043100))"

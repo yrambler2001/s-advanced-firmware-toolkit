@@ -1,31 +1,99 @@
 #!/usr/bin/env python3
 """Talk to bootloader-app or app-1 over USB serial (needs: pip install pyserial).
 
-  python3 tools/usbcmd.py                          # find the device, interactive prompt
-  python3 tools/usbcmd.py version                  # run commands, one reply each
-  python3 tools/usbcmd.py --write app-1/app-1.bin  # upload into the app slot (0x14300000)
-  python3 tools/usbcmd.py --write app-1/app-1.bin boot
-  python3 tools/usbcmd.py -p /dev/tty.usbmodem00011 flashinfo
+  usbcmd.py                                     # find the device, interactive prompt
+  usbcmd.py version                             # run commands, one reply each
+  usbcmd.py --write app-1/app-1.bin boot        # upload into the app slot, start it
+  usbcmd.py --read 0x14000000 0x400000 out.bin  # read flash
+  usbcmd.py --flash flash-4mb.bin 0x14000000    # program flash
+  usbcmd.py -p /dev/tty.usbmodem00011 flashinfo
 
-In the interactive prompt, "write <file>" uploads too.
+--read and --flash work in whole 64 KB blocks (bootloader-app's "read" and
+"program"): ADDR and LEN must be multiples of 64 KB, and --flash pads the
+last block with 0xFF. --flash skips blocks that already match and refuses to
+change a boot block (bootloader-jmp, bootloader-main, bootloader-app; see
+layout.mk) unless --unlock is given. bootloader-app's own block is written
+last: the chip resets after it, and the tool waits for it to come back.
+
+In the interactive prompt, "write FILE", "read ADDR LEN FILE" and
+"flash FILE ADDR [unlock]" work too.
 """
 import argparse
+import re
 import sys
+import time
 import zlib
+from pathlib import Path
 
 import serial
 from serial.tools import list_ports
 
 DEVICES = {0x4001: "bootloader-app", 0x4002: "app-1"}   # USB ID cafe:xxxx
 VID = 0xCAFE
-SLOT_SIZE = 0x10000
+BLOCK = 0x10000
+SPIFI = 0x14000000
+
+LAYOUT = {m[1]: int(m[2], 16) for m in re.finditer(
+    r"^(\w+)\s*:?=\s*(0x[0-9A-Fa-f]+)",
+    (Path(__file__).resolve().parent.parent / "layout.mk").read_text(), re.M)}
+FLASH_END = SPIFI + LAYOUT["SPIFI_SIZE"]
+BLAPP = LAYOUT["BLAPP_BASE"]
+SLOT_SIZE = BLOCK
+BOOT_BLOCKS = {SPIFI: "bootloader-jmp", LAYOUT["BLMAIN_BASE"]: "bootloader-main",
+               BLAPP: "bootloader-app"}
+
+
+class Fail(Exception):
+    pass
 
 
 def find_port():
     for p in list_ports.comports():
         if p.vid == VID and p.pid in DEVICES:
             return p.device, DEVICES[p.pid]
-    sys.exit("no bootloader-app (cafe:4001) or app-1 (cafe:4002) found; pass -p PORT")
+    return None, None
+
+
+def port_present(port):
+    return any(p.device == port for p in list_ports.comports())
+
+
+class Device:
+    def __init__(self, port=None):
+        self.fixed = port
+        self.open()
+
+    def open(self):
+        if self.fixed:
+            self.port, self.name = self.fixed, "device"
+        else:
+            self.port, self.name = find_port()
+            if not self.port:
+                raise Fail("no bootloader-app (cafe:4001) or app-1 (cafe:4002) found; "
+                           "pass -p PORT")
+        # The baud rate means nothing to a USB CDC device; opening the port
+        # raises DTR, which the firmware treats as "host connected". The
+        # write timeout turns a device that stopped reading into an error.
+        self.ser = serial.Serial(self.port, timeout=1, write_timeout=10)
+
+    def wait_for_reset(self):
+        """The device resets itself: wait for its port to go and come back."""
+        self.ser.close()
+        port = self.port
+        for _ in range(50):                 # 5 s to go away
+            if not port_present(port):
+                break
+            time.sleep(0.1)
+        else:
+            raise Fail(f"{port} didn't go away: the device didn't reset")
+        for _ in range(150):                # 15 s to come back
+            if port_present(port) if self.fixed else find_port()[0]:
+                break
+            time.sleep(0.1)
+        else:
+            raise Fail("the device didn't come back after the reset")
+        time.sleep(0.3)
+        self.open()
 
 
 def readline(ser, timeout):
@@ -37,9 +105,17 @@ def readline(ser, timeout):
     return reply.decode(errors="replace").rstrip("\r\n")
 
 
-def command(ser, cmd):
+def command(ser, cmd, timeout=2):
     ser.write(cmd.encode() + b"\n")
-    return readline(ser, 2)
+    return readline(ser, timeout)
+
+
+def read_exact(ser, n, timeout):
+    buf = bytearray()
+    deadline = time.monotonic() + timeout
+    while len(buf) < n and time.monotonic() < deadline:
+        buf += ser.read(n - len(buf))
+    return bytes(buf)
 
 
 def upload(ser, path):
@@ -55,10 +131,135 @@ def upload(ser, path):
     return readline(ser, 30)            # erase + program can take a few seconds
 
 
-def run(ser, line):
-    if line.startswith("write ") and len(line.split()) == 2:
-        return upload(ser, line.split()[1])
-    return command(ser, line)
+# ---- Whole-block access -----------------------------------------------------
+
+def check_range(addr, length):
+    if addr % BLOCK or length % BLOCK or length <= 0:
+        raise Fail(f"0x{addr:08X} +0x{length:X}: address and length must be "
+                   f"multiples of 64 KB (0x10000)")
+    if addr < SPIFI or addr + length > FLASH_END:
+        raise Fail(f"0x{addr:08X}-0x{addr + length - 1:08X} is outside the flash "
+                   f"0x{SPIFI:08X}-0x{FLASH_END - 1:08X}")
+
+
+def need_bootloader(dev):
+    if dev.name == "app-1":
+        raise Fail("app-1 is running; send \"reset\" first to get bootloader-app")
+
+
+def block_crc(ser, addr):
+    reply = command(ser, f"crc {addr:08x}", 5)
+    f = reply.split()
+    if len(f) != 2 or f[0] != "crc":
+        raise Fail(f"crc 0x{addr:08X}: {reply}")
+    return int(f[1], 16)
+
+
+def read_flash(dev, addr, length):
+    check_range(addr, length)
+    need_bootloader(dev)
+    out = bytearray()
+    for a in range(addr, addr + length, BLOCK):
+        head = command(dev.ser, f"read {a:08x}", 5)
+        f = head.split()
+        if len(f) != 3 or f[0] != "data" or f[1] != str(BLOCK):
+            raise Fail(f"read 0x{a:08X}: {head}")
+        data = read_exact(dev.ser, BLOCK, 10)
+        if len(data) != BLOCK:
+            raise Fail(f"read 0x{a:08X}: got {len(data)} of {BLOCK} bytes")
+        if zlib.crc32(data) != int(f[2], 16):
+            raise Fail(f"read 0x{a:08X}: crc mismatch")
+        out += data
+    return bytes(out)
+
+
+def bootable_at(block, base):
+    """The firmware's vectors_bootable(), for a boot block's vector table:
+    SP in SRAM, reset handler Thumb and inside the block (or its 0x80000000
+    alias, or the 0x0 shadow)."""
+    sp, pc = int.from_bytes(block[0:4], "little"), int.from_bytes(block[4:8], "little")
+    sp_ok = sp % 4 == 0 and (0x10000000 < sp <= 0x10020000 or 0x10080000 < sp <= 0x10092000
+                             or 0x20000000 < sp <= 0x20010000)
+    thumb, pc = pc & 1, pc & ~1
+    alias = base - SPIFI + 0x80000000
+    pc_ok = thumb and (base <= pc < base + BLOCK or alias <= pc < alias + BLOCK
+                       or pc < BLOCK)
+    return bool(sp_ok and pc_ok)
+
+
+def flash(dev, data, addr, unlock, log=print):
+    data = bytes(data) + b"\xff" * (-len(data) % BLOCK)     # pad the last block
+    check_range(addr, len(data))
+    need_bootloader(dev)
+    blocks = [(addr + o, data[o:o + BLOCK]) for o in range(0, len(data), BLOCK)]
+
+    todo = [(a, b) for a, b in blocks if block_crc(dev.ser, a) != zlib.crc32(b)]
+    log(f"{len(blocks)} block(s), {len(blocks) - len(todo)} already match, "
+        f"{len(todo)} to write")
+    boot = [a for a, _ in todo if a in BOOT_BLOCKS]
+    if boot and not unlock:
+        raise Fail("would change boot block(s) " + ", ".join(
+            f"0x{a:08X} ({BOOT_BLOCKS[a]})" for a in boot) + "; pass --unlock")
+    for a, b in todo:
+        if a in BOOT_BLOCKS and not bootable_at(b, a):
+            raise Fail(f"0x{a:08X} ({BOOT_BLOCKS[a]}): the data's vector table can't "
+                       f"boot from there, refusing (wrong file or address?)")
+
+    todo.sort(key=lambda t: t[0] == BLAPP)  # own block last: it ends in a reset
+    t0 = time.monotonic()
+    for a, b in todo:
+        name = f" ({BOOT_BLOCKS[a]})" if a in BOOT_BLOCKS else ""
+        if a in BOOT_BLOCKS:
+            reply = command(dev.ser, "unlock")
+            if not reply.startswith("ok"):
+                raise Fail(f"unlock: {reply}")
+        crc = zlib.crc32(b)
+        reply = command(dev.ser, f"program {a:08x} {crc:08x}")
+        if reply != "ready":
+            raise Fail(f"program 0x{a:08X}: {reply}")
+        dev.ser.write(b)
+        dev.ser.flush()
+        reply = readline(dev.ser, 30)
+        if not reply.startswith("ok"):
+            raise Fail(f"program 0x{a:08X}: {reply}")
+        if a == BLAPP:
+            log(f"0x{a:08X}{name}: sent, the chip writes it and resets ...")
+            dev.wait_for_reset()
+            if block_crc(dev.ser, a) != crc:
+                raise Fail(f"0x{a:08X}{name}: doesn't match after the reset")
+            log(f"0x{a:08X}{name}: written, bootloader-app is back")
+        else:
+            log(f"0x{a:08X}{name}: written")
+    if todo:
+        log(f"done in {time.monotonic() - t0:.1f} s")
+
+
+def parse_num(s):
+    return int(s, 0)
+
+
+def run(dev, line):
+    """One line of the interactive prompt."""
+    w = line.split()
+    try:
+        if w[0] == "write" and len(w) == 2:
+            return upload(dev.ser, w[1])
+        if w[0] == "read":
+            if len(w) != 4:
+                return "usage: read ADDR LEN FILE"
+            data = read_flash(dev, parse_num(w[1]), parse_num(w[2]))
+            Path(w[3]).write_bytes(data)
+            return f"ok: {len(data)} bytes -> {w[3]}"
+        if w[0] == "flash":
+            if len(w) not in (3, 4) or (len(w) == 4 and w[3] != "unlock"):
+                return "usage: flash FILE ADDR [unlock]"
+            flash(dev, Path(w[1]).read_bytes(), parse_num(w[2]), len(w) == 4)
+            return "ok"
+        if w[0] in ("program", "unlock"):
+            return "use: flash FILE ADDR [unlock] (it sends unlock/program itself)"
+    except (Fail, ValueError, OSError) as e:
+        return f"error: {e}"
+    return command(dev.ser, line)
 
 
 def main():
@@ -66,34 +267,49 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-p", "--port", help="serial port (default: find by USB ID)")
     ap.add_argument("--write", metavar="FILE", help="upload FILE into the app slot first")
+    ap.add_argument("--flash", nargs=2, metavar=("FILE", "ADDR"),
+                    help="program FILE at ADDR (64 KB blocks)")
+    ap.add_argument("--unlock", action="store_true",
+                    help="let --flash change boot blocks")
+    ap.add_argument("--read", nargs=3, metavar=("ADDR", "LEN", "FILE"),
+                    help="read LEN bytes at ADDR into FILE (64 KB blocks)")
     ap.add_argument("commands", nargs="*", help="commands to send")
     args = ap.parse_args()
 
-    if args.port:
-        port, name = args.port, "device"
-    else:
-        port, name = find_port()
-    # The baud rate means nothing to a USB CDC device; opening the port
-    # raises DTR, which the firmware treats as "host connected".
-    with serial.Serial(port, timeout=1) as ser:
-        if args.write or args.commands:
-            ok = True
-            if args.write:
-                reply = upload(ser, args.write)
-                print(reply)
-                ok = reply.startswith("ok")
-            for cmd in args.commands if ok else []:
-                print(command(ser, cmd))
-            return 0 if ok else 1
-        print(f"connected to {name} on {port}; type 'help', Ctrl-D to quit")
-        while True:
-            try:
-                line = input("> ").strip()
-            except EOFError:
-                print()
-                return 0
-            if line:
-                print(run(ser, line))
+    try:
+        dev = Device(args.port)
+        if not (args.write or args.flash or args.read or args.commands):
+            print(f"connected to {dev.name} on {dev.port}; type 'help', Ctrl-D to quit")
+            while True:
+                try:
+                    line = input("> ").strip()
+                except EOFError:
+                    print()
+                    return 0
+                if line:
+                    print(run(dev, line))
+        if args.write:
+            reply = upload(dev.ser, args.write)
+            print(reply)
+            if not reply.startswith("ok"):
+                return 1
+        if args.flash:
+            flash(dev, Path(args.flash[0]).read_bytes(), parse_num(args.flash[1]),
+                  args.unlock)
+        if args.read:
+            addr, length = parse_num(args.read[0]), parse_num(args.read[1])
+            t0 = time.monotonic()
+            data = read_flash(dev, addr, length)
+            Path(args.read[2]).write_bytes(data)
+            dt = time.monotonic() - t0
+            print(f"read 0x{addr:08X}-0x{addr + length - 1:08X} ({length // 1024} KB) "
+                  f"-> {args.read[2]} in {dt:.1f} s ({length / 1024 / dt:.0f} KB/s)")
+        for cmd in args.commands:
+            print(command(dev.ser, cmd))
+        return 0
+    except (Fail, ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

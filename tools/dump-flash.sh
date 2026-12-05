@@ -2,7 +2,7 @@
 # Read the SPIFI flash over J-Link into a file, without halting the core.
 #
 #   tools/dump-flash.sh OUT                  # whole 4 MB (about 20 s)
-#   tools/dump-flash.sh OUT ADDR LEN         # e.g. OUT 0x14300000 0x10000
+#   tools/dump-flash.sh OUT ADDR LEN         # e.g. OUT 0x14350000 0x10000
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
