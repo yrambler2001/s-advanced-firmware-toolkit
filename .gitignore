@@ -1,0 +1,12 @@
+# Build outputs (make rebuilds all of them)
+*.elf
+*.bin
+*.map
+*.lst
+*.o
+
+# tools/usb.sh's private Python environment
+tools/.venv/
+__pycache__/
+
+.DS_Store
