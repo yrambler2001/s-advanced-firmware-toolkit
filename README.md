@@ -6,9 +6,13 @@ SPIFI flash                                         CPU address
    ...    free
 0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
 0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
-0x350000  app-1/app-1.bin                    1.2 KB 0x14350000  (64 KB)  main firmware loader
+0x350000  app-1/app-1.bin                          0x14350000  (64 KB)  main firmware loader
 0x360000  app-2/app-2.bin                    9.1 KB 0x14360000  (64 KB)  USB demo
+0x370000  app-3/app-3.bin                          0x14370000  (64 KB)  USB fixture
+0x380000  app-4/app-4.bin                         0x14380000  (64 KB)  bootloader dump
+0x390000  app-5/app-5.bin                         0x14390000  (64 KB)  firmware dump
    ...    free
+0x3f0000  saved original bootloader               0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
 ```
 
@@ -20,8 +24,11 @@ bootloader-main's address.
 
 ```
 boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, cafe:4001)
-                                                    | boot  -> app-1 -> existing main firmware
-                                                    | boot2 -> app-2 (USB serial, cafe:4002)
+                                                    | boot <addr> -> app-1 -> existing main firmware
+                                                    | boot <addr> -> app-2 (USB serial, cafe:4002)
+                                                    | boot <addr> -> app-3 (USB serial, cafe:4003)
+                                                    | boot <addr> -> app-4 (USB serial, cafe:4004)
+                                                    | boot <addr> -> app-5 (USB serial, cafe:4005)
 ```
 
 Every reset and power cycle lands in bootloader-app, so a bad image in the
@@ -93,6 +100,9 @@ tools/usb.sh version        # now answered by app-2
 tools/usb.sh reset          # back to bootloader-app
 tools/status.sh             # what is the board doing? (J-Link, no halt)
 
+tools/read-full-flash.sh               # read 4 MiB to flash_full.bin
+tools/read-original-bootloader.sh      # read 0x143f0000 to bootloader_original.bin
+tools/read-original-firmware.sh        # read 0x14030000 to firmware_original.bin
 tools/usb-read.sh all.bin               # read the whole flash over USB
 tools/usb-flash.sh data.bin 0x14100000  # write 64 KB blocks over USB
 tools/usb-flash.sh --unlock             # make, then all of flash-4mb.bin over USB
@@ -105,6 +115,12 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `flash.sh [FILE [ADDR]]` | J-Link: program, verify, reset and run. No args: `make` + `flash-4mb.bin` at `0x14000000`. One image: e.g. `tools/flash.sh bootloader-app/bootloader-app.bin 0x14340000` |
 | `usb-flash.sh [--unlock] [FILE [ADDR]]` | USB: program whole 64 KB blocks (last one padded with 0xFF), skipping blocks that already match. No args: `make` + `flash-4mb.bin`. Boot blocks need `--unlock` |
 | `usb-read.sh OUT [ADDR LEN]` | USB: read the flash (default all 4 MB, about 20 s) into a file; ADDR/LEN in 64 KB blocks |
+| `read-full-flash.sh [OUT]` | Read 4 MiB from `0x14000000`; default `flash_full.bin` |
+| `read-original-bootloader.sh [OUT]` | Read 64 KiB from `0x143f0000`; default `bootloader_original.bin` |
+| `read-original-firmware.sh [OUT]` | Read 64 KiB from `0x14030000`; default `firmware_original.bin` |
+| `receive-bootloader.sh [OUT]` | Receive app-4 decrypted output; default timestamped file in `output/app-4` |
+| `receive-firmware.sh [OUT]` | Receive app-5 decrypted output; default timestamped file in `output/app-5` |
+| `boot-1.sh` … `boot-5.sh` | Start the corresponding app at its address in `layout.mk` |
 | `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
@@ -166,8 +182,7 @@ bootloader-app's vector table and starts it as if from reset: `MSP` = word 0,
 | `crc <addr>`             | replies `crc <crc32>` of the block |
 | `program <addr> <crc32>` | replies `ready`, receives exactly 65536 raw bytes, checks CRC, erases + programs the block, verifies, replies `ok …`. No check of the contents |
 | `unlock`                 | lets the *next* command program a boot block. Any other command in between locks again |
-| `boot`                   | checks the app slot, stops USB, puts clocks back on the IRC, then `start_image()` on the app slot |
-| `boot2`                  | starts the image at `APP2_BASE` using the same handoff as `boot` |
+| `boot <addr>`            | checks and starts the image at the given 64 KiB-aligned flash address |
 | `reset`                  | chip reset (watchdog), back to bootloader-app |
 | `ping`, `version`, `uptime`, `echo <text>`, `help` | as named |
 
@@ -185,14 +200,57 @@ MSP from the RAM image and passes the flash slot address in R0 to the reset
 handler. The loader reads through the existing SPIFI memory window. If it
 finds no valid image, it waits for reset.
 
+**`app-3/`** is a USB CDC fixture linked at `0x14370000`. It enumerates
+as `cafe:4003`.
+Install and start it with:
+
+```sh
+make -C app-3
+tools/usb-flash.sh app-3/app-3.bin 0x14370000
+tools/boot-3.sh
+tools/.venv/bin/python tools/app3-roundtrip.py
+```
+
+The `roundtrip` command replies `ready 5120\r\n`, accepts exactly 5,120
+bytes, then sends `data 5120\r\n` followed by the same bytes. The `encode`
+command uses the same input handshake and returns `data 5136\r\n` followed
+by a 16-byte encrypted header and 5,120-byte encrypted payload. Encoding uses
+the device's hardware key slot 1 and the firmware image MAC format. Incomplete
+input times out after five seconds. The round-trip tool defaults to 5 KiB of
+`0xff` and accepts `--input` and `--output` files; it tests `roundtrip`.
+The address-based boot command requires the updated bootloader-app.
+
+**`app-4/` and `app-5/`** authenticate and decrypt images, then send the
+plaintext over USB CDC. App-4 reads the saved bootloader at `0x143f0000`;
+app-5 searches for firmware in the CODE window. Each accepts the `dump`
+command and replies with `data <length>\r\n` followed by that many binary
+bytes. The receiver scripts save complete responses to timestamped files:
+
+```sh
+make -C app-4 && make -C app-5
+tools/usb-flash.sh app-4/app-4.bin 0x14380000
+tools/usb-flash.sh app-5/app-5.bin 0x14390000
+tools/boot-4.sh
+tools/receive-bootloader.sh
+# Reset or power-cycle to return to bootloader-app, then:
+tools/boot-5.sh
+tools/receive-firmware.sh
+```
+
+The address-based boot command requires the updated bootloader-app. The raw
+read scripts above return encrypted flash blocks; the receiver scripts return
+authenticated, decrypted payloads. An optional output filename can be passed
+to each script. `receive-bootloader.sh` and `receive-firmware.sh` also accept
+`--port` and `--timeout`.
+
 On a device already converted to this boot chain, update bootloader-app
-individually if you need the new `boot2` command. Use the existing `write`
-and `boot` commands to install and start the main firmware loader.
+individually to use the address-based boot command. Use `write` and `boot`
+to install and start the main firmware loader.
 
 ```sh
 make
 tools/usb-flash.sh --unlock bootloader-app/bootloader-app.bin 0x14340000
-tools/usb.sh --write app-1/app-1.bin boot
+tools/usb.sh --write app-1/app-1.bin "boot 0x14350000"
 ```
 
 **`app-2/`** brings up the USB CDC demo (`cafe:4002`) with

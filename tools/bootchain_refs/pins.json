@@ -20,7 +20,7 @@
       }
     },
     "device_a": {
-      "identification": "structural: presence of plaintext reset vectors (SP 0x10000000..0x10020000, Thumb reset into the SPIFI XIP window) — no first-64 reference bytes vendored (owner directive 2026-12-06)",
+      "identification": "structural: presence of plaintext reset vectors (SP 0x10000000..0x10020000, Thumb reset into the SPIFI XIP window) \u2014 no first-64 reference bytes vendored (owner directive 2026-12-06)",
       "block0_full_sha256": "5a9b0661dc707cda6e4eba0a9792e7d3e9695566e4f58ee4259440635595d225",
       "stage1": {
         "path": "bootloader-jmp/bl-14000000.bin",
@@ -36,8 +36,8 @@
     },
     "blapp": {
       "path": "bootloader-app/bootloader-app.bin",
-      "sha256": "2999296e0f1c77ef511258274e3da3dcbabb18df36e96a22bb968ed9fd99ade9",
-      "note": "deliberate rebuild 2026-12-06 (commit 8174b38: main firmware loader, app-2 slot, new boot2 command; +28 B). blmain and bl-14000000 rebuilt byte-identical."
+      "sha256": "4ca1ba0bc317561331fa0637057dbf4b3f1e122149e6f6f810458be72ecf4c7a",
+      "note": "Rebuilt with the address-based boot command."
     }
   }
 }

@@ -13,7 +13,7 @@
  *   program <addr> <crc32> receive exactly 65536 raw bytes and write them to
  *                          the block at <addr> ("ready" / "ok ..." as write)
  *   unlock                 let the next command program a boot block
- *   boot                   stop USB, clocks back to the IRC, start the app slot
+ *   boot <addr>            stop USB and start the image at a flash block address
  *   ping, version, uptime, echo <text>, reset, help
  *
  * <addr> is a hex CPU address (0x14000000 window), 64 KB aligned. The boot
@@ -322,7 +322,7 @@ static int handle(char *cmd)
 
     if (strcmp(cmd, "help") == 0) {
         usbcdc_put("bootloader-app commands: flashinfo, write <len> <crc32>, "
-                   "read <addr>, crc <addr>, program <addr> <crc32>, unlock, boot, boot2, "
+                   "read <addr>, crc <addr>, program <addr> <crc32>, unlock, boot <addr>, "
                    "ping, version, uptime, echo <text>, reset, help\r\n");
         usbcdc_flush();
     } else if (strcmp(cmd, "flashinfo") == 0) {
@@ -339,10 +339,15 @@ static int handle(char *cmd)
         unlocked = 1;
         usbcdc_put("ok: unlocked: the next command may program a boot block\r\n");
         usbcdc_flush();
-    } else if (strcmp(cmd, "boot") == 0) {
-        cmd_boot(APP_SLOT_BASE);
-    } else if (strcmp(cmd, "boot2") == 0) {
-        cmd_boot(APP2_BASE);
+    } else if (strcmp(cmd, "boot") == 0 || strncmp(cmd, "boot ", 5) == 0) {
+        const char *args = cmd + 4;
+        uint32_t addr;
+        if (parse_block(&args, &addr)) {
+            if (*args)
+                reply_err("usage: boot <addr>", 0);
+            else
+                cmd_boot(addr);
+        }
     } else if (!usbcdc_common_command(cmd)) {
         usbcdc_unknown(cmd);
     }

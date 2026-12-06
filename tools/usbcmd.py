@@ -3,7 +3,7 @@
 
   usbcmd.py                                     # find the device, interactive prompt
   usbcmd.py version                             # run commands, one reply each
-  usbcmd.py --write app-1/app-1.bin boot        # upload into the app slot, start it
+  usbcmd.py --write app-1/app-1.bin "boot 0x14350000"  # upload and start
   usbcmd.py --read 0x14000000 0x400000 out.bin  # read flash
   usbcmd.py --flash flash-4mb.bin 0x14000000    # program flash
   usbcmd.py -p /dev/tty.usbmodem00011 flashinfo
