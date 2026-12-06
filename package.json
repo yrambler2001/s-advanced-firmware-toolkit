@@ -1,7 +1,7 @@
 {
   "name": "bl-jmp-tools",
   "private": true,
-  "description": "node deps for the device RPC bootchain tools (lib/wire.mjs vendored from the kit)",
+  "description": "node deps for the USB RPC bootchain tools (lib/wire.mjs)",
   "dependencies": {
     "usb": "2.18.0"
   }

@@ -2,25 +2,26 @@
 // SPDX-License-Identifier: MIT
 /* bootchain_flash.mjs — convert an attached device to the bl-jmp boot chain.
  *
- * Reads the device's flash block 0 (0x14000000) to IDENTIFY the unit, then
+ * Reads the device flash block 0 (0x14000000) to IDENTIFY the unit, then
  * programs the three bl-jmp boot blocks:
  *
  *   0x14340000  BLAPP   bootloader-app/bootloader-app.bin   (written FIRST)
  *   0x14330000  BLMAIN  bootloader-main/blmain.bin
  *   0x14000000  stage-1 unit-matched image               (written LAST)
- *     device_c1  c1   -> tools/bootchain_images/device_c1_stage1.bin
- *     device_b1 b1  -> tools/bootchain_images/device_b1_stage1.bin
- *     device_a a       -> bootloader-jmp/bl-14000000.bin (plaintext-vector units)
+ *     device c1  -> tools/bootchain_images/device_c1_stage1.bin
+ *     device b1  -> tools/bootchain_images/device_b1_stage1.bin
+ *     device a   -> bootloader-jmp/bl-14000000.bin (plaintext-vector unit)
  *
  * Identification (owner-approved rules, 2026-12-06):
  *   1. live first 64 bytes == tools/bootchain_refs/<unit>.factory_first64.bin
  *      -> that unit (device c1 / device b1 only; the encrypted container is
  *      Key1-dependent, so a first-64 match also proves the Key1 of the unit
  *      that PRODUCED the stage-1 image — no cross-unit flash is possible).
- *   2. device-a: presence of plaintext reset vectors in flash — word0 = SP in
+ *   2. device a: presence of plaintext reset vectors in flash — word0 = SP in
  *      0x10000000..0x10020000, word1 = Thumb reset vector pointing into the
  *      SPIFI XIP window. Owner directive 2026-12-06: STRUCTURAL ONLY, not a
- *      first-64 compare against known bytes; no device_a reference bins are vendored.
+ *      first-64 compare against known bytes; no reference bins are vendored
+ *      for device a.
  *   3. otherwise STOP — nothing is written.
  *
  * Metadata preservation (owner requirement): the writer reads the CURRENT
@@ -44,10 +45,9 @@
  * the last write leaves the factory boot chain intact.
  *
  * Transports (--transport):
- *   rpc    USB RPC 82/80/81 (vendored lib/wire.mjs, proven flow of
- *          the kit's rpc_flash_region.mjs). Selectors from the
- *          reconstructed rpc_cmds.c (firmware_target_1, firmware_target_2,
- *          firmware_target_3 — identical switch):
+ *   rpc    USB RPC 82/80/81 (vendored lib/wire.mjs, proven flasher flow).
+ *          Selectors from the reconstructed RPC command source (three
+ *          firmware targets — identical switch):
  *            case 2   -> fw_spifi_xip_base = 0x14000000      (block 0)
  *            default  -> (selector + 5118) << 16
  *            53 -> 0x14330000 (BLMAIN), 54 -> 0x14340000 (BLAPP),
@@ -71,17 +71,17 @@
  *       tools/usb-flash.sh block0.bin 0x14000000 --unlock     (bl-jmp chain)
  *     or tools/flash.sh block0.bin 0x14000000                 (J-Link).
  *     usbcmd.py carries no bootable/vector check (owner directive 2026-12-06):
- *     encrypted stage-1 containers (device c1/device b1) program over the bl-jmp chain
+ *     encrypted stage-1 containers (device c1/b1) program over the bl-jmp chain
  *     exactly like plaintext ones. First conversion 2026-12-06: device c1
- *     <serial> converted + verified; its block-0 tail was re-written over
- *     the bl-jmp chain to fix an in-place-preservation bug caught by the
- *     cross-transport read (cur.copy target-vs-source offset).
+ *     converted + verified; its block-0 tail was re-written over the bl-jmp
+ *     chain to fix an in-place-preservation bug caught by the cross-transport
+ *     read (cur.copy target-vs-source offset).
  *
  * Usage:
  *   node tools/bootchain_flash.mjs                     # identify + plan (dry run)
  *   node tools/bootchain_flash.mjs --write             # RPC transport, convert
  *   node tools/bootchain_flash.mjs --write --transport jlink
- *   node tools/bootchain_flash.mjs --expect-unit device_c1  # abort if another unit
+ *   node tools/bootchain_flash.mjs --expect-unit device_c1  # abort on any other unit
  *
  * Owner authorization 2026-12-06: block-0 / BLMAIN / BLAPP conversion writes
  * granted on the bench units as part of approving this tool.
@@ -155,9 +155,9 @@ function pinnedFile(rel, sha) {
 
 // ---- unit table -------------------------------------------------------------
 const UNITS = {
-  device_c1:  { label: "device c1",     stage1: pins.units.device_c1.stage1 },
-  device_b1: { label: "device b1",       stage1: pins.units.device_b1.stage1 },
-  device_a:    { label: "device a-class (plaintext boot)", stage1: pins.units.device_a.stage1 },
+  device_c1: { label: "device c1", stage1: pins.units.device_c1.stage1 },
+  device_b1: { label: "device b1", stage1: pins.units.device_b1.stage1 },
+  device_a:  { label: "device a (plaintext boot)", stage1: pins.units.device_a.stage1 },
 };
 const DESTS = [
   { addr: 0x14340000, region: 54, role: "BLAPP",  rel: pins.bootchain.blapp.path,  pin: pins.bootchain.blapp.sha256 },
@@ -209,7 +209,7 @@ function composeTarget(cur, image) {
 }
 
 // ---- identification -----------------------------------------------------------
-// device-a structural check (owner directive 2026-12-06: presence of plaintext
+// device a structural check (owner directive 2026-12-06: presence of plaintext
 // reset vectors in the flash — never a byte compare against known flash).
 // word0 = initial SP in internal SRAM, word1 = Thumb reset vector into the
 // SPIFI XIP window (measured factory device a: SP=0x10020000, reset=0x14000371;
@@ -227,8 +227,8 @@ function identify(block0) {
     const ref = Buffer.from(readFileSync(path.join(REFS, `${unit}.factory_first64.bin`)));
     if (first64.equals(ref)) return { unit, how: "first-64 == factory reference (Key1-matched container)" };
   }
-  // device-a: presence of plaintext reset vectors (owner decision 2; structural
-  // only per the 2026-12-06 directive — no device_a reference bytes are vendored)
+  // device a: presence of plaintext reset vectors (owner decision 2; structural
+  // only per the 2026-12-06 directive — no reference bytes are vendored for it)
   const vec = hasPlaintextResetVectors(block0);
   if (vec)
     return { unit: "device_a", how: "plaintext reset vectors present (SP 0x" + vec.sp.toString(16) + ", reset 0x" + vec.rst.toString(16) + ")" };
@@ -250,7 +250,7 @@ async function rpcArm(w, region) {
   await sleep(50);
   let st = (await w.getErr()) >>> 0;
   if (st !== 0) {
-    // device b1 doc-13 note: the 82 type u16 byte order is session-persistent and
+    // measured session note: the 82 type u16 byte order is session-persistent and
     // can flip; probe the swapped form once before failing. A rejected value
     // never stages anything.
     const b = Buffer.alloc(2);
@@ -353,7 +353,7 @@ function ioreg() {
   try { return execFileSync("ioreg", ["-p", "IOUSB", "-w0"], { encoding: "utf8" }); }
   catch { return ""; }
 }
-function deviceEnumerated() { return /PIR\d+ device/.test(ioreg()); }
+function deviceEnumerated() { return /PIR\d+/.test(ioreg()); }
 function blappEnumerated() { return /LPC4330 bootloader/.test(ioreg()); }
 
 async function poll(pred, timeoutMs) {
@@ -425,7 +425,7 @@ log(`run dir: ${RUNDIR}`);
 for (const d of DESTS) pinnedFile(d.rel, d.pin);
 
 if (TRANSPORT === "rpc") {
-  const devs = ioreg().match(/PIR\d+ device/g) || [];
+  const devs = ioreg().match(/PIR\d+/g) || [];
   if (devs.length === 0 && blappEnumerated())
     die("a 'LPC4330 bootloader' (cafe:4001) is enumerated and no PIR device — the attached unit looks ALREADY converted.");
   if (devs.length !== 1) die(`expected exactly one PIR device on USB, found ${devs.length} (${devs.join(", ") || "none"})`);
@@ -496,9 +496,9 @@ for (const t of targets) {
 {
   const t0 = targets.find((t) => t.role === "STAGE1");
   if (unit === "device_a") {
-    // no device_a.flashed_first64.bin is vendored (owner directive 2026-12-06): the
-    // composed target must itself show plaintext reset vectors, which for device a
-    // are bl-14000000.bin's own (SP 0x10020000, reset 0x14000021)
+    // no reference bytes are vendored for device a (owner directive
+    // 2026-12-06): the composed target must itself show plaintext reset
+    // vectors, which are bl-14000000.bin's own (SP 0x10020000, reset 0x14000021)
     const vec = hasPlaintextResetVectors(t0.target);
     if (!vec)
       die(`composed stage-1 target shows no plaintext reset vectors — bl-14000000.bin drift`);

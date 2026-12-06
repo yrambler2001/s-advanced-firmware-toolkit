@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: MIT
-/* wire.mjs - device USB RPC transport, vendored for bootchain_flash.mjs.
- *
- * Copied from the kit's proven tools/probe_device.mjs (wire id = RPC
- * dispatch index + 53; EP0 vendor control transfers 0xC1/0x41 with 0xC0/0x40
- * fallback). Only the read/upgrade surface bootchain needs is kept. Do not
- * "improve" the flow: arm -> GetErrorCode check -> chunked data -> checksum
- * commit is the sequence hardware-proven on the device c1 and device b1
- * b1 units (rpc_flash_region.mjs, 2026-12-05, 8/8 PASS).
- */
 
 const VID = 0x289d;
 const USB_TIMEOUT = 5000;
 
-// wire id = RPC dispatch index + 53 (src/rpc_cmds.c g_rpc_method_table)
 export const OP = {
-  GET_ERROR_CODE: 53,
-  GET_CHIP_ID: 54,
-  GET_FIRMWARE_INFO: 78,
-  GET_FEATURED_FIRMWARE_DATA: 79,
-  SET_FEATURED_FIRMWARE_DATA: 80,
-  COMPLETE_MEMORY_UPGRADE: 81,
-  BEGIN_FIRMWARE_UPGRADE: 82,
+  GET_ERR: 53,
+  GET_ID: 54,
+  GET_FW: 78,
+  GET_FFD: 79,
+  SET_FFD: 80,
+  FINISH: 81,
+  UP: 82,
 };
 
 const BMREQ_OUT_IF = 0x41;
@@ -82,7 +72,7 @@ async function openDevice(dev) {
 function ctrl(dev, bmReqType, bRequest, dataOrLength) {
   const isIn = (bmReqType & 0x80) !== 0;
   // NOTE: no timeout arg - node-usb on macOS loses the completion callback
-  // when one is passed (DEP0168 hang); matches fw_tool.mjs's ctrl
+  // when one is passed (DEP0168 hang);
   return new Promise((resolve, reject) => {
     dev.controlTransfer(bmReqType, bRequest, 0, 0, dataOrLength, (err, data) => {
       if (err) return reject(err);
@@ -122,18 +112,18 @@ export class Wire {
     }
   }
   async getErr() {
-    return (await this.inn(OP.GET_ERROR_CODE, 4)).readUInt32LE(0);
+    return (await this.inn(OP.GET_ERR, 4)).readUInt32LE(0);
   }
   async getChipID() {
-    return this.inn(OP.GET_CHIP_ID, 12);
+    return this.inn(OP.GET_ID, 12);
   }
   async beginUpgrade(region) {
     const b = Buffer.alloc(2);
     b.writeUInt16LE(region & 0xffff, 0);
-    await this.out(OP.BEGIN_FIRMWARE_UPGRADE, b);
+    await this.out(OP.UP, b);
   }
   async readChunk(n) {
-    return this.inn(OP.GET_FEATURED_FIRMWARE_DATA, n);
+    return this.inn(OP.GET_FFD, n);
   }
   close() {
     try {
@@ -161,7 +151,7 @@ export async function pickSingleDevice(timeoutMs = 0) {
         return new Wire(dev);
       } catch (e) {
         if (Date.now() - t0 >= timeoutMs)
-          die(`device found but open failed: ${e.message}`, 1);
+          die(`Device found but open failed: ${e.message}`, 1);
       }
     } else if (Date.now() - t0 >= timeoutMs) {
       die(`no device found (VID 0x${VID.toString(16)}) - is the device attached?`, 1);

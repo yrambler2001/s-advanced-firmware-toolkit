@@ -29,12 +29,12 @@ boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app  (USB serial, ca
 Every reset and power cycle lands in bootloader-app, so a bad image in the
 app slot can't lock you out.
 
-## Converting a device to this boot chain (`tools/bootchain_flash.mjs`)
+## Converting an attached device to this boot chain (`tools/bootchain_flash.mjs`)
 
 Reads flash block 0 (0x14000000) from the attached unit to IDENTIFY it
-(device c1/device b1 match committed 64-byte references under `tools/bootchain_refs/`,
+(device c1/b1 match committed 64-byte references under `tools/bootchain_refs/`,
 produced from the units' own 4 MB factory dumps; the encrypted units match by
-Key1-dependent ciphertext so a cross-unit flash is impossible; device-a is
+Key1-dependent ciphertext so a cross-unit flash is impossible; device a is
 identified structurally by the presence of plaintext reset vectors — no
 reference bytes), then programs:
 
@@ -42,7 +42,7 @@ reference bytes), then programs:
 |---|---|---|
 | 0x14340000 | bootloader-app (always started, cafe:4001) | bootloader-app.bin + 0xFF |
 | 0x14330000 | bootloader-main | blmain.bin + 0xFF |
-| 0x14000000 | stage 1, written LAST | device c1/device b1: the unit's own encrypted stage-1 container (528 B); device-a: bl-14000000.bin (46 B, structural plaintext-vector match) |
+| 0x14000000 | stage 1, written LAST | device c1/b1: the unit's own encrypted stage-1 container (528 B); device a: bl-14000000.bin (46 B, structural plaintext-vector match) |
 
 The stage-1 write preserves the factory block's metadata: the current block is
 read, everything from the first 64-byte 0xFF run onward is kept byte-verbatim
@@ -52,8 +52,8 @@ the staged image. Every write is verified by a full-block readback before the
 next block is touched ("RPC commit OK" alone is not a persistence proof).
 
 Transports: `--transport rpc` (default; USB RPC 82/80/81, selectors 54/53/2/47
-derived from the reconstructed `rpc_cmds.c`, cross-checked across the b1,
-c1 and device a targets) or `--transport jlink` (this repo's
+derived from the reconstructed RPC command source, cross-checked across three
+firmware targets) or `--transport jlink` (this repo's
 `tools/dump-flash.sh` + `tools/flash.sh`). RPC writes run one commit per fresh
 boot (power-cycled via board3), starting with a self-test at the sanctioned
 0x142D0000 window.

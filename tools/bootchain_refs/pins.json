@@ -5,10 +5,6 @@
       "factory_first64_sha256": "d81773c652c58232ecd243b7d3023964904c430d74606a5fec3e62cac950c521",
       "flashed_first64_sha256": "69933adc9b4f2d2e59082bd977d52e7778e49ad210ead8b1cad6342ab559e3ad",
       "block0_full_sha256": "9167150f3b9419e59e5bceb0c99c59cdf2a0b6c6167b56bc51b62e57dbe4343d",
-      "factory_dump": {
-        "path": "/Users/<user>/things/a.noindex/work/<factory-dumps>/device c1 <serial> <user> Dump.bin",
-        "sha256": "893ce282191658c77a23a0e26210c6832c9bf0e9e3d15472106c8d15ff14ba50"
-      },
       "stage1": {
         "path": "tools/bootchain_images/device_c1_stage1.bin",
         "sha256": "bc6e3b75e7831d1baad3d3f14096970e75f289926c109b7ae290baa95d8f9c16"
@@ -18,10 +14,6 @@
       "factory_first64_sha256": "38f8b837e80be9f34899f8ece62b59937901e61e5c8cd5808af6560107867080",
       "flashed_first64_sha256": "64e8919ee24092e7955d16e4e7b922f638b9f1dfb340d5c5f563debe13fa9551",
       "block0_full_sha256": "f7690cbb0c8844d8d3f6dc3c4ba92955f7e94a81f5e4883b6a387a54e2dd5111",
-      "factory_dump": {
-        "path": "/Users/<user>/things/a.noindex/work/<factory-dumps>/firmwares/device b1/unknown-b1/<serial>/dump.bin",
-        "sha256": "5eceb781109254d57b84163fa0be90d7ce9a577f54528ee8dbcae9aa38dbadaa"
-      },
       "stage1": {
         "path": "tools/bootchain_images/device_b1_stage1.bin",
         "sha256": "16a98ff282f4e359a7a16d628eeece7f048c3cd78da7d80e7f9292db17d6e80d"
@@ -30,10 +22,6 @@
     "device_a": {
       "identification": "structural: presence of plaintext reset vectors (SP 0x10000000..0x10020000, Thumb reset into the SPIFI XIP window) — no first-64 reference bytes vendored (owner directive 2026-12-06)",
       "block0_full_sha256": "5a9b0661dc707cda6e4eba0a9792e7d3e9695566e4f58ee4259440635595d225",
-      "factory_dump": {
-        "path": "/Users/<user>/things/a.noindex/work/<factory-dumps>/firmwares/device a/2020.02.26-11.23.26-a/<serial>/device a Feb 26 2020 11-23-26 a 99.28 Dump.bin",
-        "sha256": "8aa32da0ee79f7e3da103adaf51007371331be276817cf74b82a1ffb844faccc"
-      },
       "stage1": {
         "path": "bootloader-jmp/bl-14000000.bin",
         "sha256": "8cb658bd657650df53db10e1418a978d3227bafaa7806547f951395d7b30b179",

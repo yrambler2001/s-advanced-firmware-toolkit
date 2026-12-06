@@ -175,7 +175,7 @@ def read_flash(dev, addr, length):
 
 def flash(dev, data, addr, unlock, log=print):
     """Program whole 64 KB blocks. No bootable/vector check (owner directive
-    2026-12-06): stage-1 for the device c1/device b1 generation is a ROM-format
+    2026-12-06): stage-1 for this bootloader generation is a ROM-format
     ENCRYPTED container the boot ROM decrypts with the unit's OTP Key1 - a
     plaintext vector-table check cannot apply to it. The unlock gate for boot
     blocks and the device-side CRC on receive are unchanged."""

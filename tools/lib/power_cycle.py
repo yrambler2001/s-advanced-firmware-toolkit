@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Power-cycle the device's USB power channel on board3 (SEEK-SWITCH-3).
+"""Power-cycle the USB power channel on board3 (SEEK-SWITCH-3).
 
-Same wire protocol as the kit's tools/power.js: line "cycle 2 <ms>",
+Same wire protocol as the bench switch driver: line "cycle 2 <ms>",
 reply starts with "OK ". Uses pyserial from tools/.venv (same venv usb.sh
 makes). Channel 2 = device USB power (board3 GP3).
 
