@@ -14,12 +14,13 @@
  *
  * Identification (owner-approved rules, 2026-12-06):
  *   1. live first 64 bytes == tools/bootchain_refs/<unit>.factory_first64.bin
- *      -> that unit (device c1 / device b1; the encrypted container is Key1-dependent,
- *      so a first-64 match also proves the Key1 of the unit that PRODUCED the
- *      stage-1 image — no cross-unit flash is possible).
- *   2. plaintext vectors: word0 = SP in 0x10000000..0x10020000, word1 = Thumb
- *      reset vector inside 0x140xxxxx  -> device-a -> bl-14000000.bin
- *      (owner decision: structural check, not byte-exact).
+ *      -> that unit (device c1 / device b1 only; the encrypted container is
+ *      Key1-dependent, so a first-64 match also proves the Key1 of the unit
+ *      that PRODUCED the stage-1 image — no cross-unit flash is possible).
+ *   2. device-a: presence of plaintext reset vectors in flash — word0 = SP in
+ *      0x10000000..0x10020000, word1 = Thumb reset vector pointing into the
+ *      SPIFI XIP window. Owner directive 2026-12-06: STRUCTURAL ONLY, not a
+ *      first-64 compare against known bytes; no device_a reference bins are vendored.
  *   3. otherwise STOP — nothing is written.
  *
  * Metadata preservation (owner requirement): the writer reads the CURRENT
@@ -208,21 +209,29 @@ function composeTarget(cur, image) {
 }
 
 // ---- identification -----------------------------------------------------------
+// device-a structural check (owner directive 2026-12-06: presence of plaintext
+// reset vectors in the flash — never a byte compare against known flash).
+// word0 = initial SP in internal SRAM, word1 = Thumb reset vector into the
+// SPIFI XIP window (measured factory device a: SP=0x10020000, reset=0x14000371;
+// bl-14000000.bin itself: SP=0x10020000, reset=0x14000021).
+function hasPlaintextResetVectors(blk) {
+  const sp = blk.readUInt32LE(0), rst = blk.readUInt32LE(4);
+  const spOk = sp >= 0x10000000 && sp <= 0x10020000;
+  const rstOk = (rst & 1) === 1 && rst >= 0x14000001 && rst <= 0x143fffff;
+  return spOk && rstOk ? { sp, rst } : null;
+}
+
 function identify(block0) {
   const first64 = block0.subarray(0, 64);
   for (const unit of ["device_c1", "device_b1"]) {
     const ref = Buffer.from(readFileSync(path.join(REFS, `${unit}.factory_first64.bin`)));
     if (first64.equals(ref)) return { unit, how: "first-64 == factory reference (Key1-matched container)" };
   }
-  // device-a: structural plaintext vectors (owner decision 2)
-  const sp = block0.readUInt32LE(0), rst = block0.readUInt32LE(4);
-  const spOk = sp >= 0x10000000 && sp <= 0x10020000;
-  const rstOk = (rst & 1) === 1 && rst >= 0x14000001 && rst <= 0x140fffff;
-  if (spOk && rstOk) {
-    const ref = Buffer.from(readFileSync(path.join(REFS, "device_a.factory_first64.bin")));
-    const exact = first64.equals(ref);
-    return { unit: "device_a", how: exact ? "structural vectors + exact first-64 match" : "structural plaintext vectors (SP 0x" + sp.toString(16) + ", reset 0x" + rst.toString(16) + ")" };
-  }
+  // device-a: presence of plaintext reset vectors (owner decision 2; structural
+  // only per the 2026-12-06 directive — no device_a reference bytes are vendored)
+  const vec = hasPlaintextResetVectors(block0);
+  if (vec)
+    return { unit: "device_a", how: "plaintext reset vectors present (SP 0x" + vec.sp.toString(16) + ", reset 0x" + vec.rst.toString(16) + ")" };
   return null;
 }
 
@@ -483,13 +492,23 @@ for (const t of targets) {
       ` preserved-nonzero=${t.preservedNonZero} sha256=${sha256(t.target)} -> ${path.basename(f)}`);
 }
 
-// flashed first-64 cross-check (owner's verify spec)
+// composed stage-1 verify (owner's verify spec)
 {
-  const ref = Buffer.from(readFileSync(path.join(REFS, `${unit}.flashed_first64.bin`)));
   const t0 = targets.find((t) => t.role === "STAGE1");
-  if (!t0.target.subarray(0, 64).equals(ref))
-    die(`composed stage-1 first 64 B != ${unit}.flashed_first64.bin — vendored image/reference drift`);
-  log(`composed stage-1 first 64 B == ${unit}.flashed_first64.bin ✓`);
+  if (unit === "device_a") {
+    // no device_a.flashed_first64.bin is vendored (owner directive 2026-12-06): the
+    // composed target must itself show plaintext reset vectors, which for device a
+    // are bl-14000000.bin's own (SP 0x10020000, reset 0x14000021)
+    const vec = hasPlaintextResetVectors(t0.target);
+    if (!vec)
+      die(`composed stage-1 target shows no plaintext reset vectors — bl-14000000.bin drift`);
+    log(`composed stage-1 target shows plaintext reset vectors ✓ (SP 0x${vec.sp.toString(16)}, reset 0x${vec.rst.toString(16)})`);
+  } else {
+    const ref = Buffer.from(readFileSync(path.join(REFS, `${unit}.flashed_first64.bin`)));
+    if (!t0.target.subarray(0, 64).equals(ref))
+      die(`composed stage-1 first 64 B != ${unit}.flashed_first64.bin — vendored image/reference drift`);
+    log(`composed stage-1 first 64 B == ${unit}.flashed_first64.bin ✓`);
+  }
 }
 
 // STEP: plan print / dry-run exit

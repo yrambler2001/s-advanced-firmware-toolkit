@@ -28,8 +28,7 @@
       }
     },
     "device_a": {
-      "factory_first64_sha256": "0c30c50a4bdb6b80d234347790bbd1a9696103aef4091ada0d87ee324ab50e40",
-      "flashed_first64_sha256": "e948fc795fa3dad4ccd633d99b665d169ece33d92834c1c2e3618451d6e47213",
+      "identification": "structural: presence of plaintext reset vectors (SP 0x10000000..0x10020000, Thumb reset into the SPIFI XIP window) — no first-64 reference bytes vendored (owner directive 2026-12-06)",
       "block0_full_sha256": "5a9b0661dc707cda6e4eba0a9792e7d3e9695566e4f58ee4259440635595d225",
       "factory_dump": {
         "path": "/Users/<user>/things/a.noindex/work/<factory-dumps>/firmwares/device a/2020.02.26-11.23.26-a/<serial>/device a Feb 26 2020 11-23-26 a 99.28 Dump.bin",

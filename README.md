@@ -32,9 +32,11 @@ app slot can't lock you out.
 ## Converting a device to this boot chain (`tools/bootchain_flash.mjs`)
 
 Reads flash block 0 (0x14000000) from the attached unit to IDENTIFY it
-(committed 64-byte references under `tools/bootchain_refs/`, produced from the
-units' own 4 MB factory dumps; the encrypted units match by Key1-dependent
-ciphertext so a cross-unit flash is impossible), then programs:
+(device c1/device b1 match committed 64-byte references under `tools/bootchain_refs/`,
+produced from the units' own 4 MB factory dumps; the encrypted units match by
+Key1-dependent ciphertext so a cross-unit flash is impossible; device-a is
+identified structurally by the presence of plaintext reset vectors — no
+reference bytes), then programs:
 
 | flash addr | role | written content |
 |---|---|---|
