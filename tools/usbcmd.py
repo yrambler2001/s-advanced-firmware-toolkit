@@ -173,21 +173,12 @@ def read_flash(dev, addr, length):
     return bytes(out)
 
 
-def bootable_at(block, base):
-    """The firmware's vectors_bootable(), for a boot block's vector table:
-    SP in SRAM, reset handler Thumb and inside the block (or its 0x80000000
-    alias, or the 0x0 shadow)."""
-    sp, pc = int.from_bytes(block[0:4], "little"), int.from_bytes(block[4:8], "little")
-    sp_ok = sp % 4 == 0 and (0x10000000 < sp <= 0x10020000 or 0x10080000 < sp <= 0x10092000
-                             or 0x20000000 < sp <= 0x20010000)
-    thumb, pc = pc & 1, pc & ~1
-    alias = base - SPIFI + 0x80000000
-    pc_ok = thumb and (base <= pc < base + BLOCK or alias <= pc < alias + BLOCK
-                       or pc < BLOCK)
-    return bool(sp_ok and pc_ok)
-
-
 def flash(dev, data, addr, unlock, log=print):
+    """Program whole 64 KB blocks. No bootable/vector check (owner directive
+    2026-12-06): stage-1 for the device c1/device b1 generation is a ROM-format
+    ENCRYPTED container the boot ROM decrypts with the unit's OTP Key1 - a
+    plaintext vector-table check cannot apply to it. The unlock gate for boot
+    blocks and the device-side CRC on receive are unchanged."""
     data = bytes(data) + b"\xff" * (-len(data) % BLOCK)     # pad the last block
     check_range(addr, len(data))
     need_bootloader(dev)
@@ -200,10 +191,6 @@ def flash(dev, data, addr, unlock, log=print):
     if boot and not unlock:
         raise Fail("would change boot block(s) " + ", ".join(
             f"0x{a:08X} ({BOOT_BLOCKS[a]})" for a in boot) + "; pass --unlock")
-    for a, b in todo:
-        if a in BOOT_BLOCKS and not bootable_at(b, a):
-            raise Fail(f"0x{a:08X} ({BOOT_BLOCKS[a]}): the data's vector table can't "
-                       f"boot from there, refusing (wrong file or address?)")
 
     todo.sort(key=lambda t: t[0] == BLAPP)  # own block last: it ends in a reset
     t0 = time.monotonic()
@@ -295,7 +282,7 @@ def main():
                 return 1
         if args.flash:
             flash(dev, Path(args.flash[0]).read_bytes(), parse_num(args.flash[1]),
-                  args.unlock)
+              args.unlock)
         if args.read:
             addr, length = parse_num(args.read[0]), parse_num(args.read[1])
             t0 = time.monotonic()

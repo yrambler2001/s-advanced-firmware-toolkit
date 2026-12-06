@@ -142,16 +142,30 @@ export class Wire {
   }
 }
 
-/** Pick exactly one device (refuse on 0 or >1, like rpc_flash_region.mjs). */
-export async function pickSingleDevice() {
+/** Pick exactly one device (refuse on >1, like rpc_flash_region.mjs).
+ * After a USB power cycle, IOKit (ioreg) sees the re-enumerated device before
+ * libusb's device list does (measured 2026-12-06: a fresh node process ~2 s
+ * after enumeration still got an empty list; pass timeoutMs to poll). */
+export async function pickSingleDevice(timeoutMs = 0) {
   const usb = await loadUsb();
-  const devs = devices(usb);
-  if (devs.length === 0)
-    die(`no device found (VID 0x${VID.toString(16)}) - is the device attached?`, 1);
-  if (devs.length !== 1) {
-    for (const d of devs) console.error("  " + describeDevice(d));
-    die(`expected exactly one device, found ${devs.length} - attach only one`, 1);
+  const t0 = Date.now();
+  for (;;) {
+    const devs = devices(usb);
+    if (devs.length > 1) {
+      for (const d of devs) console.error("  " + describeDevice(d));
+      die(`expected exactly one device, found ${devs.length} - attach only one`, 1);
+    }
+    if (devs.length === 1) {
+      try {
+        const dev = await openDevice(devs[0]);
+        return new Wire(dev);
+      } catch (e) {
+        if (Date.now() - t0 >= timeoutMs)
+          die(`device found but open failed: ${e.message}`, 1);
+      }
+    } else if (Date.now() - t0 >= timeoutMs) {
+      die(`no device found (VID 0x${VID.toString(16)}) - is the device attached?`, 1);
+    }
+    await sleep(1000);
   }
-  const dev = await openDevice(devs[0]);
-  return new Wire(dev);
 }

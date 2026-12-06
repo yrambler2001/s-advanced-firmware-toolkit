@@ -19,6 +19,7 @@ const region = Number.parseInt(args[0] ?? "", 0);
 const outfile = args[1];
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? Number.parseInt(args[i + 1], 0) : d; };
 const len = opt("--len", 0x10000);
+const chunkOpt = opt("--chunk", 256);
 const addrOpt = opt("--addr", null);
 if (!Number.isInteger(region) || !outfile)
   console.error("usage: node tools/lib/read_region.mjs <region> <outfile> [--addr N] [--len N]") ||
@@ -40,7 +41,7 @@ try {
   while (got < len) {
     let blk;
     try {
-      blk = await w.readChunk(Math.min(256, len - got));
+      blk = await w.readChunk(Math.min(chunkOpt, len - got));
     } catch (e) {
       process.stderr.write(`WARN: read stopped at ${got}/${len}: ${e.message}\n`);
       break;
