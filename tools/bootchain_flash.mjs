@@ -255,7 +255,7 @@ async function rpcArm(w, region) {
     // never stages anything.
     const b = Buffer.alloc(2);
     b.writeUInt16BE(region & 0xffff, 0);
-    await w.out(OP.BEGIN_FIRMWARE_UPGRADE, b);
+    await w.out(OP.UP, b);
     await sleep(50);
     st = (await w.getErr()) >>> 0;
     if (st !== 0)
@@ -293,7 +293,7 @@ async function rpcWriteBlock(w, region, data, label) {
   await rpcArm(w, region);
   w.dev.timeout = 30000;
   for (let off = 0; off < data.length; off += 64) {
-    await w.out(OP.SET_FEATURED_FIRMWARE_DATA, data.subarray(off, off + 64));
+    await w.out(OP.SET_FFD, data.subarray(off, off + 64));
     const st = (await w.getErr()) >>> 0;
     if (st !== 0) throw new Error(`wire 80 stage failed at 0x${off.toString(16)}: 0x${st.toString(16)} ${rpcStatusHint(st)}`);
     if ((off & 0xfff) === 0) log(`  staged 0x${off.toString(16)}`);
@@ -301,7 +301,7 @@ async function rpcWriteBlock(w, region, data, label) {
   const sum = data.reduce((a, x) => (a + x) & 0xffff, 0);
   const c = Buffer.alloc(2); c.writeUInt16LE(sum, 0);
   w.dev.timeout = 120000;                        // erase + program of 64 KB
-  await w.out(OP.COMPLETE_MEMORY_UPGRADE, c);
+  await w.out(OP.FINISH, c);
   const st = (await w.getErr()) >>> 0;
   if (st !== 0) throw new Error(`wire 81 commit failed: 0x${st.toString(16)} ${rpcStatusHint(st)}`);
   log(`  RPC commit OK; sum16=0x${sum.toString(16)} sha256=${sha256(data)}`);
