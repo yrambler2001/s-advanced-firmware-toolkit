@@ -33,6 +33,9 @@
 #include "usbcdc.h"
 
 #define RX_TIMEOUT_MS   3000u
+#define CREG5_ADDRESS   0x40043118u
+#define JTAG_CLEAR_BIT (1u << 7)
+#define JTAG_ACCESS_BITS ((1u << 9) | (1u << 6) | (1u << 5))
 
 /* Receive buffer in the 72 KB SRAM bank (not zeroed at start-up). */
 static uint8_t image[FLASH_BLOCK] __attribute__((section(".ram2"), aligned(4)));
@@ -356,6 +359,10 @@ static int handle(char *cmd)
 
 int main(void)
 {
+    volatile uint32_t *creg5 = (volatile uint32_t *)CREG5_ADDRESS;
+    /* Enable JTAG access before starting USB. */
+    *creg5 = (*creg5 & ~JTAG_CLEAR_BIT) | JTAG_ACCESS_BITS;
+    __asm volatile("dsb\n\tisb" ::: "memory");
     usbcdc_start();
     for (;;) {
         tud_task();

@@ -36,8 +36,8 @@
     },
     "blapp": {
       "path": "bootloader-app/bootloader-app.bin",
-      "sha256": "4ca1ba0bc317561331fa0637057dbf4b3f1e122149e6f6f810458be72ecf4c7a",
-      "note": "Rebuilt with the address-based boot command."
+      "sha256": "ea02fd997726e34529d53ccafcc2db957dcb0672e3ea73a6052dfbefe68213b5",
+      "note": "Rebuilt with address-based boot and CREG5 JTAG access setup at startup."
     }
   }
 }
