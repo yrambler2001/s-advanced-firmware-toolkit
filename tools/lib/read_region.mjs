@@ -19,7 +19,7 @@ const region = Number.parseInt(args[0] ?? "", 0);
 const outfile = args[1];
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? Number.parseInt(args[i + 1], 0) : d; };
 const len = opt("--len", 0x10000);
-const chunkOpt = opt("--chunk", 256);
+const chunkOpt = opt("--chunk", 64);   // 64-B default (owner directive 2026-12-06): 64-B single-packet EP0 data stages are robust; 256-B multi-packet chunking hit an intermittent 0xFF00 read cap
 const addrOpt = opt("--addr", null);
 if (!Number.isInteger(region) || !outfile)
   console.error("usage: node tools/lib/read_region.mjs <region> <outfile> [--addr N] [--len N]") ||
