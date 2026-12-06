@@ -3,7 +3,7 @@
 /* bootchain_flash.mjs — convert an attached device to the bl-jmp boot chain.
  *
  * Reads the device flash block 0 (0x14000000) to IDENTIFY the unit, then
- * programs the three bl-jmp boot blocks:
+ * saves the original block at 0x143f0000, then programs the three bl-jmp boot blocks:
  *
  *   0x14340000  BLAPP   bootloader-app/bootloader-app.bin   (written FIRST)
  *   0x14330000  BLMAIN  bootloader-main/blmain.bin
@@ -513,7 +513,7 @@ for (const t of targets) {
 
 // STEP: plan print / dry-run exit
 log(`==== STEP 3: plan ====`);
-log(`  write order: BLAPP (0x14340000) -> BLMAIN (0x14330000) -> STAGE1 (0x14000000, last)`);
+log(`  write order: save block 0 at 0x143f0000 -> BLAPP (0x14340000) -> BLMAIN (0x14330000) -> STAGE1 (0x14000000, last)`);
 log(`  transport: ${TRANSPORT === "rpc" ? "USB RPC 82/80/81 (selectors 54/53/2; case 2 = 0x14000000)" : "J-Link (tools/flash.sh, loadbin+verifybin)"}`);
 if (TRANSPORT === "rpc")
   log(`  every write runs as a fresh process on its own fresh power-cycled boot` +
@@ -536,6 +536,35 @@ if (!YES && process.stdin.isTTY) {
   if (ans.trim().toUpperCase() !== unit.toUpperCase()) die("confirmation did not match — aborting, nothing written");
 } else if (!YES) {
   die("refusing to write without a TTY confirmation or --yes");
+}
+
+// Preserve the complete original block before any conversion writes. If stage 1
+// already matches, keep the existing backup instead of replacing it on a retry.
+const stage1Target = targets.find((t) => t.role === "STAGE1");
+if (!block0.equals(stage1Target.target)) {
+  const backupAddr = 0x143f0000;
+  const backupRegion = 65;
+  if (regionAddr(backupRegion) !== backupAddr) die("internal: backup selector maps to the wrong address");
+  const previousFile = path.join(RUNDIR, "previous_0x143f0000.bin");
+  const readbackFile = path.join(RUNDIR, "readback_0x143f0000.bin");
+  log("==== preserve original block 0 at 0x143f0000 ====");
+  if (TRANSPORT === "rpc") {
+    if (!NO_CYCLE) await powerCycle();
+    runChild(["read", String(backupRegion), previousFile]);
+    if (!readFileSync(previousFile).equals(block0)) {
+      if (!NO_CYCLE) await powerCycle();
+      runChild(["writeverify", String(backupRegion), block0File, readbackFile]);
+    } else log("backup already matches block 0");
+  } else {
+    const previous = jlinkRead(backupAddr, previousFile);
+    if (!previous.equals(block0)) {
+      jlinkWrite(block0File, backupAddr);
+      if (!jlinkRead(backupAddr, readbackFile).equals(block0)) die("bootloader backup readback mismatch");
+    } else log("backup already matches block 0");
+  }
+  log(`original bootloader backup verified; previous destination saved at ${previousFile}`);
+} else {
+  log("stage 1 already matches; retaining the existing bootloader backup");
 }
 
 // STEP: self-test (rpc only) — its own fresh boot
