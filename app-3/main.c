@@ -1,4 +1,4 @@
-/* Fixed-size binary USB CDC round trip for the firmware test fixture. */
+/* Encode firmware updates using the device's second hardware AES key. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -6,7 +6,7 @@
 #include "clock.h"
 #include "usbcdc.h"
 
-#define BODY_SIZE (5u * 1024u)
+#define MAX_INPUT 65024u
 #define BLOCK_SIZE 16u
 #define CHUNK_SIZE 512u
 #define ROM_AES_PTR (*(volatile uint32_t *)0x10400108u)
@@ -25,9 +25,9 @@ struct rom_aes {
     uint32_t (*operate)(uint8_t *, uint8_t *, uint32_t);
 };
 
-static _Alignas(4) uint8_t image[BLOCK_SIZE + BODY_SIZE];
+static _Alignas(4) uint8_t image[BLOCK_SIZE + MAX_INPUT];
 #define payload (image + BLOCK_SIZE)
-static int encode_requested;
+static uint32_t expected;
 
 static const struct rom_aes *get_aes(void)
 {
@@ -58,7 +58,7 @@ static bool begin_aes(const struct rom_aes *aes, unsigned mode, bool zero_iv)
 }
 
 /* Match fw_image_encrypt_and_mac: each chunk restarts with the IC IV. */
-static bool encode_image(void)
+static bool encode_image(uint32_t input_length, uint32_t body_size)
 {
     const struct rom_aes *aes = get_aes();
     _Alignas(4) uint8_t mac[BLOCK_SIZE] = {0};
@@ -66,7 +66,8 @@ static bool encode_image(void)
     _Alignas(4) uint8_t header[BLOCK_SIZE] = {0};
     if (!aes)
         return false;
-    for (unsigned off = 0; off < BODY_SIZE; off += CHUNK_SIZE) {
+    memset(payload + input_length, 0xff, body_size - input_length);
+    for (unsigned off = 0; off < body_size; off += CHUNK_SIZE) {
         if (!begin_aes(aes, 2, false))
             return false;
         for (unsigned i = 0; i < CHUNK_SIZE; i += BLOCK_SIZE)
@@ -83,14 +84,15 @@ static bool encode_image(void)
     }
     if (carry)
         subkey[0] ^= 0x87u;
-    for (unsigned off = 0; off < BODY_SIZE; off += BLOCK_SIZE) {
+    for (unsigned off = 0; off < body_size; off += BLOCK_SIZE) {
         for (unsigned i = 0; i < BLOCK_SIZE; ++i)
-            mac[i] ^= payload[off + i] ^ (off + BLOCK_SIZE == BODY_SIZE ? subkey[i] : 0);
+            mac[i] ^= payload[off + i] ^ (off + BLOCK_SIZE == body_size ? subkey[i] : 0);
         if (aes->operate(mac, mac, 1))
             return false;
     }
     header[0] = 0x25;
-    header[2] = BODY_SIZE / CHUNK_SIZE;
+    header[2] = (uint8_t)(body_size / CHUNK_SIZE);
+    header[3] = (uint8_t)((body_size / CHUNK_SIZE) >> 8);
     memcpy(header + 4, mac, 8);
     if (!begin_aes(aes, 2, true) || aes->operate(image, header, 1))
         return false;
@@ -102,43 +104,57 @@ static int receiving;
 
 static int handle(char *cmd)
 {
-    if (strcmp(cmd, "roundtrip") == 0 || strcmp(cmd, "encode") == 0) {
-        encode_requested = strcmp(cmd, "encode") == 0;
+    if (strncmp(cmd, "encode ", 7) == 0) {
+        const char *p = cmd + 7;
+        uint32_t len = 0;
+        if (!*p) goto bad_length;
+        for (; *p; ++p) {
+            if (*p < '0' || *p > '9' || len > MAX_INPUT / 10u)
+                goto bad_length;
+            len = len * 10u + (uint32_t)(*p - '0');
+            if (len > MAX_INPUT) goto bad_length;
+        }
+        if (!len) goto bad_length;
+        expected = len;
         received = 0;
         last_rx = millis();
         receiving = 1;
-        usbcdc_put("ready 5120\r\n");
+        usbcdc_put("ready ");
+        usbcdc_put_u32(len);
+        usbcdc_put("\r\n");
         usbcdc_flush();
         return 1;
     }
     if (!usbcdc_common_command(cmd))
         usbcdc_unknown(cmd);
     return 0;
+bad_length:
+    usbcdc_put("error: length must be 1..65024\r\n");
+    usbcdc_flush();
+    return 0;
 }
 
 static void poll_payload(void)
 {
-    uint32_t n = tud_cdc_read(payload + received, BODY_SIZE - received);
+    uint32_t n = tud_cdc_read(payload + received, expected - received);
     received += n;
     if (n)
         last_rx = millis();
 
-    if (received == BODY_SIZE) {
+    if (received == expected) {
         receiving = 0;
-        if (encode_requested) {
-            if (!encode_image()) {
-                usbcdc_put("error: AES encoding failed\r\n");
-                usbcdc_flush();
-                return;
-            }
-            usbcdc_put("data 5136\r\n");
-            usbcdc_write(image, sizeof(image));
-        } else {
-            usbcdc_put("data 5120\r\n");
-            usbcdc_write(payload, BODY_SIZE);
+        uint32_t padded = (expected + CHUNK_SIZE - 1u) & ~(CHUNK_SIZE - 1u);
+        if (!encode_image(expected, padded)) {
+            usbcdc_put("error: AES encoding failed\r\n");
+            usbcdc_flush();
+            return;
         }
+        usbcdc_put("data ");
+        usbcdc_put_u32(padded + BLOCK_SIZE);
+        usbcdc_put("\r\n");
+        usbcdc_write(image, padded + BLOCK_SIZE);
         usbcdc_flush();
-    } else if (millis() - last_rx >= 5000) {
+    } else if (millis() - last_rx >= 5000 || !tud_cdc_connected()) {
         receiving = 0;
         usbcdc_put("error: payload timeout\r\n");
         usbcdc_flush();

@@ -11,7 +11,7 @@
 # everything else erased (0xFF), including the app slot.
 include layout.mk
 
-STAGES      := bootloader-jmp bootloader-main bootloader-app app-1 app-2 app-3 app-4 app-5
+STAGES      := bootloader-jmp bootloader-main bootloader-app app-1 app-2 app-3 app-4 app-5 app-6 app-7
 FLASH_IMAGE := flash-4mb.bin
 
 all: stages $(FLASH_IMAGE)

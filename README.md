@@ -8,9 +8,11 @@ SPIFI flash                                         CPU address
 0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
 0x350000  app-1/app-1.bin                          0x14350000  (64 KB)  main firmware loader
 0x360000  app-2/app-2.bin                    9.1 KB 0x14360000  (64 KB)  USB demo
-0x370000  app-3/app-3.bin                          0x14370000  (64 KB)  USB fixture
+0x370000  app-3/app-3.bin                          0x14370000  (64 KB)  firmware update encoder
 0x380000  app-4/app-4.bin                         0x14380000  (64 KB)  bootloader dump
 0x390000  app-5/app-5.bin                         0x14390000  (64 KB)  firmware dump
+0x3a0000  app-6/app-6.bin                         0x143a0000  (64 KB)  bootloader encoder
+0x3b0000  app-7/app-7.bin                         0x143b0000  (64 KB)  firmware encoder
    ...    free
 0x3f0000  saved original bootloader               0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
@@ -29,6 +31,8 @@ boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, caf
                                                     | boot <addr> -> app-3 (USB serial, cafe:4003)
                                                     | boot <addr> -> app-4 (USB serial, cafe:4004)
                                                     | boot <addr> -> app-5 (USB serial, cafe:4005)
+                                                    | boot <addr> -> app-6 (USB serial, cafe:4006)
+                                                    | boot <addr> -> app-7 (USB serial, cafe:4007)
 ```
 
 Every reset and power cycle lands in bootloader-app, so a bad image in the
@@ -120,7 +124,12 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `read-original-firmware.sh [OUT]` | Read 64 KiB from `0x14030000`; default `firmware_original.bin` |
 | `receive-bootloader.sh [OUT]` | Receive app-4 decrypted output; default timestamped file in `output/app-4` |
 | `receive-firmware.sh [OUT]` | Receive app-5 decrypted output; default timestamped file in `output/app-5` |
-| `boot-1.sh` … `boot-5.sh` | Start the corresponding app at its address in `layout.mk` |
+| `encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-6 and save the ROM container in `output/app-6` |
+| `encode-bootloader-full.sh INPUT [OUT]` | Create a ROM image and full 64 KiB bootloader block in one run |
+| `encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-3 and hardware key 2 |
+| `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-7 |
+| `encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
+| `boot-1.sh` … `boot-7.sh` | Start the corresponding app at its address in `layout.mk` |
 | `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
@@ -200,25 +209,22 @@ MSP from the RAM image and passes the flash slot address in R0 to the reset
 handler. The loader reads through the existing SPIFI memory window. If it
 finds no valid image, it waits for reset.
 
-**`app-3/`** is a USB CDC fixture linked at `0x14370000`. It enumerates
-as `cafe:4003`.
-Install and start it with:
+**`app-3/`** is a firmware update encoder at `0x14370000`, enumerating as
+`cafe:4003`. It accepts a plaintext firmware file through USB CDC and creates
+an update image using hardware key slot 2. Install and use it with:
 
 ```sh
 make -C app-3
 tools/usb-flash.sh app-3/app-3.bin 0x14370000
 tools/boot-3.sh
-tools/.venv/bin/python tools/app3-roundtrip.py
+tools/encode-firmware-update.sh path/to/firmware.bin
 ```
 
-The `roundtrip` command replies `ready 5120\r\n`, accepts exactly 5,120
-bytes, then sends `data 5120\r\n` followed by the same bytes. The `encode`
-command uses the same input handshake and returns `data 5136\r\n` followed
-by a 16-byte encrypted header and 5,120-byte encrypted payload. Encoding uses
-the device's hardware key slot 1 and the firmware image MAC format. Incomplete
-input times out after five seconds. The round-trip tool defaults to 5 KiB of
-`0xff` and accepts `--input` and `--output` files; it tests `roundtrip`.
-The address-based boot command requires the updated bootloader-app.
+The encoder accepts 1–65,024 bytes, pads the payload with `0xff` to a 512-byte
+boundary, and saves the encrypted header and payload in a timestamped file under
+`output/app-3`. An optional output filename, `--port`, and `--timeout` may be
+specified. On the wire, send `encode <length>`, wait for `ready <length>`, then
+send the input bytes. App-3 replies `data <length>` followed by the encoded bytes.
 
 **`app-4/` and `app-5/`** authenticate and decrypt images, then send the
 plaintext over USB CDC. App-4 reads the saved bootloader at `0x143f0000`;
@@ -242,6 +248,47 @@ read scripts above return encrypted flash blocks; the receiver scripts return
 authenticated, decrypted payloads. An optional output filename can be passed
 to each script. `receive-bootloader.sh` and `receive-firmware.sh` also accept
 `--port` and `--timeout`.
+
+**`app-6/`** creates an LPC43S30 ROM boot container using the device's
+hardware key 1. It is linked at `0x143a0000` and enumerates as `cafe:4006`.
+The host sends `encode <length>`, waits for `ready <length>`, then sends the
+plaintext bytes. App-6 returns `data <length>` and the binary container.
+Inputs from 1 to 65,024 bytes are padded with `0xff` to a 512-byte boundary.
+The returned image contains the 16-byte header and padded ciphertext; unrelated
+flash-block metadata is not included.
+
+```sh
+make -C app-6
+tools/usb-flash.sh app-6/app-6.bin 0x143a0000
+tools/boot-6.sh
+tools/encode-bootloader.sh output/app-4/bootloader-20261206-154632-788602.bin
+```
+
+The encoder saves a timestamped file in `output/app-6` by default, and accepts
+an optional output filename, `--port`, and `--timeout`.
+`tools/encode-bootloader-full.sh INPUT` creates both the ROM container and a
+64 KiB block in one transfer. It constructs a `BOOT` trailer with embedded
+metadata from the reference bootloader, updates the image length, and places
+the trailer at the end of the image's 16 KiB span. Unused bytes are `0xff`.
+Both files are saved under `output/app-6` by default. The embedded timestamp,
+version and model identify the reference bootloader and may not describe other
+inputs or devices.
+
+**`app-7/`** encodes a plaintext firmware image using hardware key 1. It is
+linked at `0x143b0000` and enumerates as `cafe:4007`. Its serial `encode`
+protocol matches app-6. To create both the encrypted image and a full block:
+
+```sh
+make -C app-7
+tools/usb-flash.sh app-7/app-7.bin 0x143b0000
+tools/boot-7.sh
+tools/encode-firmware-full.sh path/to/firmware.bin
+```
+
+The full-block tool places a `CODE` trailer at the end of the image's 16 KiB
+span and fills unused bytes with `0xff`. Its embedded metadata is from the
+reference firmware and may not describe a different image or device. Outputs
+are saved in `output/app-7` by default; `--port` and `--timeout` are supported.
 
 On a device already converted to this boot chain, update bootloader-app
 individually to use the address-based boot command. Use `write` and `boot`
