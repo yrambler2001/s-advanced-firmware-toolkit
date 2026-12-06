@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Talk to bootloader-app / app-1 over USB serial: tools/usbcmd.py, run with
+# Talk to bootloader-app / app-2 over USB serial: tools/usbcmd.py, run with
 # pyserial from a private venv (tools/.venv, made on first use).
 #
 #   tools/usb.sh                         # interactive prompt

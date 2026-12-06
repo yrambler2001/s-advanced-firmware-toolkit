@@ -298,18 +298,18 @@ static void poll_rx(void)
     }
 }
 
-static void cmd_boot(void)
+static void cmd_boot(uint32_t addr)
 {
-    if (!image_bootable(APP_SLOT_BASE, APP_SLOT_SIZE)) {
-        put_addr_line("error: no bootable image at", APP_SLOT_BASE);
+    if (!image_bootable(addr, FLASH_BLOCK)) {
+        put_addr_line("error: no bootable image at", addr);
         return;
     }
-    put_addr_line("ok: starting", APP_SLOT_BASE);
+    put_addr_line("ok: starting", addr);
     usbcdc_service_for(50);         /* let the reply reach the host */
 
     usbcdc_stop();                  /* detach, USB controller reset      */
     clock_deinit();                 /* CPU on IRC, PLLs off, USB PHY off */
-    start_image(APP_SLOT_BASE, APP_SLOT_SIZE);
+    start_image(addr, FLASH_BLOCK);
 
     for (;;)                        /* not reached: image checked above */
         ;
@@ -322,7 +322,7 @@ static int handle(char *cmd)
 
     if (strcmp(cmd, "help") == 0) {
         usbcdc_put("bootloader-app commands: flashinfo, write <len> <crc32>, "
-                   "read <addr>, crc <addr>, program <addr> <crc32>, unlock, boot, "
+                   "read <addr>, crc <addr>, program <addr> <crc32>, unlock, boot, boot2, "
                    "ping, version, uptime, echo <text>, reset, help\r\n");
         usbcdc_flush();
     } else if (strcmp(cmd, "flashinfo") == 0) {
@@ -340,7 +340,9 @@ static int handle(char *cmd)
         usbcdc_put("ok: unlocked: the next command may program a boot block\r\n");
         usbcdc_flush();
     } else if (strcmp(cmd, "boot") == 0) {
-        cmd_boot();
+        cmd_boot(APP_SLOT_BASE);
+    } else if (strcmp(cmd, "boot2") == 0) {
+        cmd_boot(APP2_BASE);
     } else if (!usbcdc_common_command(cmd)) {
         usbcdc_unknown(cmd);
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Talk to bootloader-app or app-1 over USB serial (needs: pip install pyserial).
+"""Talk to bootloader-app or app-2 over USB serial (needs: pip install pyserial).
 
   usbcmd.py                                     # find the device, interactive prompt
   usbcmd.py version                             # run commands, one reply each
@@ -28,7 +28,7 @@ from pathlib import Path
 import serial
 from serial.tools import list_ports
 
-DEVICES = {0x4001: "bootloader-app", 0x4002: "app-1"}   # USB ID cafe:xxxx
+DEVICES = {0x4001: "bootloader-app", 0x4002: "app-2"}   # USB ID cafe:xxxx
 VID = 0xCAFE
 BLOCK = 0x10000
 SPIFI = 0x14000000
@@ -69,7 +69,7 @@ class Device:
         else:
             self.port, self.name = find_port()
             if not self.port:
-                raise Fail("no bootloader-app (cafe:4001) or app-1 (cafe:4002) found; "
+                raise Fail("no bootloader-app (cafe:4001) or app-2 (cafe:4002) found; "
                            "pass -p PORT")
         # The baud rate means nothing to a USB CDC device; opening the port
         # raises DTR, which the firmware treats as "host connected". The
@@ -143,8 +143,8 @@ def check_range(addr, length):
 
 
 def need_bootloader(dev):
-    if dev.name == "app-1":
-        raise Fail("app-1 is running; send \"reset\" first to get bootloader-app")
+    if dev.name == "app-2":
+        raise Fail("app-2 is running; send \"reset\" first to get bootloader-app")
 
 
 def block_crc(ser, addr):

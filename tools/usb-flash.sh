@@ -10,7 +10,7 @@
 # The boot blocks are 0x14000000 (bootloader-jmp), bootloader-main and
 # bootloader-app (layout.mk). A bad image there means J-Link to recover.
 # bootloader-app's own block is written last; the chip then resets.
-# flash-4mb.bin has an empty app slot; put app-1 back with upload-app.sh.
+# flash-4mb.bin has an empty app slot; put app-2 back with upload-app.sh.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")

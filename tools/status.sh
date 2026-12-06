@@ -17,8 +17,9 @@ ticks_addr() {          # address of ms_ticks in an ELF, or nothing
 }
 lay() { awk -v k="$1" '$1 == k { print $3 }' "$root/layout.mk"; }
 blmain_base=$(lay BLMAIN_BASE); blapp_base=$(lay BLAPP_BASE); slot_base=$(lay APP_SLOT_BASE)
+app2_base=$(lay APP2_BASE)
 blapp_ticks=$(ticks_addr "$root/bootloader-app/bootloader-app.elf")
-app1_ticks=$(ticks_addr "$root/app-1/app-1.elf")
+app2_ticks=$(ticks_addr "$root/app-2/app-2.elf")
 
 # One mem32 per register: a block read that crosses a register that can't
 # be read fails as a whole.
@@ -27,9 +28,9 @@ regs="0xE000ED08 0x40043100 0xE000EDF0 0xE000ED04 0xE000ED28 0xE000ED2C
       0xE0002010 0xE0002014 0xE0002018 0xE000201C 0xE000EDFC"
 cmds=()
 for a in $regs; do cmds+=("mem32 $a,1"); done
-for t in $blapp_ticks $app1_ticks; do cmds+=("mem32 $t,1"); done
+for t in $blapp_ticks $app2_ticks; do cmds+=("mem32 $t,1"); done
 cmds+=("sleep 250")
-for t in $blapp_ticks $app1_ticks; do cmds+=("mem32 $t,1"); done
+for t in $blapp_ticks $app2_ticks; do cmds+=("mem32 $t,1"); done
 out=$("$here/jlink.sh" "${cmds[@]}")
 
 # Value of register $1 (0x...), $2-th read of it (default 1st), or "".
@@ -45,7 +46,8 @@ vtor=$(val 0xE000ED08)
 case $(( ${vtor:-0} )) in
     $((blmain_base))) image="bootloader-main"; ticks= ;;
     $((blapp_base)))  image="bootloader-app";  ticks=$blapp_ticks ;;
-    $((slot_base)))   image="app-1 (app slot)"; ticks=$app1_ticks ;;
+    $((slot_base)))   image="app-1 (firmware loader)"; ticks= ;;
+    $((app2_base)))   image="app-2 (USB demo)"; ticks=$app2_ticks ;;
     *)               image="unknown";         ticks= ;;
 esac
 echo "image     : $image (VTOR ${vtor:-?}, M4MEMMAP $(val 0x40043100))"

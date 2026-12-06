@@ -7,7 +7,7 @@
 #
 # J-Link only rewrites 64 KB blocks that differ, but a block it does touch
 # is erased whole: what FILE doesn't cover in it ends up 0xFF.
-# flash-4mb.bin has an empty app slot; put app-1 back with
+# flash-4mb.bin has an empty app slot; put app-2 back with
 # tools/upload-app.sh.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

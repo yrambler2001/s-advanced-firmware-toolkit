@@ -13,9 +13,10 @@
  *   BLMAIN_BASE    bootloader-main
  *   BLAPP_BASE     bootloader-app: always booted
  *   APP_SLOT_BASE  app slot: written and started over USB
+ *   APP2_BASE     app-2 USB demo
  *   SPIFI_SIZE     size of the flash part (4 MB) */
 #if !defined(BLMAIN_BASE) || !defined(BLAPP_BASE) || !defined(APP_SLOT_BASE) \
-    || !defined(SPIFI_SIZE)
+    || !defined(APP2_BASE) || !defined(SPIFI_SIZE)
 #error "flash layout missing: build through the Makefiles (layout.mk)"
 #endif
 
@@ -30,10 +31,11 @@
 #define BC_BLOCK_OK(a)  ((a) % FLASH_BLOCK == 0 && (a) > SPIFI_BASE \
                          && (a) - SPIFI_BASE + FLASH_BLOCK <= SPIFI_SIZE)
 _Static_assert(BC_BLOCK_OK(BLMAIN_BASE) && BC_BLOCK_OK(BLAPP_BASE)
-               && BC_BLOCK_OK(APP_SLOT_BASE), "layout.mk: each image needs a 64 KB "
+               && BC_BLOCK_OK(APP_SLOT_BASE) && BC_BLOCK_OK(APP2_BASE), "layout.mk: each image needs a 64 KB "
                "block of its own inside the flash, after block 0");
 _Static_assert(BLMAIN_BASE != BLAPP_BASE && BLMAIN_BASE != APP_SLOT_BASE
-               && BLAPP_BASE != APP_SLOT_BASE, "layout.mk: images overlap");
+               && BLAPP_BASE != APP_SLOT_BASE && APP2_BASE != BLMAIN_BASE
+               && APP2_BASE != BLAPP_BASE && APP2_BASE != APP_SLOT_BASE, "layout.mk: images overlap");
 
 /* ---- Image check ------------------------------------------------------- */
 

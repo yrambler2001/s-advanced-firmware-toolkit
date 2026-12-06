@@ -5,12 +5,13 @@
 #   bootloader-main/blmain.bin           -> BLMAIN_BASE
 #   bootloader-app/bootloader-app.bin    -> BLAPP_BASE
 #   app-1/app-1.bin                      -> APP_SLOT_BASE, uploaded over USB
+#   app-2/app-2.bin                      -> APP2_BASE, programmed separately
 #
 # flash-4mb.bin: the whole 4 MB flash with the three bootloaders in place and
 # everything else erased (0xFF), including the app slot.
 include layout.mk
 
-STAGES      := bootloader-jmp bootloader-main bootloader-app app-1
+STAGES      := bootloader-jmp bootloader-main bootloader-app app-1 app-2
 FLASH_IMAGE := flash-4mb.bin
 
 all: stages $(FLASH_IMAGE)

@@ -12,7 +12,7 @@ run: stages $(BINS)
 	python3 emu.py
 
 stages:
-	@for d in bootloader-jmp bootloader-main bootloader-app app-1; do $(MAKE) -C ../$$d || exit 1; done
+	@for d in bootloader-jmp bootloader-main bootloader-app app-1 app-2; do $(MAKE) -C ../$$d || exit 1; done
 
 # The probe linked where bootloader-app goes, for the 0x0 shadow, for
 # 0x14000000 (wrong), and for the app slot.

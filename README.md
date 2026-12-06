@@ -6,7 +6,8 @@ SPIFI flash                                         CPU address
    ...    free
 0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
 0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
-0x350000  app-1/app-1.bin                    9.1 KB 0x14350000  (64 KB)  the app slot
+0x350000  app-1/app-1.bin                    1.2 KB 0x14350000  (64 KB)  main firmware loader
+0x360000  app-2/app-2.bin                    9.1 KB 0x14360000  (64 KB)  USB demo
    ...    free
 0x400000  end of a 4 MB part
 ```
@@ -18,12 +19,9 @@ and flash `flash-4mb.bin`; stage 1 changes too, since it holds
 bootloader-main's address.
 
 ```
-boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app  (USB serial, cafe:4001)
-                                                    |  write:   flash the app slot
-                                                    |  program: flash any 64 KB block
-                                                    |  boot:    start the app slot
-                                                    v
-                                                  app-1          (USB serial, cafe:4002)
+boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, cafe:4001)
+                                                    | boot  -> app-1 -> existing main firmware
+                                                    | boot2 -> app-2 (USB serial, cafe:4002)
 ```
 
 Every reset and power cycle lands in bootloader-app, so a bad image in the
@@ -72,7 +70,7 @@ tools/usb-flash.sh /tmp/bl0.bin 0x14000000 --unlock` (over the bl-jmp chain) or
 
 `make` also builds **`flash-4mb.bin`**: the whole 4 MB flash with
 bootloader-jmp, bootloader-main and bootloader-app in place. Everything else
-is 0xFF (erased), including the app slot: app-1 isn't in it. You can program
+is 0xFF (erased), including both app slots. You can program
 it at `0x14000000` three ways:
 
 - `tools/flash.sh` over J-Link;
@@ -81,16 +79,17 @@ it at `0x14000000` three ways:
 - `loadbin flash-4mb.bin 0x14000000` in J-Link Commander.
 
 Both tools only erase and program the 64 KB blocks that differ. Programming
-this image also erases whatever was in the app slot. Upload app-1 afterwards
-over USB.
+this image also erases both app slots and the existing main firmware.
+To use the main firmware loader on a converted device, program
+individual blocks as shown below.
 
 ## Using it
 
 ```
 tools/flash.sh              # make, flash flash-4mb.bin over J-Link, verify, reset
 tools/usb.sh flashinfo      # safe first test over USB, writes nothing
-tools/upload-app.sh         # make app-1, write it to the app slot over USB, boot it
-tools/usb.sh version        # now answered by app-1
+tools/upload-app.sh         # build, program and boot the app-2 USB demo
+tools/usb.sh version        # now answered by app-2
 tools/usb.sh reset          # back to bootloader-app
 tools/status.sh             # what is the board doing? (J-Link, no halt)
 
@@ -106,7 +105,7 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `flash.sh [FILE [ADDR]]` | J-Link: program, verify, reset and run. No args: `make` + `flash-4mb.bin` at `0x14000000`. One image: e.g. `tools/flash.sh bootloader-app/bootloader-app.bin 0x14340000` |
 | `usb-flash.sh [--unlock] [FILE [ADDR]]` | USB: program whole 64 KB blocks (last one padded with 0xFF), skipping blocks that already match. No args: `make` + `flash-4mb.bin`. Boot blocks need `--unlock` |
 | `usb-read.sh OUT [ADDR LEN]` | USB: read the flash (default all 4 MB, about 20 s) into a file; ADDR/LEN in 64 KB blocks |
-| `upload-app.sh [FILE]` | USB: write an image into the app slot, `boot` it, wait for its `version` reply. Default: builds and sends app-1 |
+| `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
 | `status.sh` | J-Link, no halt: running image, uptime, core/fault state, flash mode, USB state, leftover breakpoints |
@@ -168,6 +167,7 @@ bootloader-app's vector table and starts it as if from reset: `MSP` = word 0,
 | `program <addr> <crc32>` | replies `ready`, receives exactly 65536 raw bytes, checks CRC, erases + programs the block, verifies, replies `ok …`. No check of the contents |
 | `unlock`                 | lets the *next* command program a boot block. Any other command in between locks again |
 | `boot`                   | checks the app slot, stops USB, puts clocks back on the IRC, then `start_image()` on the app slot |
+| `boot2`                  | starts the image at `APP2_BASE` using the same handoff as `boot` |
 | `reset`                  | chip reset (watchdog), back to bootloader-app |
 | `ping`, `version`, `uptime`, `echo <text>`, `help` | as named |
 
@@ -177,11 +177,29 @@ USB, and only J-Link brings it back. Without `unlock`, `program` refuses
 them. `usb-flash.sh` also refuses data whose vector table can't boot from
 that address, because that is usually a wrong file or a wrong address.
 
-**`app-1/`**: the app for the slot. It brings up its own USB CDC port
-(`cafe:4002`) with `ping`, `version`, `uptime`, `echo`, `reset` and `help`.
-Add your own commands in `handle()` in `app-1/main.c`.
+**`app-1/`** loads the existing main firmware from flash. It scans
+the `CODE` window at `0x14030000` and falls back to the first 128 KB of flash.
+It uses the ROM AES engine with OTP key 1 to verify the image MAC and decrypt
+the payload in 512-byte chunks into SRAM at `0x10000000`. It sets VTOR and
+MSP from the RAM image and passes the flash slot address in R0 to the reset
+handler. The loader reads through the existing SPIFI memory window. If it
+finds no valid image, it waits for reset.
 
-**`common/`**: shared by bootloader-app and app-1:
+On a device already converted to this boot chain, update bootloader-app
+individually if you need the new `boot2` command. Use the existing `write`
+and `boot` commands to install and start the main firmware loader.
+
+```sh
+make
+tools/usb-flash.sh --unlock bootloader-app/bootloader-app.bin 0x14340000
+tools/usb.sh --write app-1/app-1.bin boot
+```
+
+**`app-2/`** brings up the USB CDC demo (`cafe:4002`) with
+`ping`, `version`, `uptime`, `echo`, `reset` and `help`. Add demo
+commands in `handle()` in `app-2/main.c`.
+
+**`common/`** provides shared startup and USB code.
 
 | file | what |
 |---|---|
@@ -251,7 +269,7 @@ needs. Addresses must be 64 KB aligned and inside the flash.
 ```
 git clone --recursive <repo>    # or, in an existing clone:
 git submodule update --init     # fetches TinyUSB 0.21.0
-make            # all four images + flash-4mb.bin (tools/mkflash.py)
+make            # all five images + flash-4mb.bin (tools/mkflash.py)
 make test       # boot chain in Unicorn (pip install unicorn)
 ```
 
@@ -265,8 +283,8 @@ The emulator has no clocks, USB or flash writing. It checks:
 - the hand-off into the app slot with the real `start_image()`
   (`test/handoff.c`);
 - the real bootloader-app up to its first instruction;
-- that `app-1.bin` passes the vector check;
-- that `flash-4mb.bin` itself boots to bootloader-app with the app slot empty;
+- that both app binaries pass the vector checks for their slots;
+- that `flash-4mb.bin` itself boots to bootloader-app with both app slots empty;
 - bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
   erased, and that both of its builds are the same code.
 
@@ -276,7 +294,7 @@ The emulator has no clocks, USB or flash writing. It checks:
   W25Q32 (JEDEC `EF 40 16`) on SPIFI, all of the following work:
   - `flash-4mb.bin` over J-Link;
   - bootloader-app enumerating at high speed, and `flashinfo`;
-  - `write` of app-1, `boot`, app-1's own USB port, and `reset` back;
+  - `write` and `boot` of the USB demo before its move to the second slot, its own USB port, and `reset` back;
   - `read` of the whole chip;
   - `program` of free blocks, of the boot blocks and of bootloader-app
     itself.

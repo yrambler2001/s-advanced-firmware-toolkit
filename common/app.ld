@@ -1,7 +1,7 @@
 /*
- * Shared linker script for bootloader-app and app-1. Each runs in place
+ * Shared linker script for bootloader-app and both apps. Each runs in place
  * from a 64 KB flash block; the Makefile passes its address as
- * --defsym=APP_ORIGIN=... (BLAPP_BASE or APP_SLOT_BASE from layout.mk).
+ * --defsym=APP_ORIGIN=... (from layout.mk).
  */
 MEMORY
 {

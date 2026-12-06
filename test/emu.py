@@ -202,13 +202,15 @@ def main():
           r["result"] == "asleep" and within(r["at"], BLAPP) and "slot" not in r["entered"],
           f"stays in caller @0x{r.get('at', 0):08X}")
 
-    # 9. app-1.bin passes the same vector check "write" and "boot" apply.
-    sp, pc = struct.unpack_from("<2I", app1, 0)
-    sp_ok = sp % 4 == 0 and 0x10000000 < sp <= 0x10020000
-    pc_ok = pc & 1 and SLOT <= (pc & ~1) < SLOT + SLOT_SIZE
-    check(f"app-1.bin is bootable from 0x{SLOT:08X}",
-          sp_ok and pc_ok and len(app1) <= SLOT_SIZE,
-          f"SP=0x{sp:08X} reset=0x{pc:08X} size={len(app1)}")
+    # 9. Both app binaries pass the vector checks used by boot and boot2.
+    for name, image, base in (("app-1", app1, SLOT),
+                              ("app-2", rd("app-2/app-2.bin"), LAYOUT["APP2_BASE"])):
+        sp, pc = struct.unpack_from("<2I", image, 0)
+        sp_ok = sp % 4 == 0 and 0x10000000 < sp <= 0x10020000
+        pc_ok = pc & 1 and base <= (pc & ~1) < base + SLOT_SIZE
+        check(f"{name}.bin is bootable from 0x{base:08X}",
+              sp_ok and pc_ok and len(image) <= SLOT_SIZE,
+              f"SP=0x{sp:08X} reset=0x{pc:08X} size={len(image)}")
 
     # 10. The 4 MB image from `make` boots to the real bootloader-app, and its
     #     app slot is empty.
@@ -218,8 +220,9 @@ def main():
     check("flash-4mb.bin boots to bootloader-app",
           r["result"] == "blapp entered" and r["at"] == blapp_reset & ~1
           and reset_like(a, blapp_sp) and a.get("vtor") == BLAPP
-          and image[OFF["slot"] : OFF["slot"] + SLOT_SIZE] == b"\xff" * SLOT_SIZE,
-          f"Reset_Handler @0x{r.get('at', 0):08X}, app slot erased")
+          and all(image[off : off + SLOT_SIZE] == b"\xff" * SLOT_SIZE
+                  for off in (OFF["slot"], LAYOUT["APP2_BASE"] - SPIFI)),
+          f"Reset_Handler @0x{r.get('at', 0):08X}, both app slots erased")
 
     # 11. bootloader-jmp's SRAM build, started at 0x10000000 with flash block 0
     #     erased, reaches bootloader-app the same way.

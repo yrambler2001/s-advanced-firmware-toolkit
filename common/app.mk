@@ -1,4 +1,4 @@
-# Shared build for bootloader-app and app-1. The including Makefile
+# Shared build for bootloader-app and app-2. The including Makefile
 # includes ../layout.mk, then sets:
 #   NAME        output name (NAME.elf / NAME.bin)
 #   APP_ORIGIN  flash address the image runs at (from layout.mk)

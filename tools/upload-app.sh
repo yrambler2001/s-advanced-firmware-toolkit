@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
-# Upload an image into the app slot (APP_SLOT_BASE in layout.mk, 0x14350000)
-# over USB, start it, and ask it for its version.
-#
-#   tools/upload-app.sh               # make app-1, upload app-1/app-1.bin
-#   tools/upload-app.sh FILE          # any slot image linked for the app slot
+# Upload and start the USB demo (app-2) by default. A supplied file goes
+# into the primary app slot, APP_SLOT_BASE, and is started with `boot`.
 #
 # bootloader-app must be running: after a reset or power-up it always is.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 
-if [ $# -eq 0 ]; then
-    make -C "$root/app-1" > /dev/null
-    file=$root/app-1/app-1.bin
-else
-    file=$1
+if [ $# -gt 0 ]; then
+    exec "$here/usb.sh" --write "$1" boot
 fi
 
-"$here/usb.sh" --write "$file" boot
+make -C "$root/app-2" > /dev/null
+app2_base=$(awk '$1 == "APP2_BASE" { print $3 }' "$root/layout.mk")
+"$here/usb-flash.sh" "$root/app-2/app-2.bin" "$app2_base"
+"$here/usb.sh" boot2
 
 # The app brings up its own USB port; give it a moment to enumerate.
 for _ in 1 2 3 4 5 6 7 8 9 10; do

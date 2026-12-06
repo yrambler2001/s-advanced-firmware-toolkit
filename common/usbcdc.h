@@ -1,5 +1,5 @@
 /*
- * USB CDC command port plumbing shared by bootloader-app and app-1:
+ * USB CDC command port plumbing shared by bootloader-app and app-2:
  * one text command per line in, reply lines (ending \r\n) out.
  */
 #ifndef USBCDC_H_
