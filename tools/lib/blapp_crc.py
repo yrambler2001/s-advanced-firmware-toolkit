@@ -22,7 +22,7 @@ def main():
         return 2
     expected = int(sys.argv[1], 16)
     out = subprocess.run(
-        [str(HERE.parent / "usb.sh"), "crc", "0x14000000"],
+        [str(HERE.parent / "usb.sh"), "crc 0x14000000"],   # ONE argv entry: usbcmd sends each positional as its own line
         capture_output=True, text=True, timeout=60,
     )
     text = (out.stdout + out.stderr).strip()
