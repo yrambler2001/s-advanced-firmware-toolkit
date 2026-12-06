@@ -36,7 +36,8 @@
     },
     "blapp": {
       "path": "bootloader-app/bootloader-app.bin",
-      "sha256": "2a12e39fd89f9b01db057a39d6d79e85652c3d610aa64f684a61af9ec1bc863c"
+      "sha256": "2999296e0f1c77ef511258274e3da3dcbabb18df36e96a22bb968ed9fd99ade9",
+      "note": "deliberate rebuild 2026-12-06 (commit 8174b38: main firmware loader, app-2 slot, new boot2 command; +28 B). blmain and bl-14000000 rebuilt byte-identical."
     }
   }
 }
