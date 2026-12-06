@@ -1,0 +1,556 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+/* bootchain_flash.mjs — convert an attached device to the bl-jmp boot chain.
+ *
+ * Reads the device's flash block 0 (0x14000000) to IDENTIFY the unit, then
+ * programs the three bl-jmp boot blocks:
+ *
+ *   0x14340000  BLAPP   bootloader-app/bootloader-app.bin   (written FIRST)
+ *   0x14330000  BLMAIN  bootloader-main/blmain.bin
+ *   0x14000000  stage-1 unit-matched image               (written LAST)
+ *     device_c1  c1   -> tools/bootchain_images/device_c1_stage1.bin
+ *     device_b1 b1  -> tools/bootchain_images/device_b1_stage1.bin
+ *     device_a a       -> bootloader-jmp/bl-14000000.bin (plaintext-vector units)
+ *
+ * Identification (owner-approved rules, 2026-12-06):
+ *   1. live first 64 bytes == tools/bootchain_refs/<unit>.factory_first64.bin
+ *      -> that unit (device c1 / device b1; the encrypted container is Key1-dependent,
+ *      so a first-64 match also proves the Key1 of the unit that PRODUCED the
+ *      stage-1 image — no cross-unit flash is possible).
+ *   2. plaintext vectors: word0 = SP in 0x10000000..0x10020000, word1 = Thumb
+ *      reset vector inside 0x140xxxxx  -> device-a -> bl-14000000.bin
+ *      (owner decision: structural check, not byte-exact).
+ *   3. otherwise STOP — nothing is written.
+ *
+ * Metadata preservation (owner requirement): the writer reads the CURRENT
+ * block, overwrites "start of image until 64 bytes is FF" with 0xFF, pastes
+ * the new image at offset 0 and keeps every byte from that first 64-byte FF
+ * run onward (the factory `BOOT … 32K_43S30_Bootloader…` record at 0x3FC0
+ * survives). Because the RPC commit erases the WHOLE 64 KB block, the
+ * preserved tail is carried inside the staged image and re-programmed.
+ *
+ * Transports (--transport):
+ *   rpc    USB RPC 82/80/81 (vendored lib/wire.mjs, proven flow of
+ *          the kit's rpc_flash_region.mjs). Selectors from the
+ *          reconstructed rpc_cmds.c (firmware_target_1, firmware_target_2,
+ *          firmware_target_3 — identical switch):
+ *            case 2   -> fw_spifi_xip_base = 0x14000000      (block 0)
+ *            default  -> (selector + 5118) << 16
+ *            53 -> 0x14330000 (BLMAIN), 54 -> 0x14340000 (BLAPP),
+ *            47 -> 0x142D0000 (self-test / scratch window)
+ *          regionAddr() asserts every selector against its intended address.
+ *   jlink  SEGGER via this repo's proven tools/dump-flash.sh + tools/flash.sh
+ *          (loadbin erases the touched 64 KB block — the composed FULL 64 KB
+ *          image is what gets written, so the preserved tail survives too).
+ *
+ * Safety:
+ *   - dry run by default; --write performs writes (typed confirmation unless
+ *     --yes).
+ *   - every RPC write is followed by a full-block RPC readback compare
+ *     ("RPC commit OK" is NOT a persistence proof — 2026-11-13 lesson).
+ *   - order BLAPP -> BLMAIN -> block 0: any failure before the last write
+ *     leaves the factory boot chain intact (boot ROM runs block 0).
+ *   - RPC --write starts with a self-test at 0x142D0000 (authorized scratch
+ *     window): stage -> commit -> readback -> restore previous content.
+ *   - every unit instance check: live block-0 sha256 is compared against
+ *     tools/bootchain_refs/pins.json (warn for siblings, matching first-64
+ *     still gates the write).
+ *   - recovery: the pre-write block 0 and all composed blocks are saved under
+ *     output/bootchain_<ts>/; restore with
+ *       dd if=<unit dump> of=block0.bin bs=65536 count=1
+ *       tools/usb-flash.sh block0.bin 0x14000000 --unlock     (bl-jmp chain)
+ *     or tools/flash.sh <composed-from-dump>.bin 0x14000000   (J-Link).
+ *
+ * Usage:
+ *   node tools/bootchain_flash.mjs                     # identify + plan (dry run)
+ *   node tools/bootchain_flash.mjs --write             # RPC transport, convert
+ *   node tools/bootchain_flash.mjs --write --transport jlink
+ *   node tools/bootchain_flash.mjs --expect-unit device_c1  # abort if another unit
+ *
+ * Owner authorization 2026-12-06: block-0 / BLMAIN / BLAPP conversion writes
+ * granted on the bench units as part of approving this tool.
+ */
+
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import readline from "node:readline";
+import { OP, Wire, pickSingleDevice, sleep, describeDevice, die } from "./lib/wire.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));      // bl-jmp/tools
+const ROOT = path.dirname(HERE);                                // bl-jmp
+const REFS = path.join(HERE, "bootchain_refs");
+const LIB = path.join(HERE, "lib");
+const OUTROOT = path.join(ROOT, "output");
+const BLOCK = 0x10000;
+
+// ---- sha256 helpers -------------------------------------------------------
+const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+const CRC_TABLE = (() => {
+  const t = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c;
+  }
+  return t;
+})();
+const crc32 = (buf) => {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+
+// ---- logging (console + run dir) ------------------------------------------
+let RUNDIR = null, LOGPATH = null;
+const LOG = [];
+function log(s = "") {
+  console.log(s);
+  LOG.push(s);
+  if (LOGPATH) { try { appendLog(s + "\n"); } catch {} }
+}
+import { appendFileSync } from "node:fs";
+function appendLog(s) { appendFileSync(LOGPATH, s); }
+
+// ---- pins ------------------------------------------------------------------
+const pins = JSON.parse(readFileSync(path.join(REFS, "pins.json"), "utf8"));
+function pinnedFile(rel, sha) {
+  const p = path.join(ROOT, rel);
+  if (!existsSync(p)) die(`missing pinned file ${rel}`);
+  const got = sha256(readFileSync(p));
+  if (got !== sha)
+    die(`sha256 drift in ${rel}\n  expected ${sha}\n  observed ${got}\n` +
+        `update tools/bootchain_refs/pins.json consciously if this is a deliberate rebuild`);
+  return p;
+}
+
+// ---- args -------------------------------------------------------------------
+const args = process.argv.slice(2);
+const opt = (n, d = null) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const has = (n) => args.includes(n);
+const TRANSPORT = opt("--transport", "rpc");           // rpc | jlink
+const WRITE = has("--write");
+const YES = has("--yes");
+const NO_CYCLE = has("--no-cycle");
+const SKIP_SELFTEST = has("--skip-selftest");
+const EXPECT = opt("--expect-unit", null);
+const CYCLE_MS = Number.parseInt(opt("--cycle-ms", "4000"), 10);
+if (!["rpc", "jlink"].includes(TRANSPORT)) die("--transport must be rpc or jlink");
+if (has("--help") || has("-h")) {
+  console.log(readFileSync(import.meta.url.replace("file://", ""), "utf8").split("\n").slice(1, 46).join("\n"));
+  process.exit(0);
+}
+
+// ---- unit table -------------------------------------------------------------
+const UNITS = {
+  device_c1:  { label: "device c1",     stage1: pins.units.device_c1.stage1 },
+  device_b1: { label: "device b1",       stage1: pins.units.device_b1.stage1 },
+  device_a:    { label: "device a-class (plaintext boot)", stage1: pins.units.device_a.stage1 },
+};
+const DESTS = [
+  { addr: 0x14340000, region: 54, role: "BLAPP",  rel: pins.bootchain.blapp.path,  pin: pins.bootchain.blapp.sha256 },
+  { addr: 0x14330000, role: "BLMAIN", region: 53, rel: pins.bootchain.blmain.path, pin: pins.bootchain.blmain.sha256 },
+];
+
+function regionAddr(r) {
+  // rpc_cmds.c cmd_BeginFirmwareUpgrade: case 2 -> fw_spifi_xip_base (0x14000000),
+  // default (34..65) -> (selector + 5118) << 16. Cross-checked in all three targets.
+  //   2 -> 0x14000000, 47 -> 0x142D0000, 53 -> 0x14330000, 54 -> 0x14340000
+  return r === 2 ? 0x14000000 : (((r + 5118) & 0xffff) << 16) >>> 0;
+}
+// hard gate: a selector that does not map to its intended address must never
+// reach the wire (the 2026-12-06 dry-run caught 51/52 typed where 53/54 belong)
+for (const d of DESTS)
+  if (regionAddr(d.region) !== d.addr)
+    die(`internal: selector ${d.region} maps to 0x${regionAddr(d.region).toString(16)}, expected 0x${d.addr.toString(16)}`);
+
+// ---- first 64-byte FF run ----------------------------------------------------
+function firstFF64Run(block) {
+  for (let i = 0; i + 64 <= block.length; i++) {
+    let ok = true;
+    for (let j = 0; j < 64; j++) if (block[i + j] !== 0xff) { ok = false; break; }
+    if (ok) return i;
+  }
+  return -1;
+}
+
+// ---- compose a target block ---------------------------------------------------
+// Owner rule: read current block, 0xFF the "start of image until 64 bytes is
+// FF" range, paste the image at offset 0, keep everything from the first
+// 64-byte FF run onward verbatim.
+function composeTarget(cur, image) {
+  if (image.length > BLOCK) throw new Error("image larger than one 64 KB block");
+  const gap = firstFF64Run(cur);
+  if (gap < 0) throw new Error("no 64-byte 0xFF run in the current block — cannot establish the preserved-tail boundary");
+  // preserved tail starts after BOTH the first 64-byte FF run and the pasted
+  // image, so metadata is never clobbered regardless of which is longer
+  // (an empty all-FF block has gap=0: the whole block is free).
+  const tailStart = Math.max(gap, image.length);
+  const target = Buffer.alloc(BLOCK, 0xff);
+  image.copy(target, 0);
+  cur.copy(target, tailStart);                 // preserved tail, byte-verbatim
+  const preservedNonZero = (() => {
+    let n = 0;
+    for (let i = tailStart; i < BLOCK; i++) if (cur[i] !== 0xff) n++;
+    return n;
+  })();
+  return { target, gap, tailStart, preservedNonZero };
+}
+
+// ---- identification -----------------------------------------------------------
+function identify(block0) {
+  const first64 = block0.subarray(0, 64);
+  for (const unit of ["device_c1", "device_b1"]) {
+    const ref = Buffer.from(readFileSync(path.join(REFS, `${unit}.factory_first64.bin`)));
+    if (first64.equals(ref)) return { unit, how: "first-64 == factory reference (Key1-matched container)" };
+  }
+  // device-a: structural plaintext vectors (owner decision 2)
+  const sp = block0.readUInt32LE(0), rst = block0.readUInt32LE(4);
+  const spOk = sp >= 0x10000000 && sp <= 0x10020000;
+  const rstOk = (rst & 1) === 1 && rst >= 0x14000001 && rst <= 0x140fffff;
+  if (spOk && rstOk) {
+    const ref = Buffer.from(readFileSync(path.join(REFS, "device_a.factory_first64.bin")));
+    const exact = first64.equals(ref);
+    return { unit: "device_a", how: exact ? "structural vectors + exact first-64 match" : "structural plaintext vectors (SP 0x" + sp.toString(16) + ", reset 0x" + rst.toString(16) + ")" };
+  }
+  return null;
+}
+
+// ---- RPC primitives (proven flow of rpc_flash_region.mjs / cmdReadFlash) ------
+function rpcStatusHint(st) {
+  if (st === 0x00070000) return "BAD_IMAGE (checksum mismatch)";
+  if ((st & 0x0003ff00) === 0x00030200) return "WRONG_FW_OP (descriptor not armed)";
+  if ((st & 0xfff00000) === 0x00040000) return "FLASH_ERASE/PROGRAM failed";
+  if (st === 0x00020000) return "WRITE_DISABLED (dest outside the XIP window)";
+  return "";
+}
+
+async function rpcArm(w, region, forWrite) {
+  w.dev.timeout = 30000;
+  await w.beginUpgrade(region);
+  await sleep(50);
+  let st = (await w.getErr()) >>> 0;
+  if (st !== 0) {
+    // device b1 doc-13 note: the 82 type u16 byte order is session-persistent and
+    // can flip; probe the swapped form once before failing. A rejected value
+    // never stages anything.
+    const b = Buffer.alloc(2);
+    b.writeUInt16BE(region & 0xffff, 0);
+    await w.out(OP.BEGIN_FIRMWARE_UPGRADE, b);
+    await sleep(50);
+    st = (await w.getErr()) >>> 0;
+    if (st !== 0)
+      throw new Error(`wire 82 arm region ${region} rejected: GetErrorCode=0x${st.toString(16)} ${rpcStatusHint(st)} (both byte orders)`);
+    log(`  note: arm accepted byte-swapped form (session quirk)`);
+  }
+  void forWrite;
+}
+
+async function rpcReadBlock(w, region, outFile) {
+  log(`arm read window: BeginFirmwareUpgrade(82) region=${region} -> 0x${regionAddr(region).toString(16)}`);
+  await rpcArm(w, region, false);
+  const parts = []; let got = 0;
+  while (got < BLOCK) {
+    let blk;
+    try { blk = await w.readChunk(Math.min(256, BLOCK - got)); }
+    catch (e) { throw new Error(`wire 79 read stopped at ${got}/${BLOCK}: ${e.message}`); }
+    if (!blk || blk.length === 0) break;
+    parts.push(blk); got += blk.length;
+  }
+  const data = Buffer.concat(parts);
+  if (data.length !== BLOCK) throw new Error(`short read: ${data.length}/${BLOCK} B`);
+  if (outFile) writeFileSync(outFile, data);
+  return data;
+}
+
+async function rpcWriteBlock(w, region, data, label) {
+  if (data.length !== BLOCK) throw new Error(`stage must be exactly 65536 B (got ${data.length})`);
+  const addr = regionAddr(region);
+  log(`arm write window: BeginFirmwareUpgrade(82) region=${region} -> 0x${addr.toString(16)} (${label})`);
+  await rpcArm(w, region, true);
+  w.dev.timeout = 30000;
+  for (let off = 0; off < data.length; off += 64) {
+    await w.out(OP.SET_FEATURED_FIRMWARE_DATA, data.subarray(off, off + 64));
+    const st = (await w.getErr()) >>> 0;
+    if (st !== 0) throw new Error(`wire 80 stage failed at 0x${off.toString(16)}: 0x${st.toString(16)} ${rpcStatusHint(st)}`);
+    if ((off & 0xfff) === 0) log(`  staged 0x${off.toString(16)}`);
+  }
+  const sum = data.reduce((a, x) => (a + x) & 0xffff, 0);
+  const c = Buffer.alloc(2); c.writeUInt16LE(sum, 0);
+  w.dev.timeout = 120000;                        // erase + program of 64 KB
+  await w.out(OP.COMPLETE_MEMORY_UPGRADE, c);
+  const st = (await w.getErr()) >>> 0;
+  if (st !== 0) throw new Error(`wire 81 commit failed: 0x${st.toString(16)} ${rpcStatusHint(st)}`);
+  log(`  RPC commit OK; sum16=0x${sum.toString(16)} sha256=${sha256(data)}`);
+}
+
+async function rpcVerifyBlock(w, region, expected, outFile) {
+  const back = await rpcReadBlock(w, region, outFile);
+  if (!back.equals(expected)) {
+    let diff = 0; for (let i = 0; i < BLOCK; i++) if (back[i] !== expected[i]) diff++;
+    throw new Error(`READBACK MISMATCH at 0x${regionAddr(region).toString(16)}: ${diff} differing bytes — the commit did NOT persist correctly`);
+  }
+  log(`  readback verify OK (65536/65536 bytes, sha256=${sha256(back)})`);
+}
+
+// ---- bench helpers -------------------------------------------------------------
+function ioreg() {
+  try { return execFileSync("ioreg", ["-p", "IOUSB", "-w0"], { encoding: "utf8" }); }
+  catch { return ""; }
+}
+function deviceEnumerated() { return /PIR\d+ device/.test(ioreg()); }
+function blappEnumerated() { return /LPC4330 bootloader/.test(ioreg()); }
+
+async function poll(pred, timeoutMs, what) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (pred()) return true;
+    await sleep(500);
+  }
+  return false;
+}
+
+function ensureVenv() {
+  const py = path.join(HERE, ".venv", "bin", "python");
+  if (!existsSync(py)) {
+    log("setting up tools/.venv with pyserial (first run) ...");
+    execFileSync("python3", ["-m", "venv", path.join(HERE, ".venv")], { stdio: "inherit" });
+    execFileSync(py, ["-m", "pip", "install", "-q", "--disable-pip-version-check", "pyserial"], { stdio: "inherit" });
+  }
+  return py;
+}
+
+async function powerCycle() {
+  log(`power cycle via board3 (device USB power, ${CYCLE_MS} ms off) ...`);
+  try {
+    execFileSync(ensureVenv(), [path.join(LIB, "power_cycle.py"), "--ms", String(CYCLE_MS)], { stdio: "inherit" });
+  } catch (e) {
+    log(`board3 power cycle unavailable (${e.message.split("\n")[0]}).`);
+    if (!process.stdin.isTTY) die("no board3 switch and not a TTY — cycle the device manually and re-run with --no-cycle");
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    await new Promise((res) => rl.question("power-cycle the device now (USB unplug/replug), then press Enter: ", res));
+    rl.close();
+  }
+  log("waiting for the device to enumerate ...");
+  if (!(await poll(deviceEnumerated, 30000, "PIR device"))) {
+    if (blappEnumerated()) die("the device now enumerates as 'LPC4330 bootloader' (cafe:4001) — it is ALREADY converted; refusing.");
+    die("device did not re-enumerate within 30 s");
+  }
+  await sleep(1500);                    // RPC readiness settle (proven flow)
+}
+
+// ---- J-Link helpers -------------------------------------------------------------
+function jlinkScript(name) { return path.join(HERE, name); }
+function jlinkRead(addr, outFile) {
+  execFileSync("bash", [jlinkScript("dump-flash.sh"), outFile, `0x${addr.toString(16)}`, "0x10000"], { stdio: "inherit" });
+  return readFileSync(outFile);
+}
+function jlinkWrite(file, addr) {
+  execFileSync("bash", [jlinkScript("flash.sh"), file, `0x${addr.toString(16)}`], { stdio: "inherit" });
+}
+
+// ---- main -----------------------------------------------------------------------
+mkdirSync(OUTROOT, { recursive: true });
+const TS = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+RUNDIR = path.join(OUTROOT, `bootchain_${TS}`);
+mkdirSync(RUNDIR, { recursive: true });
+LOGPATH = path.join(RUNDIR, "run.log");
+log(`==== bootchain_flash ${TRANSPORT} transport, ${WRITE ? "WRITE" : "dry run"} — ${new Date().toISOString()} ====`);
+log(`run dir: ${RUNDIR}`);
+
+// preflight: pinned binaries
+for (const d of DESTS) pinnedFile(d.rel, d.pin);
+
+let w = null;
+let block0 = null, unit = null, how = null;
+
+if (TRANSPORT === "rpc") {
+  const devs = ioreg().match(/PIR\d+ device/g) || [];
+  if (devs.length === 0 && blappEnumerated())
+    die("a 'LPC4330 bootloader' (cafe:4001) is enumerated and no PIR device — the attached unit looks ALREADY converted.");
+  if (devs.length !== 1) die(`expected exactly one PIR device on USB, found ${devs.length} (${devs.join(", ") || "none"})`);
+  log(`device: ${devs[0]}`);
+  w = await pickSingleDevice();
+  log(`rpc device: ${describeDevice(w.dev)}`);
+} else {
+  log("J-Link transport: identification reads flash via SWD (no RPC, no fresh-boot gate).");
+  log("NOTE: the J-Link probe must be wired to the intended device.");
+}
+
+if (WRITE && TRANSPORT === "rpc" && !NO_CYCLE) await powerCycle();
+
+// STEP: read block 0 + identify
+log(`==== STEP 1: read flash block 0 (0x14000000) and identify the unit ====`);
+block0 = TRANSPORT === "rpc"
+  ? await rpcReadBlock(w, 2, path.join(RUNDIR, "block0_factory.bin"))
+  : jlinkRead(0x14000000, path.join(RUNDIR, "block0_factory.bin"));
+log(`block 0 sha256=${sha256(block0)}; first 64 B: ${block0.subarray(0, 64).toString("hex")}`);
+
+const id = identify(block0);
+if (!id) {
+  log("STOP: block 0 matches no known unit and shows no plaintext vectors. NOTHING written.");
+  log(`  add a reference: tools/bootchain_refs/<unit>.factory_first64.bin (see bootchain_refs/README.md)`);
+  writeFileSync(path.join(RUNDIR, "plan.txt"), LOG.join("\n"));
+  process.exit(3);
+}
+unit = id.unit; how = id.how;
+log(`identified: ${UNITS[unit].label} — ${how}`);
+if (EXPECT && EXPECT !== unit) die(`--expect-unit ${EXPECT} but identified ${unit} — aborting`);
+const fullPin = pins.units[unit].block0_full_sha256;
+if (sha256(block0) !== fullPin)
+  log(`NOTE: live block 0 sha differs from the reference dump's block 0 (${fullPin}) — ` +
+      `sibling unit or worn instance; the first-64 match above still gates the write.`);
+
+// stage-1 image (pin-checked)
+const stage1Path = pinnedFile(UNITS[unit].stage1.path, UNITS[unit].stage1.sha256);
+const stage1 = readFileSync(stage1Path);
+log(`stage-1 image: ${path.relative(ROOT, stage1Path)} (${stage1.length} B, sha256=${sha256(stage1)})`);
+
+// STEP: read the two boot blocks + compose all three targets
+log(`==== STEP 2: read BLMAIN/BLAPP blocks and compose the three 64 KB target images ====`);
+const targets = [];
+for (const d of DESTS) {
+  const cur = TRANSPORT === "rpc"
+    ? await rpcReadBlock(w, d.region, path.join(RUNDIR, `current_0x${d.addr.toString(16)}.bin`))
+    : jlinkRead(d.addr, path.join(RUNDIR, `current_0x${d.addr.toString(16)}.bin`));
+  const image = readFileSync(pinnedFile(d.rel, d.pin));
+  const { target, gap, tailStart, preservedNonZero } = composeTarget(cur, image);
+  if (preservedNonZero !== 0)
+    die(`0x${d.addr.toString(16)} holds ${preservedNonZero} nonzero bytes after offset 0x${tailStart.toString(16)} — refusing to overwrite unknown data`);
+  targets.push({ ...d, cur, target, gap, tailStart, preservedNonZero });
+}
+{
+  const { target, gap, tailStart, preservedNonZero } = composeTarget(block0, stage1);
+  targets.push({ addr: 0x14000000, region: 2, role: "STAGE1", cur: block0, target, gap, tailStart, preservedNonZero,
+                 imageLen: stage1.length });
+}
+for (const t of targets) {
+  const f = path.join(RUNDIR, `target_0x${t.addr.toString(16)}.bin`);
+  writeFileSync(f, t.target);
+  log(`  0x${t.addr.toString(16)} ${t.role.padEnd(6)} gap=0x${t.gap.toString(16)} tail@0x${t.tailStart.toString(16)}` +
+      ` preserved-nonzero=${t.preservedNonZero} sha256=${sha256(t.target)} -> ${path.basename(f)}`);
+}
+
+// flashed first-64 cross-check (owner's verify spec)
+{
+  const ref = Buffer.from(readFileSync(path.join(REFS, `${unit}.flashed_first64.bin`)));
+  const t0 = targets.find((t) => t.role === "STAGE1");
+  if (!t0.target.subarray(0, 64).equals(ref))
+    die(`composed stage-1 first 64 B != ${unit}.flashed_first64.bin — vendored image/reference drift`);
+  log(`composed stage-1 first 64 B == ${unit}.flashed_first64.bin ✓`);
+}
+
+// STEP: plan print / dry-run exit
+log(`==== STEP 3: plan ====`);
+log(`  write order: BLAPP (0x14340000) -> BLMAIN (0x14330000) -> STAGE1 (0x14000000, last)`);
+log(`  transport: ${TRANSPORT === "rpc" ? "USB RPC 82/80/81 (selectors 54/53/2; case 2 = 0x14000000)" : "J-Link (tools/flash.sh, loadbin+verifybin)"}`);
+if (TRANSPORT === "rpc" && !SKIP_SELFTEST && WRITE)
+  log(`  self-test first at 0x142D0000 (region 47): stage -> commit -> readback -> restore`);
+log(`  consequence: after the STAGE1 commit + next reset the unit boots the bl-jmp chain`);
+log(`               (cafe:4001 'LPC4330 bootloader'); the factory app stays in slot A but no`);
+log(`               longer runs. Restore = rewrite block 0 from the unit's factory dump.`);
+log(`  run artifacts: ${RUNDIR}`);
+if (!WRITE) {
+  log("DRY RUN — nothing written. Re-run with --write to perform the conversion.");
+  writeFileSync(path.join(RUNDIR, "plan.txt"), LOG.join("\n"));
+  process.exit(0);
+}
+
+// confirmation
+if (!YES && process.stdin.isTTY) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const ans = await new Promise((res) => rl.question(`type ${unit.toUpperCase()} to flash this unit: `, res));
+  rl.close();
+  if (ans.trim().toUpperCase() !== unit.toUpperCase()) die("confirmation did not match — aborting, nothing written");
+} else if (!YES) {
+  die("refusing to write without a TTY confirmation or --yes");
+}
+
+// STEP: self-test (rpc only)
+if (TRANSPORT === "rpc" && !SKIP_SELFTEST) {
+  log(`==== STEP 4: write-path self-test at 0x142D0000 (region 47, authorized scratch) ====`);
+  const orig = await rpcReadBlock(w, 47, path.join(RUNDIR, "selftest_before_0x142D0000.bin"));
+  const pat = Buffer.alloc(BLOCK, 0xff);
+  pat.write(`BLJMP-SELFTEST ${TS}`, 0, "ascii");
+  await rpcWriteBlock(w, 47, pat, "selftest");
+  await rpcVerifyBlock(w, 47, pat, path.join(RUNDIR, "selftest_readback_0x142D0000.bin"));
+  log(`  self-test PASS; restoring previous 0x142D0000 content ...`);
+  await rpcWriteBlock(w, 47, orig, "selftest-restore");
+  const rb = await rpcReadBlock(w, 47, path.join(RUNDIR, "selftest_restored_0x142D0000.bin"));
+  if (!rb.equals(orig)) log(`  WARN: scratch-window restore mismatch (window is re-writable; reinstall a dumper if needed)`);
+  else log(`  scratch window restored`);
+}
+
+// STEP: writes
+log(`==== STEP 5: program the boot chain (order BLAPP -> BLMAIN -> STAGE1) ====`);
+for (const t of targets) {
+  const label = `${t.role} @ 0x${t.addr.toString(16)}`;
+  log(`---- ${label} ----`);
+  if (t.cur.equals(t.target)) { log(`  already in target state — skipping write`); continue; }
+  if (TRANSPORT === "rpc") {
+    let done = false;
+    for (let attempt = 1; attempt <= 2 && !done; attempt++) {
+      try {
+        if (attempt > 1) { log(`  retry after a fresh power cycle ...`); await powerCycle(); }
+        await rpcWriteBlock(w, t.region, t.target, label);
+        await rpcVerifyBlock(w, t.region, t.target, path.join(RUNDIR, `readback_0x${t.addr.toString(16)}.bin`));
+        done = true;
+      } catch (e) {
+        log(`  attempt ${attempt} FAILED: ${e.message}`);
+        if (attempt === 2) {
+          log("ABORT: block write/verify failed twice. NOTHING further is written.");
+          log(`  state: blocks BEFORE this one are programmed and verified; this block and everything after it is UNCHANGED factory content (the RPC commit either failed cleanly or erased without persisting — the readback would have shown it).`);
+          log(`  recovery: power cycle, re-run this tool (verified blocks are skipped), or J-Link restore from output/bootchain_*/current_*.bin`);
+          writeFileSync(path.join(RUNDIR, "plan.txt"), LOG.join("\n"));
+          process.exit(4);
+        }
+      }
+    }
+  } else {
+    jlinkWrite(path.join(RUNDIR, `target_0x${t.addr.toString(16)}.bin`), t.addr);
+    const back = jlinkRead(t.addr, path.join(RUNDIR, `readback_0x${t.addr.toString(16)}.bin`));
+    if (!back.equals(t.target)) {
+      log("ABORT: J-Link readback mismatch.");
+      writeFileSync(path.join(RUNDIR, "plan.txt"), LOG.join("\n"));
+      process.exit(4);
+    }
+    log(`  J-Link write + readback verify OK`);
+  }
+}
+
+// STEP: end state
+log(`==== STEP 6: end-state check ====`);
+if (TRANSPORT === "rpc") {
+  if (!NO_CYCLE) {
+    log(`power cycling to boot the new chain ...`);
+    try { execFileSync(ensureVenv(), [path.join(LIB, "power_cycle.py"), "--ms", String(CYCLE_MS)], { stdio: "inherit" }); }
+    catch (e) { log(`(board3 cycle failed: ${e.message.split("\n")[0]} — cycle the device manually)`);
+                if (process.stdin.isTTY) await new Promise((res) => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question("power-cycle now, press Enter: ", res); rl.close(); }); }
+  } else {
+    log(`--no-cycle: cycle the device now to boot the bl-jmp chain.`);
+  }
+  const ok = await poll(blappEnumerated, 30000, "LPC4330 bootloader");
+  if (!ok) {
+    log(`WARN: 'LPC4330 bootloader' (cafe:4001) did not enumerate within 30 s.`);
+    log(`  if the device re-enumerates as PIRxxx: the boot ROM still boots the factory chain —`);
+    log(`  re-run this tool; block 0 readback had verified, so inspect before writing again.`);
+  } else {
+    log(`'LPC4330 bootloader' (cafe:4001) enumerated ✓`);
+  }
+} else {
+  log(`flash.sh already reset the chip; check for 'LPC4330 bootloader' on USB.`);
+}
+if (blappEnumerated()) {
+  const t0 = targets.find((t) => t.role === "STAGE1");
+  log(`final verify: bootloader-app CRC-32 of block 0 (expected ${crc32(t0.target).toString(16).padStart(8, "0")}) ...`);
+  try {
+    execFileSync("python3", [path.join(LIB, "blapp_crc.py"), crc32(t0.target).toString(16).padStart(8, "0")], { stdio: "inherit" });
+  } catch { /* blapp_crc prints its own FAIL and exits nonzero; keep the run going for the summary */ }
+}
+log(`==== done ====`);
+log(`artifacts: ${RUNDIR}`);
+log(`upload an app with: tools/upload-app.sh  (bootloader-app boots the app slot at 0x14350000)`);
+log(`factory restore: dd if=<unit factory dump> of=/tmp/bl0.bin bs=65536 count=1 && tools/usb-flash.sh /tmp/bl0.bin 0x14000000 --unlock`);
+writeFileSync(path.join(RUNDIR, "plan.txt"), LOG.join("\n"));

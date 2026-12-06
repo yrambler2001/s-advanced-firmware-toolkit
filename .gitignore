@@ -10,4 +10,14 @@ bootloader-jmp/bl-*.h
 tools/.venv/
 __pycache__/
 
+# node deps for the RPC bootchain tools
+node_modules/
+
+# bootchain run artifacts (block images, logs)
+output/
+
 .DS_Store
+
+# vendored bootchain reference/identity blobs and stage-1 images are committed
+!tools/bootchain_refs/*.bin
+!tools/bootchain_images/*.bin
