@@ -13,6 +13,8 @@ SPIFI flash                                         CPU address
 0x390000  app-5/app-5.bin                         0x14390000  (64 KB)  firmware dump
 0x3a0000  app-6/app-6.bin                         0x143a0000  (64 KB)  bootloader encoder
 0x3b0000  app-7/app-7.bin                         0x143b0000  (64 KB)  firmware encoder
+0x3c0000  app-8/app-8.bin                         0x143c0000  (64 KB)  settings decoder
+0x3d0000  app-9/app-9.bin                         0x143d0000  (64 KB)  settings encoder
    ...    free
 0x3f0000  saved original bootloader               0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
@@ -33,6 +35,8 @@ boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, caf
                                                     | boot <addr> -> app-5 (USB serial, cafe:4005)
                                                     | boot <addr> -> app-6 (USB serial, cafe:4006)
                                                     | boot <addr> -> app-7 (USB serial, cafe:4007)
+                                                    | boot <addr> -> app-8 (USB serial, cafe:4008)
+                                                    | boot <addr> -> app-9 (USB serial, cafe:4009)
 ```
 
 Every reset and power cycle lands in bootloader-app, so a bad image in the
@@ -107,6 +111,7 @@ tools/status.sh             # what is the board doing? (J-Link, no halt)
 tools/read-full-flash.sh               # read 4 MiB to flash_full.bin
 tools/read-original-bootloader.sh      # read 0x143f0000 to bootloader_original.bin
 tools/read-original-firmware.sh        # read 0x14030000 to firmware_original.bin
+tools/read-original-settings.sh        # read 0x141c0000 to output/original-settings/
 tools/usb-read.sh all.bin               # read the whole flash over USB
 tools/usb-flash.sh data.bin 0x14100000  # write 64 KB blocks over USB
 tools/usb-flash.sh --unlock             # make, then all of flash-4mb.bin over USB
@@ -122,14 +127,17 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `read-full-flash.sh [OUT]` | Read 4 MiB from `0x14000000`; default `flash_full.bin` |
 | `read-original-bootloader.sh [OUT]` | Read 64 KiB from `0x143f0000`; default `bootloader_original.bin` |
 | `read-original-firmware.sh [OUT]` | Read 64 KiB from `0x14030000`; default `firmware_original.bin` |
+| `read-original-settings.sh [OUT]` | Read 64 KiB from `0x141c0000`; default timestamped file in `output/original-settings` |
 | `receive-bootloader.sh [OUT]` | Receive app-4 decrypted output; default timestamped file in `output/app-4` |
 | `receive-firmware.sh [OUT]` | Receive app-5 decrypted output; default timestamped file in `output/app-5` |
+| `receive-settings.sh {1,2} [OUT]` | Receive decoded settings from app-8 into `output/app-8` |
+| `encode-settings.sh {1,2} INPUT [OUT]` | Encrypt settings with app-9 and save a 64 KiB block in `output/app-9` |
 | `encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-6 and save the ROM container in `output/app-6` |
 | `encode-bootloader-full.sh INPUT [OUT]` | Create a ROM image and full 64 KiB bootloader block in one run |
 | `encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-3 and hardware key 2 |
 | `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-7 |
 | `encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
-| `boot-1.sh` … `boot-7.sh` | Start the corresponding app at its address in `layout.mk` |
+| `boot-1.sh` … `boot-9.sh` | Start the corresponding app at its address in `layout.mk` |
 | `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
@@ -289,6 +297,42 @@ The full-block tool places a `CODE` trailer at the end of the image's 16 KiB
 span and fills unused bytes with `0xff`. Its embedded metadata is from the
 reference firmware and may not describe a different image or device. Outputs
 are saved in `output/app-7` by default; `--port` and `--timeout` are supported.
+
+**`app-8/`** reads encrypted settings at `0x141c0000` and decrypts them
+using hardware key slot 1 and the IV from `0x14020004`. Choose the firmware
+variant when receiving:
+
+```sh
+make -C app-8
+tools/usb-flash.sh app-8/app-8.bin 0x143c0000
+tools/boot-8.sh
+tools/receive-settings.sh 1  # two 64-byte pages, fields +0x18/+0x1a set to 76/0
+# or tools/receive-settings.sh 2  # one 64-byte page, both fields cleared
+```
+
+The receiver saves two timestamped files under `output/app-8`: `-decoded.bin`
+contains the raw decrypted pages, and `-decoded-processed-by-fw.bin` includes
+the field overrides. An optional output filename prefix, `--port`, and
+`--timeout` may be specified. The serial commands `dump 1` and `dump 2` return
+a `data <length>` line followed by the raw pages and then the processed pages.
+
+**`app-9/`** encrypts a 128-byte variant 1 or 64-byte variant 2 settings
+file with the device's hardware key and configuration IV. It is linked at
+`0x143d0000` and enumerates as `cafe:4009`.
+
+```sh
+make -C app-9
+tools/usb-flash.sh app-9/app-9.bin 0x143d0000
+tools/boot-9.sh
+tools/encode-settings.sh 1 path/to/settings.bin
+```
+
+The host saves a 64 KiB block in `output/app-9`, with encrypted settings at
+the start and `0xff` padding. An optional output filename, `--port`, and
+`--timeout` may be specified. The firmware-processed app-8 output overrides the fields at offsets `0x18`
+and `0x1a` in each page, so re-encoding it may not reproduce the original
+ciphertext. Use the raw `-decoded.bin` output for a lossless round trip. App-9 verifies its encryption by decrypting
+and comparing the result to the supplied input before returning it.
 
 On a device already converted to this boot chain, update bootloader-app
 individually to use the address-based boot command. Use `write` and `boot`

@@ -19,10 +19,13 @@
  *   APP5_BASE     app-5 firmware dump
  *   APP6_BASE     app-6 bootloader encoder
  *   APP7_BASE     app-7 firmware encoder
+ *   APP8_BASE     app-8 settings decoder
+ *   APP9_BASE     app-9 settings encoder
  *   SPIFI_SIZE     size of the flash part (4 MB) */
 #if !defined(BLMAIN_BASE) || !defined(BLAPP_BASE) || !defined(APP_SLOT_BASE) \
     || !defined(APP2_BASE) || !defined(APP3_BASE) || !defined(APP4_BASE) \
-    || !defined(APP5_BASE) || !defined(APP6_BASE) || !defined(APP7_BASE) || !defined(SPIFI_SIZE)
+    || !defined(APP5_BASE) || !defined(APP6_BASE) || !defined(APP7_BASE) \
+    || !defined(APP8_BASE) || !defined(APP9_BASE) || !defined(SPIFI_SIZE)
 #error "flash layout missing: build through the Makefiles (layout.mk)"
 #endif
 
@@ -39,7 +42,8 @@
 _Static_assert(BC_BLOCK_OK(BLMAIN_BASE) && BC_BLOCK_OK(BLAPP_BASE)
                && BC_BLOCK_OK(APP_SLOT_BASE) && BC_BLOCK_OK(APP2_BASE)
                && BC_BLOCK_OK(APP3_BASE) && BC_BLOCK_OK(APP4_BASE)
-               && BC_BLOCK_OK(APP5_BASE) && BC_BLOCK_OK(APP6_BASE) && BC_BLOCK_OK(APP7_BASE), "layout.mk: each image needs a 64 KB "
+               && BC_BLOCK_OK(APP5_BASE) && BC_BLOCK_OK(APP6_BASE) && BC_BLOCK_OK(APP7_BASE)
+               && BC_BLOCK_OK(APP8_BASE) && BC_BLOCK_OK(APP9_BASE), "layout.mk: each image needs a 64 KB "
                "block of its own inside the flash, after block 0");
 _Static_assert(BLMAIN_BASE != BLAPP_BASE && BLMAIN_BASE != APP_SLOT_BASE
                && BLAPP_BASE != APP_SLOT_BASE && APP2_BASE != BLMAIN_BASE
@@ -57,7 +61,16 @@ _Static_assert(BLMAIN_BASE != BLAPP_BASE && BLMAIN_BASE != APP_SLOT_BASE
                && APP7_BASE != BLMAIN_BASE && APP7_BASE != BLAPP_BASE
                && APP7_BASE != APP_SLOT_BASE && APP7_BASE != APP2_BASE
                && APP7_BASE != APP3_BASE && APP7_BASE != APP4_BASE
-               && APP7_BASE != APP5_BASE && APP7_BASE != APP6_BASE, "layout.mk: images overlap");
+               && APP7_BASE != APP5_BASE && APP7_BASE != APP6_BASE
+               && APP8_BASE != BLMAIN_BASE && APP8_BASE != BLAPP_BASE
+               && APP8_BASE != APP_SLOT_BASE && APP8_BASE != APP2_BASE
+               && APP8_BASE != APP3_BASE && APP8_BASE != APP4_BASE
+               && APP8_BASE != APP5_BASE && APP8_BASE != APP6_BASE && APP8_BASE != APP7_BASE
+               && APP9_BASE != BLMAIN_BASE && APP9_BASE != BLAPP_BASE
+               && APP9_BASE != APP_SLOT_BASE && APP9_BASE != APP2_BASE
+               && APP9_BASE != APP3_BASE && APP9_BASE != APP4_BASE
+               && APP9_BASE != APP5_BASE && APP9_BASE != APP6_BASE
+               && APP9_BASE != APP7_BASE && APP9_BASE != APP8_BASE, "layout.mk: images overlap");
 
 /* ---- Image check ------------------------------------------------------- */
 
