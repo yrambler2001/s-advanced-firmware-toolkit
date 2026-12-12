@@ -30,7 +30,7 @@ def main():
     data[OFFSET:OFFSET + len(PATCH)] = PATCH
     args.output.write_bytes(data)
     print(f"wrote {args.output} ({len(data)} bytes), sha256 {hashlib.sha256(data).hexdigest()}")
-    print("Experimental only: launcher and exception-safe handoff are not implemented.")
+    print("Experimental image: install app-10 and bootloader-app separately before using the RPC.")
 
 
 if __name__ == "__main__":

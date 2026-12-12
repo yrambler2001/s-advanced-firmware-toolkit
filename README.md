@@ -140,6 +140,7 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-7 |
 | `encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
 | `boot-1.sh` … `boot-9.sh` | Start the corresponding app at its address in `layout.mk` |
+| `launch-bootloader.sh [--wait SECONDS]` | Send the patched XR GetShutterPolarity RPC and wait for bootloader-app USB |
 | `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
@@ -345,7 +346,14 @@ interrupt context, stops USB and DMA, and enters bootloader-app at
 ```sh
 make -C app-10
 tools/flash.sh app-10/app-10.bin 0x143e0000
+tools/launch-bootloader.sh
+tools/usb.sh ping version
 ```
+
+The launch tool sends a device-recipient USB vendor IN request (`0xc0`), request
+`0x39`, value and index zero, requesting two bytes. It expects exactly one
+`289d:0010` camera and waits for `cafe:4001` to appear. It uses PyUSB and
+libusb; the wrapper installs PyUSB into `tools/.venv` if needed.
 
 On the tested camera the RPC reached bootloader-app and USB CDC enumerated;
 `ping`, `version`, `flashinfo` and a flash block CRC passed. The launcher clears
