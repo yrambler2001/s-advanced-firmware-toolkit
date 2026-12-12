@@ -12,14 +12,20 @@ import glob
 import sys
 import time
 
-DEFAULT_PORT_GLOB = "/dev/cu.usbmodemSEEK_SWITCH_*"
+DEFAULT_PORT_GLOBS = (
+    "/dev/cu.usbmodemSEEK_SWITCH_*",
+    "/dev/cu.usbmodemUSBSW*",  # this bench's board3 enumerates as USBSW_11
+)
 
 
 def find_port():
     import serial  # from tools/.venv
     del serial
-    hits = sorted(glob.glob(DEFAULT_PORT_GLOB))
-    return hits[0] if hits else None
+    for pattern in DEFAULT_PORT_GLOBS:
+        hits = sorted(glob.glob(pattern))
+        if hits:
+            return hits[0]
+    return None
 
 
 def main():
@@ -29,7 +35,7 @@ def main():
     a = ap.parse_args()
     port = a.port or find_port()
     if not port:
-        print("ERR: no board3 switch port found (%s)" % DEFAULT_PORT_GLOB)
+        print("ERR: no board3 switch port found (%s)" % (DEFAULT_PORT_GLOBS,))
         return 2
     import serial
     with serial.Serial(port, 115200, timeout=4) as ser:
