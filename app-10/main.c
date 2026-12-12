@@ -1,9 +1,10 @@
 /* app-10: defer the camera RPC handoff out of USB interrupt context.
  *
- * Experimental branch (v16). Diff vs the committed Route-A twin is commented
+ * Experimental branch (v17). Diff vs the committed Route-A twin is commented
  * line-by-line: every changed line carries a trailing comment that says what
- * it does and why. Comments only — no code change vs the last bench build
- * (v16: direct start_image from PendSV, USB teardown still out). */
+ * it does and why. v17 = v16 + the Route-A USB teardown restored verbatim in
+ * launcher_prepare (the v11 diagnostic cut is undone; that cut is the prime
+ * suspect for BLAPP's usbcdc_idle wfi hang with no cafe:4001). */
 #include <stdint.h>
 #include "boot_common.h"
 
@@ -106,27 +107,49 @@ __attribute__((used, noinline)) static void launcher_prepare(void)
         REG(0x40002030u) = 0; /* DMA master off */
     }
 
-    /* Measured with the USB reset in place: CAFE0004 + USB_CMD=0x00080000
-     * (reset done, controller running) and the host still on the camera.
-     * The exception return never completed into launcher_thread. v11 skips
-     * the USB teardown entirely to see whether start_image itself is
-     * reachable; USB ownership is the next question after that.
-     * DIAGNOSTIC CUT ONLY — Route A's proven block, verbatim, was:
-     *     if (REG(0x4005142cu) & 1u) {
-     *         REG(0x40006148u) = 0;              USBINTR
-     *         USB_CMD &= ~1u;                    stop RUN
-     *         wait ENDPTPRIME==0 (1e6)
-     *         REG(0x400061b4u) = 0xffffffffu;    ENDPTFLUSH
-     *         wait ENDPTFLUSH==0 (1e6)
-     *         delay 300000                       host sees the detach
-     *         USB_CMD |= 2u;                     reset
-     *         wait (USB_CMD&2)==0 (1e6)
-     *     }
-     * v10 proved this block runs (USB_CMD=0x00080000) and is NOT the
-     * CAFE0004→CAFE0005 blocker. Its absence is the prime suspect for
-     * BLAPP's wfi hang (v15/v16 fired without it). Restore before the
-     * next A/B; do not treat the cut as a decision. */
+    /* USB teardown, verbatim Route A (proven to cafe:4001 on this rig).
+     * Measured with this block in place: CAFE0004 + USB_CMD=0x00080000
+     * (reset done, controller stopped) and the host still on the camera.
+     * The exception return never completed into launcher_thread. v11 cut the
+     * block to see whether start_image itself is reachable; it is (v15/v16
+     * land in BLAPP usbcdc_idle), but BLAPP then sits in `wfi` with the USB
+     * IRQs it waits on still ICER'd and a half-alive controller — no
+     * cafe:4001. v10 already proved this block RUNS and is NOT the
+     * CAFE0004→CAFE0005 blocker, so the cut bought nothing and is undone:
+     * the controller must be cleanly stopped and the host must see the
+     * detach before bootloader-app re-inits the bus. */
+    if (REG(0x4005142cu) & 1u) { /* USB clock-gate on? touch the controller only if it is clocked */
+        REG(0x40006148u) = 0; /* USBINTR = 0 — no USB interrupt while we own the core */
+        USB_CMD &= ~1u; /* clear RUN — controller stops processing the bus */
+        unsigned timeout = 1000000u; /* the Route-A bounded waits; a hang here means the core never quiesced */
+        while (REG(0x400061b0u) && --timeout) ; /* wait ENDPTPRIME == 0 — all primed endpoints drained */
+        if (!timeout) /* ENDPTPRIME never cleared */
+            for (;;) ; /* park so a debugger can halt us and see the stuck prime */
+        REG(0x400061b4u) = 0xffffffffu; /* ENDPTFLUSH = all — drop every endpoint FIFO */
+        timeout = 1000000u;
+        while (REG(0x400061b4u) && --timeout) ; /* wait ENDPTFLUSH == 0 — FIFOs actually empty */
+        if (!timeout) /* ENDPTFLUSH never cleared */
+            for (;;) ; /* park: flush stuck */
+        /* Keep the controller stopped until the host sees the detach. */
+        for (volatile unsigned i = 0; i < 300000u; ++i) ; /* ~detach window so the host emits the unplug event */
+        USB_CMD |= 2u; /* controller reset */
+        timeout = 1000000u;
+        while ((USB_CMD & 2u) && --timeout) ; /* wait reset self-clear */
+        if (!timeout) /* reset never completed */
+            for (;;) ; /* park: reset stuck */
+    }
     __asm volatile("dsb\n\tisb" ::: "memory"); /* unchanged */
+    /* LOAD-BEARING (measured 2026-12-12): we are now INSIDE PendSV at
+     * priority 0x00. USB0's IRQ is also 0x00 (BLAPP never sets IPR[8]), so
+     * it can neither preempt this handler nor wake a wfi in it — the v17
+     * bench hung in BLAPP with USBINTR armed, USBSTS events uncleared
+     * (0x1C4) and no cafe:4001, while a clean J-Link boot of the same
+     * bootloader-app enumerated. Drop PendSV to 0xE0 so USB (0x00) and
+     * SysTick (0x60, re-armed by BLAPP's systick_init) can preempt the
+     * handoff loop. The running exception's priority is read from SHPR3
+     * live, so this takes effect on the next IRQ, including one already
+     * pended. */
+    SHPR3 = (SHPR3 & ~(0xffu << 16)) | (0xE0u << 16); /* PendSV 0x00 → 0xE0: yield the CPU to USB and SysTick */
     REG(0x40041004u) = 0xCAFE0004u; /* code 4 = prepare finished — last word seen on every variant before the handoff */
 }
 
