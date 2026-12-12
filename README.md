@@ -15,7 +15,7 @@ SPIFI flash                                         CPU address
 0x3b0000  app-7/app-7.bin                         0x143b0000  (64 KB)  firmware encoder
 0x3c0000  app-8/app-8.bin                         0x143c0000  (64 KB)  settings decoder
 0x3d0000  app-9/app-9.bin                         0x143d0000  (64 KB)  settings encoder
-0x3e0000  app-10/app-10.bin                       0x143e0000  (64 KB)  JTAG control
+0x3e0000  app-10/app-10.bin                       0x143e0000  (64 KB)  bootloader launcher
    ...    free
 0x3f0000  saved original bootloader               0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
@@ -38,7 +38,7 @@ boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, caf
                                                     | boot <addr> -> app-7 (USB serial, cafe:4007)
                                                     | boot <addr> -> app-8 (USB serial, cafe:4008)
                                                     | boot <addr> -> app-9 (USB serial, cafe:4009)
-                                                    | boot <addr> -> app-10 (USB serial, cafe:4010)
+  patched XR GetShutterPolarity RPC -> app-10 -> bootloader-app
 ```
 
 Every reset and power cycle lands in bootloader-app, so a bad image in the
@@ -134,13 +134,12 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `receive-firmware.sh [OUT]` | Receive app-5 decrypted output; default timestamped file in `output/app-5` |
 | `receive-settings.sh {1,2} [OUT]` | Receive decoded settings from app-8 into `output/app-8` |
 | `encode-settings.sh {1,2} INPUT [OUT]` | Encrypt settings with app-9 and save a 64 KiB block in `output/app-9` |
-| `jtag-control.sh` | Read app-10’s startup CREG5 operation and current value |
 | `encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-6 and save the ROM container in `output/app-6` |
 | `encode-bootloader-full.sh INPUT [OUT]` | Create a ROM image and full 64 KiB bootloader block in one run |
 | `encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-3 and hardware key 2 |
 | `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-7 |
 | `encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
-| `boot-1.sh` … `boot-10.sh` | Start the corresponding app at its address in `layout.mk` |
+| `boot-1.sh` … `boot-9.sh` | Start the corresponding app at its address in `layout.mk` |
 | `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
@@ -338,20 +337,22 @@ and `0x1a` in each page, so re-encoding it may not reproduce the original
 ciphertext. Use the raw `-decoded.bin` output for a lossless round trip. App-9 verifies its encryption by decrypting
 and comparing the result to the supplied input before returning it.
 
-**`app-10/`** applies operation `a` to CREG5 (`0x40043118`) on startup. It
-is linked at `0x143e0000` and enumerates as `cafe:4010`.
+**`app-10/`** is an experimental launcher at `0x143e0000` for the patched
+Compact XR 4.8.2.1 `GetShutterPolarity` RPC. It defers the handoff out of USB
+interrupt context, stops USB and DMA, and enters bootloader-app at
+`0x14340000`. It is not a standalone USB app.
 
 ```sh
 make -C app-10
-tools/usb-flash.sh app-10/app-10.bin 0x143e0000
-tools/boot-10.sh
-tools/jtag-control.sh  # report the startup operation and current CREG5
+tools/flash.sh app-10/app-10.bin 0x143e0000
 ```
 
-At startup the app clears `0x80` and sets `0x260`. The status tool reports
-the value before the write, the requested value, the value read back, and the
-current value. The register operations do not program OTP. Hardware
-can restrict register writes; the readback shows the value observed afterward.
+On the tested camera the RPC reached bootloader-app and USB CDC enumerated;
+`ping`, `version`, `flashinfo` and a flash block CRC passed. The launcher clears
+the camera firmware's `SLEEPONEXIT` setting so the bootloader's foreground USB
+task can run. Streaming handoff and flash writes are not verified. The factory
+boot chain is not modified. Do not start app-10 via the bootloader's `boot`
+command: its entry point expects the RPC handler's arguments.
 
 On a device already converted to this boot chain, update bootloader-app
 individually to use the address-based boot command. Use `write` and `boot`

@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Start app-10 at its address in layout.mk.
+# app-10 is called from the patched XR RPC, not from the boot command.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
-addr=$(awk '$1 == "APP10_BASE" { print $3 }' "$here/../layout.mk")
-if [ -z "$addr" ]; then
-    echo "error: APP10_BASE missing from layout.mk" >&2
-    exit 1
-fi
-exec "$here/usb.sh" "boot $addr"
+echo 'app-10 requires the patched XR GetShutterPolarity RPC; direct boot is unsupported' >&2
+exit 1
