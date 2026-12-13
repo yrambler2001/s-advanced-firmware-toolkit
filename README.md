@@ -136,6 +136,7 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `encode-settings.sh {1,2} INPUT [OUT]` | Encrypt settings with app-9 and save a 64 KiB block in `output/app-9` |
 | `encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-6 and save the ROM container in `output/app-6` |
 | `encode-bootloader-full.sh INPUT [OUT]` | Create a ROM image and full 64 KiB bootloader block in one run |
+| `patch-bootloader-jtag.sh INPUT [--write]` | Patch the decrypted bootloader with the CREG5 JTAG-enable stub, encode it with app-6, and (only with `--write`) program block 0. Default writes nothing |
 | `encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-3 and hardware key 2 |
 | `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-7 |
 | `encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
@@ -285,6 +286,38 @@ the trailer at the end of the image's 16 KiB span. Unused bytes are `0xff`.
 Both files are saved under `output/app-6` by default. The embedded timestamp,
 version and model identify the reference bootloader and may not describe other
 inputs or devices.
+
+**JTAG-enable byte patch.** The factory bootloader never touches CREG5
+(`0x40043118`), so SWD is only usable while the custom bootloader-app or
+another image that writes CREG5 is running. `tools/patch-bootloader-jtag.sh`
+takes the *decrypted* 8 KB image, retargets the reset path's final `B.W`
+(`0x10000354`) through a 32-byte CREG5 stub dropped into the unused zero
+tail at `0x10001C24`
+
+```
+*creg5 = (*creg5 & ~JTAG_CLEAR_BIT) | JTAG_ACCESS_BITS;   // bit 7 clear, 9|6|5 set
+```
+
+(the same write `bootloader-app/main.c` performs at the top of `main`),
+and then falls through to the untouched C entry. After this, every boot
+through the factory bootloader — power-on, watchdog, `boot <addr>` —
+enables JTAG/SWD before any application runs.
+
+```sh
+tools/receive-bootloader.sh            # decrypted factory bootloader from app-4
+tools/patch-bootloader-jtag.sh output/app-4/bootloader-*.bin
+# files only (default). To actually write block 0:
+tools/patch-bootloader-jtag.sh output/app-4/bootloader-*.bin --write
+```
+
+`--write` programs **block 0** (`0x14000000`) over USB with `--unlock`
+(or `--transport jlink`). Block 0 is the unit's real boot device: a bad
+write takes USB down with it, and J-Link recovers from the block-0 backup
+(`output/bootchain_*/block0_factory.bin`). The 16 extra ciphertext bytes
+the factory block carries past the declared image length are not
+preserved; the full-block rebuild drops them. `--assemble` re-builds the
+stub with `arm-none-eabi` and refuses if it does not equal the committed
+bytes. `tools/test_bootloader_jtagpatch.py` is the no-hardware self-check.
 
 **`app-7/`** encodes a plaintext firmware image using hardware key 1. It is
 linked at `0x143b0000` and enumerates as `cafe:4007`. Its serial `encode`
