@@ -6,6 +6,7 @@
 #include <string.h>
 #include "tusb.h"
 #include "app_config.h"
+#include "author.h"
 
 /* 0xCafe is TinyUSB's test vendor ID: fine on your desk, not for a product. */
 #define USB_VID     0xCafe
@@ -153,15 +154,17 @@ const uint8_t *tud_descriptor_other_speed_configuration_cb(uint8_t index)
     return desc_other_speed_config;
 }
 
+static const char product_name[] = USB_PRODUCT " by " FW_AUTHOR;
 static const char *const string_desc[] = {
     NULL,                   /* 0: language, handled below */
-    "bl-jmp",               /* 1: manufacturer */
-    USB_PRODUCT,            /* 2: product      */
+    FW_AUTHOR,              /* 1: manufacturer */
+    product_name,           /* 2: product      */
     "0001",                 /* 3: serial       */
     USB_PRODUCT,            /* 4: command interface */
 };
 
-static uint16_t desc_str[32 + 1];
+static uint16_t desc_str[sizeof product_name];
+_Static_assert(sizeof desc_str <= 255, "USB string descriptor too long");
 
 const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
 {
@@ -176,8 +179,8 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
             return NULL;
         const char *s = string_desc[index];
         n = strlen(s);
-        if (n > 32)
-            n = 32;
+        if (n >= sizeof desc_str / sizeof desc_str[0])
+            return NULL;
         for (size_t i = 0; i < n; i++)
             desc_str[1 + i] = (uint8_t)s[i];   /* ASCII -> UTF-16 */
     }

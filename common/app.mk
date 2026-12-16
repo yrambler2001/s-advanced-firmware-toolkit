@@ -15,7 +15,7 @@ COMMON  := ../common
 TUSB    := ../third_party/tinyusb/src
 
 USB_CLASS ?= cdc
-COMMON_SRCS := $(COMMON)/startup.c $(COMMON)/clock.c $(COMMON)/usb_command.c \
+COMMON_SRCS := $(COMMON)/startup.c $(COMMON)/author.c $(COMMON)/clock.c $(COMMON)/usb_command.c \
                $(COMMON)/usb_descriptors.c $(COMMON)/port/libc_min.c
 TUSB_SRCS   := $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c $(TUSB)/device/usbd.c \
                $(TUSB)/class/$(USB_CLASS)/$(USB_CLASS)_device.c $(TUSB)/portable/chipidea/ci_hs/dcd_ci_hs.c

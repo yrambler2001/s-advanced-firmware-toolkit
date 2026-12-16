@@ -26,6 +26,7 @@ SECTIONS
     KEEP(*(.vectors))
     *(.text*)
     *(.rodata*)
+    KEEP(*(.author))
   } > IMAGE
 
   /* There is no .data/.bss start-up code: refuse to link if any is needed. */

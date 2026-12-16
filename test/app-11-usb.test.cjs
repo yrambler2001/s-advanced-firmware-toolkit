@@ -12,7 +12,7 @@ const corrupt = data => Array(3).fill([bytes(`data ${data.length} 00000000\r\n`)
 async function session(...chunks) {
     const writes = [];
     const replies = [];
-    chunks.unshift(bytes("app-11 0.5, running at 0x143e0000\r\n"));
+    chunks.unshift(bytes("app-11 0.5, running at 0x143e0000, by yrambler2001\r\n"));
     const transport = {
         port: {},
         async open() {},
@@ -35,7 +35,7 @@ async function session(...chunks) {
 
 test("the console displays app in versions and errors but preserves echo text", async () => {
     const { device, replies } = await session(bytes("app-11\r\nerror: app-11 is read-only\r\n"));
-    assert.equal(replies[0], "app 0.5, running at 0x143e0000");
+    assert.equal(replies[0], "app 0.5, running at 0x143e0000, by yrambler2001");
     assert.equal(await device.command("echo app-11"), "app-11");
     await assert.rejects(device.command("ping"), /error: app is read-only/);
     await device.close();

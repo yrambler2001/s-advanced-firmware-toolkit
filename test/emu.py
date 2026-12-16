@@ -461,6 +461,16 @@ def check_flash(binary, symbols, check, active):
     call("usb_poll_lines", symbols["handle"] | 1)
     check(f"{stage_name} USB backpressure", outgoing == b"12345678pong\r\n",
           "64 KiB with partial writes, 5 s stall, session recovery")
+    product_name = "LPC4330 bootloader" if active == BLAPP else "LPC4330 app"
+    for index, expected in ((descriptor[14], "yrambler2001"),
+                            (descriptor[15], product_name + " by yrambler2001")):
+        pointer = call("tud_descriptor_string_cb", index, 0x0409)
+        length, kind = cpu.mem_read(pointer, 2)
+        assert kind == 3 and cpu.mem_read(pointer + 2, length - 2).decode("utf-16le") == expected
+    version = command("version")
+    assert version.startswith(f"{stage_name} ".encode())
+    assert version.endswith(f", running at 0x{active:08x}, by yrambler2001\r\n".encode())
+    check(f"{stage_name} author credit", b"\0Author: yrambler2001\0" in binary, version.decode().strip())
     assert command("unlock").startswith(b"ok:")
     new_session()
     assert command(f"program {BLAPP:x} 0").startswith(b"error: boot")

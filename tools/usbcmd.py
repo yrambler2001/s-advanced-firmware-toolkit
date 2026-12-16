@@ -205,7 +205,7 @@ def run(dev, line):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
+    ap = argparse.ArgumentParser(description=__doc__, epilog="Device console by yrambler2001",
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-d", "--device", metavar="BUS:ADDRESS", help="select a device from --list")
     ap.add_argument("-l", "--list", action="store_true", help="list USB bootloaders and apps")

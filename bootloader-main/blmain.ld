@@ -18,6 +18,7 @@ SECTIONS
     KEEP(*(.vectors))
     *(.text*)
     *(.rodata*)
+    KEEP(*(.author))
   } > FLASH
 
   /* There is no .data/.bss start-up code: refuse to link if any is needed. */

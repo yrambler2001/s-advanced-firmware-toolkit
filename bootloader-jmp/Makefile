@@ -27,8 +27,8 @@ LDFLAGS := -nostdlib -Wl,--entry=Reset_Handler -Wl,--gc-sections
 
 all: $(foreach v,$(VARIANTS),bl-$(v).bin bl-$(v).h bl-$(v).lst)
 
-bl-%.elf: bl.c bl.ld bl-%.ld Makefile ../layout.mk
-	$(ZIG) cc $(CFLAGS) $(LDFLAGS) -Tbl-$*.ld -o $@ bl.c
+bl-%.elf: bl.c bl.ld bl-%.ld ../common/author.c ../common/author.h Makefile ../layout.mk
+	$(ZIG) cc $(CFLAGS) $(LDFLAGS) -Tbl-$*.ld -o $@ bl.c ../common/author.c
 
 # post.py writes the checksum into the .bin and the .h from the result.
 bl-%.bin bl-%.h: bl-%.elf tools/post.py

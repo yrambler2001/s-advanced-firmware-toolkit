@@ -4,6 +4,7 @@
 #include "device/dcd.h"
 #include "chip.h"
 #include "app_config.h"
+#include "author.h"
 #include "boot_common.h"
 #include "clock.h"
 #include "usb_command.h"
@@ -221,7 +222,7 @@ int usb_common_command(const char *cmd)
     } else if (strcmp(cmd, "version") == 0) {
         usb_put(FW_NAME " " FW_VERSION ", running at 0x");
         usb_put_hex32((uint32_t)__app_start);
-        usb_put("\r\n");
+        usb_put(", by " FW_AUTHOR "\r\n");
     } else if (strcmp(cmd, "uptime") == 0) {
         usb_put_u32(millis());
         usb_put(" ms\r\n");

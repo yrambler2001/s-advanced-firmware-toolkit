@@ -14,8 +14,8 @@ LDFLAGS := -nostdlib -nostartfiles -T blmain.ld -Wl,--gc-sections -Wl,-Map=blmai
 
 all: blmain.bin blmain.lst
 
-blmain.elf: blmain.c blmain.ld ../common/boot_common.h Makefile ../layout.mk
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ blmain.c
+blmain.elf: blmain.c blmain.ld ../common/boot_common.h ../common/author.c ../common/author.h Makefile ../layout.mk
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ blmain.c ../common/author.c
 
 blmain.bin: blmain.elf
 	$(OBJCOPY) -O binary $< $@

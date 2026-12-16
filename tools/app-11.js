@@ -6,7 +6,9 @@ const { resolve } = require("node:path");
 const { parseArgs } = require("node:util");
 const { App11, Bootloader, WebUSBTransport, vendorId, productId, bootloaderProductId, flashAddress } = require("./app-11/usb.js");
 
-const usage = `Usage: npm run --silent app -- [--device BUS:ADDRESS] COMMAND [ARGS]
+const usage = `Device console by yrambler2001
+
+Usage: npm run --silent app -- [--device BUS:ADDRESS] COMMAND [ARGS]
        npm run --silent app -- --list
 
   ping | version | uptime | help | jtag-status | status

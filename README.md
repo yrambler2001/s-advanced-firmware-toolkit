@@ -2,12 +2,12 @@
 
 ```
 SPIFI flash                                         CPU address
-0x000000  bootloader-jmp/bl-14000000.bin      46 B  0x14000000  <- boot ROM starts here
+0x000000  bootloader-jmp/bl-14000000.bin      68 B  0x14000000  <- boot ROM starts here
    ...    free
-0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
-0x340000  bootloader-app/bootloader-app.bin 14.9 KiB 0x14340000  (64 KB)  always started
+0x330000  bootloader-main/blmain.bin         338 B  0x14330000  (64 KB)
+0x340000  bootloader-app/bootloader-app.bin 15.1 KiB 0x14340000  (64 KB)  always started
 0x350000  app-1/app-1.bin                          0x14350000  (64 KB)  main firmware loader
-0x360000  app-2/app-2.bin                    9.1 KB 0x14360000  (64 KB)  USB demo
+0x360000  app-2/app-2.bin                   9.2 KiB 0x14360000  (64 KB)  USB demo
 0x370000  app-3/app-3.bin                          0x14370000  (64 KB)  firmware update encoder
 0x380000  app-4/app-4.bin                         0x14380000  (64 KB)  bootloader dump
 0x390000  app-5/app-5.bin                         0x14390000  (64 KB)  firmware dump
@@ -20,6 +20,11 @@ SPIFI flash                                         CPU address
 0x3f0000  backed-up bootloader                    0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
 ```
+
+Every app and bootloader built from source includes `Author: yrambler2001`
+in its binary. USB builds also use `yrambler2001` as the manufacturer and
+append `by yrambler2001` to the product name and `version` reply. USB IDs
+and serial numbers are unchanged.
 
 The addresses live in **`layout.mk`**, and nowhere else. The Makefiles pass
 them to the C code, and `tools/` and `test/` read the file. Each image is
@@ -81,7 +86,8 @@ node tools/bootchain_flash.mjs --write --transport jlink
 ```
 
 The conversion tool checks binary hashes in `tools/bootchain_refs/pins.json`.
-It refuses an unreviewed rebuild, including the new USB bulk bootloader.
+It refuses unreviewed rebuilds. The pinned 46-byte stage 1 predates the
+author credit; the rebuilt loaders do not match the factory conversion pins.
 The two-slot upgrade below does not use the factory conversion tool.
 
 Factory restore: `dd if=<unit dump> of=/tmp/bl0.bin bs=65536 count=1 &&

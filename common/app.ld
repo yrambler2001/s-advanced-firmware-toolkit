@@ -21,6 +21,7 @@ SECTIONS
     KEEP(*(.vectors))
     *(.text*)
     *(.rodata*)
+    KEEP(*(.author))
     . = ALIGN(4);
   } > FLASH
 
