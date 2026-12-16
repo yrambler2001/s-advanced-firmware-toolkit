@@ -11,8 +11,8 @@ from pathlib import Path
 EXPECTED_SHA256 = "f96ac57eda75bca22791acc3ed21c80bde96c1f538f0ddd2aea6ffe447752882"
 OFFSET = 0x34EC
 ORIGINAL = bytes.fromhex("0249116002221a8000207047c00d0810")
-# ldr r0, [pc, #4]; ldr r0, [r0, #4]; bx r0; nop; .word 0x143e0000
-PATCH = bytes.fromhex("01484068004700bf00003e14")
+# ldr r0, [pc, #4]; ldr r0, [r0, #4]; bx r0; nop; .word 0x143d0000
+PATCH = bytes.fromhex("01484068004700bf00003d14")
 
 
 def main():

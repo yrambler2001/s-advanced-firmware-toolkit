@@ -40,9 +40,19 @@ void usbcdc_idle(void)
 void usbcdc_service_for(uint32_t ms)
 {
     uint32_t t0 = millis();
+    uint32_t spins = 0;
     while (millis() - t0 < ms) {
         tud_task();
-        usbcdc_idle();
+        /* No WFI: an app entered from the AA02/app-10 handoff runs inside the
+         * still-active camera SysTick exception, so its own SysTick_Handler
+         * never runs and millis() stays frozen; WFI would then sleep until
+         * the next USB event and the wait would never end (measured: BLAPP's
+         * `boot` command hung here before cmd_boot could start the image).
+         * A short busy pause keeps the loop finite. */
+        for (volatile uint32_t d = 0; d < 1000u; ++d)
+            ;
+        if (++spins >= 3000u && millis() == t0)
+            break;
     }
 }
 

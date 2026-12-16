@@ -15,8 +15,8 @@ SPIFI flash                                         CPU address
 0x3b0000  app-7/app-7.bin                         0x143b0000  (64 KB)  firmware encoder
 0x3c0000  app-8/app-8.bin                         0x143c0000  (64 KB)  settings decoder
 0x3d0000  app-9/app-9.bin                         0x143d0000  (64 KB)  settings encoder
-0x3e0000  app-10/app-10.bin                       0x143e0000  (64 KB)  bootloader launcher
-      or  app-11/app-11.bin                       0x143e0000  (64 KB)  combined USB utility
+      or  app-10/app-10.bin                       0x143d0000  (64 KB)  bootloader launcher
+0x3e0000  app-11/app-11.bin                       0x143e0000  (64 KB)  combined USB utility
    ...    free
 0x3f0000  backed-up bootloader                    0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
@@ -364,19 +364,19 @@ and `0x1a` in each page, so re-encoding it may not reproduce the original
 ciphertext. Use the raw `-decoded.bin` output for a lossless round trip. App-9 verifies its encryption by decrypting
 and comparing the result to the supplied input before returning it.
 
-**Shared slot:** app-10 and app-11 are alternative builds for offset
-`0x3e0000`. Installing either replaces the other. `tools/boot-11.sh` starts
-whichever image is installed there; app-10 is entered only through the patched
-XR RPC.
+**Shared slot:** app-9 and app-10 are alternative builds for offset
+`0x3d0000`. Installing either replaces the other. app-10 is entered only
+through the patched XR RPC (or the AA02 overflow launcher); app-11 has its
+own block at `0x3e0000`.
 
-**`app-10/`** is an experimental launcher at `0x143e0000` for the patched
+**`app-10/`** is an experimental launcher at `0x143d0000` for the patched
 Compact XR 4.8.2.1 `GetShutterPolarity` RPC. It defers the handoff out of USB
 interrupt context, stops USB and DMA, and enters bootloader-app at
 `0x14340000`. It is not a standalone USB app.
 
 ```sh
 make -C app-10
-tools/flash.sh app-10/app-10.bin 0x143e0000
+tools/flash.sh app-10/app-10.bin 0x143d0000
 tools/launch-bootloader.sh
 tools/usb.sh ping version
 ```
