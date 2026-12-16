@@ -19,6 +19,7 @@ writing. So loader logic is checked with small probe images (probe.c,
 handoff.c), and the real bootloader-app only up to its first instruction.
 """
 import re
+import subprocess
 import struct
 import sys
 from pathlib import Path
@@ -242,6 +243,29 @@ def main():
           and v14[0] == v10[0] and all(a - b == delta for a, b in zip(v14[1:7], v10[1:7]))
           and sum(v14) & 0xFFFFFFFF == 0 and sum(v10) & 0xFFFFFFFF == 0,
           f"{len(bl)} bytes each, code from 0x20 identical")
+
+    app11 = rd("app-11/app-11.bin")
+    symbols = subprocess.check_output(["arm-none-eabi-nm", str(ROOT / "app-11/app-11.elf")], text=True)
+    addresses = {name: int(address, 16) for address, _, name in
+                 (line.split() for line in symbols.splitlines() if len(line.split()) == 3)}
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+    uc.mem_map(LAYOUT["APP11_BASE"], BLOCK)
+    uc.mem_write(LAYOUT["APP11_BASE"], app11)
+    uc.mem_map(0x10000000, 0x20000)
+    uc.mem_map(0x10080000, 0x12000)
+    uc.reg_write(A.UC_ARM_REG_MSP, 0x10020000)
+    entered = {}
+
+    def loader_entry(uc, address, size, user_data):
+        if address == addresses["app1_legacy_main"]:
+            entered["msp"] = uc.reg_read(A.UC_ARM_REG_MSP)
+            uc.emu_stop()
+
+    uc.hook_add(UC_HOOK_CODE, loader_entry)
+    uc.emu_start(addresses["boot_firmware"] | 1, 0, count=20)
+    check("app-11 firmware handoff uses alternate SRAM stack",
+          entered.get("msp") == 0x10092000,
+          f"loader MSP=0x{entered.get('msp', 0):08X}")
 
     print("all passed" if not failures else f"{failures} FAILED")
     return 1 if failures else 0

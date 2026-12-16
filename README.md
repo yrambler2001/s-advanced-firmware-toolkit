@@ -4,6 +4,7 @@
 SPIFI flash                                         CPU address
 0x000000  bootloader-jmp/bl-14000000.bin      46 B  0x14000000  <- boot ROM starts here
    ...    free
+0x320000  app-11/app-11.bin                       0x14320000  (64 KB)  combined USB utility
 0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
 0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
 0x350000  app-1/app-1.bin                          0x14350000  (64 KB)  main firmware loader
@@ -39,6 +40,7 @@ boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, caf
                                                     | boot <addr> -> app-8 (USB serial, cafe:4008)
                                                     | boot <addr> -> app-9 (USB serial, cafe:4009)
                                                     | boot <addr> -> app-10 (USB serial, cafe:4010)
+                                                    | boot <addr> -> app-11 (USB serial, cafe:4011)
 ```
 
 Every reset and power cycle lands in bootloader-app, so a bad image in the
@@ -102,6 +104,12 @@ individual blocks as shown below.
 
 ## Using it
 
+The image and settings helper scripts now use the combined `app-11` utility
+(`cafe:4011`). Build and install `app-11`, then run `tools/boot-11.sh` before
+using those scripts. The individual app descriptions below document the
+original standalone images; their old USB commands are not used by these
+helpers anymore.
+
 ```
 tools/flash.sh              # make, flash flash-4mb.bin over J-Link, verify, reset
 tools/usb.sh flashinfo      # safe first test over USB, writes nothing
@@ -140,7 +148,7 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 | `encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-3 and hardware key 2 |
 | `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-7 |
 | `encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
-| `boot-1.sh` … `boot-10.sh` | Start the corresponding app at its address in `layout.mk` |
+| `boot-1.sh` … `boot-11.sh` | Start the corresponding app at its address in `layout.mk` |
 | `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
@@ -226,9 +234,7 @@ finds no valid image, it waits for reset.
 an update image using hardware key slot 2. Install and use it with:
 
 ```sh
-make -C app-3
-tools/usb-flash.sh app-3/app-3.bin 0x14370000
-tools/boot-3.sh
+tools/boot-11.sh
 tools/encode-firmware-update.sh path/to/firmware.bin
 ```
 
@@ -245,13 +251,8 @@ command and replies with `data <length>\r\n` followed by that many binary
 bytes. The receiver scripts save complete responses to timestamped files:
 
 ```sh
-make -C app-4 && make -C app-5
-tools/usb-flash.sh app-4/app-4.bin 0x14380000
-tools/usb-flash.sh app-5/app-5.bin 0x14390000
-tools/boot-4.sh
+tools/boot-11.sh
 tools/receive-bootloader.sh
-# Reset or power-cycle to return to bootloader-app, then:
-tools/boot-5.sh
 tools/receive-firmware.sh
 ```
 
@@ -270,9 +271,7 @@ The returned image contains the 16-byte header and padded ciphertext; unrelated
 flash-block metadata is not included.
 
 ```sh
-make -C app-6
-tools/usb-flash.sh app-6/app-6.bin 0x143a0000
-tools/boot-6.sh
+tools/boot-11.sh
 tools/encode-bootloader.sh output/app-4/bootloader-20261206-154632-788602.bin
 ```
 
@@ -291,9 +290,7 @@ linked at `0x143b0000` and enumerates as `cafe:4007`. Its serial `encode`
 protocol matches app-6. To create both the encrypted image and a full block:
 
 ```sh
-make -C app-7
-tools/usb-flash.sh app-7/app-7.bin 0x143b0000
-tools/boot-7.sh
+tools/boot-11.sh
 tools/encode-firmware-full.sh path/to/firmware.bin
 ```
 
@@ -303,13 +300,11 @@ reference firmware and may not describe a different image or device. Outputs
 are saved in `output/app-7` by default; `--port` and `--timeout` are supported.
 
 **`app-8/`** reads encrypted settings at `0x141c0000` and decrypts them
-using hardware key slot 1 and the IV from `0x14020004`. Choose the firmware
+using hardware key slot 2 and the IV from `0x14020004`. Choose the firmware
 variant when receiving:
 
 ```sh
-make -C app-8
-tools/usb-flash.sh app-8/app-8.bin 0x143c0000
-tools/boot-8.sh
+tools/boot-11.sh
 tools/receive-settings.sh 1  # two 64-byte pages, fields +0x18/+0x1a set to 76/0
 # or tools/receive-settings.sh 2  # one 64-byte page, both fields cleared
 ```
@@ -325,9 +320,7 @@ file with the device's hardware key and configuration IV. It is linked at
 `0x143d0000` and enumerates as `cafe:4009`.
 
 ```sh
-make -C app-9
-tools/usb-flash.sh app-9/app-9.bin 0x143d0000
-tools/boot-9.sh
+tools/boot-11.sh
 tools/encode-settings.sh 1 path/to/settings.bin
 ```
 
@@ -352,6 +345,26 @@ At startup the app clears `0x80` and sets `0x260`. The status tool reports
 the value before the write, the requested value, the value read back, and the
 current value. The register operations do not program OTP. Hardware
 can restrict register writes; the readback shows the value observed afterward.
+
+**`app-11/`** combines apps 1 through 10 in one USB utility. It is linked
+at `0x14320000` and enumerates as `cafe:4011`.
+
+```sh
+make -C app-11
+tools/usb-flash.sh app-11/app-11.bin 0x14320000
+tools/boot-11.sh
+tools/usb.sh help
+```
+
+Serial commands are `help`, `ping`, `version`, `uptime`, `echo <text>`,
+`reset`, `boot-firmware`, `dump-bootloader`, `dump-firmware`,
+`encode-update <length>`, `encode-bootloader <length>`,
+`encode-firmware <length>`, `dump-settings <1|2>`,
+`encode-settings <1|2>`, and `jtag-status` (`status` remains an alias).
+The encoders use the same `ready <length>` / `data <length>` framing as
+their standalone counterparts. The image and settings scripts detect app-11 and send the
+corresponding commands. `boot-firmware` disconnects USB and transfers control
+to the authenticated firmware; reset returns to the bootloader.
 
 On a device already converted to this boot chain, update bootloader-app
 individually to use the address-based boot command. Use `write` and `boot`

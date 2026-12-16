@@ -28,7 +28,7 @@ from pathlib import Path
 import serial
 from serial.tools import list_ports
 
-DEVICES = {0x4001: "bootloader-app", 0x4002: "app-2"}   # USB ID cafe:xxxx
+DEVICES = {0x4001: "bootloader-app", 0x4002: "app-2", 0x4011: "app-11"}   # USB ID cafe:xxxx
 VID = 0xCAFE
 BLOCK = 0x10000
 SPIFI = 0x14000000
@@ -69,7 +69,7 @@ class Device:
         else:
             self.port, self.name = find_port()
             if not self.port:
-                raise Fail("no bootloader-app (cafe:4001) or app-2 (cafe:4002) found; "
+                raise Fail("no bootloader-app, app-2, or app-11 found; "
                            "pass -p PORT")
         # The baud rate means nothing to a USB CDC device; opening the port
         # raises DTR, which the firmware treats as "host connected". The
