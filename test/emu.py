@@ -13,14 +13,17 @@ LPC4330 pieces modelled:
   * the 0x00000000 shadow window, showing what CREG->M4MEMMAP points at
     (the boot ROM leaves it at 0x14000000)
   * SRAM banks, SCB (VTOR, ICSR, CPACR) and NVIC as plain memory
-Not modelled: the boot ROM (the core is started the way it would start it,
+For the boot chain we do not model the boot ROM (the core is started the way it would start it,
 with SP and PC from the first two flash words), clocks, USB and flash
 writing. So loader logic is checked with small probe images (probe.c,
 handoff.c), and the real bootloader-app only up to its first instruction.
+Separate block tests model SPIFI and stub CDC and ROM initialization.
 """
 import re
+import subprocess
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 from unicorn import (UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE,
@@ -114,6 +117,401 @@ def run(bl, blmain, blapp, slot=None, stop_at=None, image=None, ram=None):
     except UcError as e:
         out.update(result=f"fault ({e})", at=uc.reg_read(A.UC_ARM_REG_PC))
     return out
+
+
+class Flash:
+    def __init__(self, active):
+        self.active = active
+        self.mapped = True
+        self.remaining = 0
+        self.erased = []
+        self.configure()
+
+    def configure(self, jedec=0xef4016, status=0, config=2, sr3=0, security=0, fault=None):
+        self.jedec, self.status, self.config = jedec, status, config
+        self.sr3, self.security, self.fault = sr3, security, fault
+        self.locks = set()
+        self.changes = []
+        self.volatile = self.busy = False
+        self.verified = self.pages = 0
+
+    def read(self, cpu, reg, size, data):
+        if reg == 0x1c:
+            return int(self.mapped) | (2 if self.remaining else 0)
+        if reg != 0x14:
+            assert reg in (0, 12, 24)
+            return 0
+        assert not self.mapped and self.remaining >= size
+        self.remaining -= size
+        if self.op == 0x03:
+            assert size == 4 and SPIFI + self.address == self.erased[-1] + self.verified
+            self.verified += size
+            self.address += size
+            return u32(cpu, SPIFI + self.address - size)
+        assert size == 1
+        if self.op == 0x9f:
+            return (self.jedec.to_bytes(3, "big") + b"\x4d")[3 - self.remaining]
+        if self.op == 0x05:
+            busy, self.busy = self.busy, False
+            return self.status | int(busy)
+        if self.op == 0x3d:
+            return int(self.address in self.locks)
+        if self.op == 0x15:
+            return self.config if self.jedec == 0xc22016 else self.sr3
+        if self.op == 0x35:
+            return self.config
+        assert self.op == 0x2b and self.jedec == 0xc22016
+        return self.security
+
+    def write(self, cpu, reg, size, value, data):
+        assert cpu.reg_read(A.UC_ARM_REG_PRIMASK) == 1
+        assert 0x10000000 <= cpu.reg_read(A.UC_ARM_REG_PC) < 0x10020000
+        if reg == 0x1c:
+            assert value == 16 and not self.remaining
+            self.mapped = False
+            return
+        assert not self.mapped
+        if reg == 0x14:
+            assert self.remaining >= size
+            self.remaining -= size
+            self.buffer.extend(value.to_bytes(size, "little"))
+            if not self.remaining:
+                self.finish_data(cpu)
+            return
+        assert not self.remaining and size == 4
+        if reg == 8:
+            self.address = value
+            return
+        assert reg == 4
+        self.op = value >> 24
+        self.remaining = value & 0x3fff
+        self.buffer = bytearray()
+        addressed = self.op in (0x02, 0x03, 0xd8, 0x36, 0x39, 0x3d)
+        assert (value >> 21) & 7 == (4 if addressed else 1)
+        assert bool(value & 0x8000) == (self.op in (0x01, 0x02))
+        assert not self.busy or self.op == 0x05
+        if self.op == 0x06:
+            if self.fault != "wel":
+                self.status |= 2
+        elif self.op == 0x04:
+            self.status &= ~2
+        elif self.op == 0x50:
+            assert not self.status & 2
+            self.volatile = True
+        elif self.op == 0x30:
+            assert self.jedec == 0x010215
+            self.status &= ~0x60
+        elif self.op in (0x36, 0x39):
+            assert self.status & 2 and self.sr3 & 4
+            self.changes.append((self.op, self.address))
+            if self.op == 0x36:
+                self.locks.add(self.address)
+            elif self.fault != self.address:
+                self.locks.discard(self.address)
+            self.status &= ~2
+        elif self.op == 0xd8:
+            dest = SPIFI + self.address
+            assert not self.address % BLOCK and self.address < FLASH_SIZE
+            assert dest != self.active or self.fault == "self"
+            assert not any(within(lock, self.address) for lock in self.locks)
+            self.erased.append(dest)
+            self.verified = 0
+            cpu.mem_write(dest, b"\xff" * BLOCK)
+            if self.fault == "dirty":
+                cpu.mem_write(dest + BLOCK - 1, b"\x00")
+            self.complete("erase")
+        else:
+            assert self.remaining
+
+    def finish_data(self, cpu):
+        if self.op == 0x01:
+            winbond = self.jedec >> 16 == 0xef
+            assert self.volatile == winbond and bool(self.status & 2) != winbond
+            assert self.buffer[1:] == (b"" if self.jedec == 0x010215 else bytes([self.config]))
+            mask = 0x3c if self.jedec == 0xc22016 else 0x1c
+            assert self.buffer[0] & ~mask == self.status & ~(mask | 2)
+            self.changes.append(self.buffer[0])
+            if self.fault != "wp" and not (self.fault == "restore" and len(self.changes) > 1):
+                self.status = self.buffer[0]
+            self.volatile = False
+            self.busy = not winbond
+        else:
+            assert self.op == 0x02 and len(self.buffer) == 256 and not self.address % 256
+            assert self.verified == BLOCK and within(SPIFI + self.address, self.erased[-1])
+            self.pages += 1
+            if self.fault != "corrupt" and not (self.fault == "self" and self.pages == 1):
+                cpu.mem_write(SPIFI + self.address, bytes(self.buffer))
+            self.complete("program")
+
+    def complete(self, operation):
+        assert self.status & 2
+        self.status &= ~2
+        self.busy = True
+        if self.jedec == 0xc22016:
+            flag = 0x40 if operation == "erase" else 0x20
+            self.security &= ~flag
+            if self.fault == operation:
+                self.security |= flag
+        elif self.jedec == 0x010215 and self.fault == operation:
+            self.status |= 0x20 if operation == "erase" else 0x40
+
+
+def check_bootloader_reads(cpu, command, check):
+    def identity_cipher(cpu, address, size, operation):
+        if operation == 0x10400693:
+            output = cpu.reg_read(A.UC_ARM_REG_R0)
+            source = cpu.reg_read(A.UC_ARM_REG_R1)
+            length = cpu.reg_read(A.UC_ARM_REG_R2) * 16
+            cpu.mem_write(output, bytes(cpu.mem_read(source, length)))
+        cpu.reg_write(A.UC_ARM_REG_R0, 0)
+        cpu.reg_write(A.UC_ARM_REG_PC, cpu.reg_read(A.UC_ARM_REG_LR))
+
+    cpu.mem_map(0x40045000, 0x1000)
+    cpu.mem_map(0x40080000, 0x1000)
+    cpu.mem_write(0x40045030, struct.pack("<I", 0x40000000))
+    cpu.mem_write(0x10400100, struct.pack("<3I", 0x12345678, 0, 0x10400400))
+    cpu.mem_write(0x10400120, struct.pack("<I", 0x87654321))
+    operations = [0x10400531, 0x1040054f, 0x104005a1, 0, 0, 0, 0x1040066f, 0x10400637, 0x10400693]
+    cpu.mem_write(0x10400400, struct.pack("<9I", *operations))
+    for operation in filter(None, operations):
+        cpu.hook_add(UC_HOOK_CODE, identity_cipher, operation, begin=operation - 1, end=operation - 1)
+
+    backup = SPIFI + FLASH_SIZE - BLOCK
+    for addr, marker in [(SPIFI, 1), (backup, 2)]:
+        header = struct.pack("<4I", 0x10025, marker, 0, 0)
+        payload = struct.pack("<3I", 0, 0, marker).ljust(512, b"\0")
+        cpu.mem_write(addr, header + payload)
+    assert command("dump-main-bootloader") == b"data 512\r\n" + bytes(cpu.mem_read(SPIFI + 16, 512))
+    assert command("dump-bootloader") == b"data 512\r\n" + bytes(cpu.mem_read(backup + 16, 512))
+    cpu.mem_write(SPIFI + 24, b"\x03")
+    check("app-11 bootloader reads with mocked ROM cipher",
+          command("dump-main-bootloader") == b"error: image validation 0x00000204\r\n",
+          "distinct main and backup payloads; invalid main tag rejected")
+
+
+def check_flash(binary, symbols, check, active):
+    flash = Flash(active)
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+    cpu.mem_map(SPIFI, FLASH_SIZE)
+    cpu.mem_write(active, binary)
+    cpu.mem_map(0x10000000, 0x20000)
+    cpu.mem_map(0x10080000, 0x12000)
+    cpu.mem_map(0x10400000, 0x10000)
+    cpu.mmio_map(0x40003000, 0x1000, flash.read, None, flash.write, None)
+    cpu.mem_write(symbols["_sdata"], bytes(cpu.mem_read(symbols["_sidata"], symbols["_edata"] - symbols["_sdata"])))
+    cpu.reg_write(A.UC_ARM_REG_MSP, 0x10020000)
+    cpu.mem_write(0x10400118, struct.pack("<I", 0x10400200))
+    cpu.mem_write(0x10400200, struct.pack("<5I", *range(0x10400301, 0x1040030b, 2)))
+    incoming, outgoing = bytearray(), bytearray()
+    erased = flash.erased
+    now = 0
+    connected = True
+
+    def stub(cpu, address, size, name):
+        first, second, third = [cpu.reg_read(reg) for reg in (A.UC_ARM_REG_R0, A.UC_ARM_REG_R1, A.UC_ARM_REG_R2)]
+        result = 0
+        if name == "usbcdc_write":
+            outgoing.extend(cpu.mem_read(first, second))
+        elif name == "tud_cdc_n_read":
+            assert 0 < third <= 512
+            result = min(len(incoming), third)
+            if result:
+                cpu.mem_write(second, bytes(incoming[:result]))
+                del incoming[:result]
+        elif name == "millis":
+            result = now
+        elif name == "tud_cdc_n_connected":
+            result = int(connected)
+        elif name in ("init", "memory"):
+            assert cpu.reg_read(A.UC_ARM_REG_PRIMASK) == 1
+            assert 0x10000000 <= cpu.reg_read(A.UC_ARM_REG_LR) < 0x10020000
+            assert not flash.remaining and not flash.busy
+            flash.mapped = name == "memory"
+            if name == "init":
+                cpu.mem_write(first, struct.pack("<4I", ALIAS, 0x40003000, FLASH_SIZE, FLASH_SIZE)
+                              + flash.jedec.to_bytes(3, "big"))
+        cpu.reg_write(A.UC_ARM_REG_R0, result)
+        cpu.reg_write(A.UC_ARM_REG_PC, cpu.reg_read(A.UC_ARM_REG_LR))
+
+    hooks = {name: symbols[name] for name in ("usbcdc_write", "usbcdc_flush", "millis",
+                                               "tud_cdc_n_read", "tud_cdc_n_connected")}
+    hooks.update(init=0x10400300, memory=0x10400308)
+    for name, address in hooks.items():
+        cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
+
+    def call(name, *args):
+        for index, value in enumerate(args):
+            cpu.reg_write(A.UC_ARM_REG_R0 + index, value)
+        cpu.reg_write(A.UC_ARM_REG_LR, 0x1001f001)
+        cpu.emu_start(symbols[name] | 1, 0x1001f000, count=20000000)
+        assert cpu.reg_read(A.UC_ARM_REG_PC) == 0x1001f000
+        assert flash.mapped and not cpu.reg_read(A.UC_ARM_REG_PRIMASK)
+        return cpu.reg_read(A.UC_ARM_REG_R0)
+
+    def command(line):
+        outgoing.clear()
+        cpu.mem_write(0x10018000, line.encode() + b"\0")
+        cpu.reg_write(A.UC_ARM_REG_R0, 0x10018000)
+        call("handle")
+        return bytes(outgoing)
+
+    def send(payload):
+        incoming.extend(payload)
+        outgoing.clear()
+        while incoming:
+            before = len(incoming)
+            call("slot_poll")
+            assert len(incoming) < before
+        return bytes(outgoing)
+
+    if active == BLAPP:
+        assert command(f"program {active:x} 0").startswith(b"error: boot")
+        assert b"00ef4016" in command("flashinfo").lower()
+        assert not flash.changes
+        check_protection(flash, cpu, call, check, "bootloader-app")
+        flash.configure(status=0x1c, fault="self")
+        cpu.mem_write(0x10080000, binary.ljust(BLOCK, b"\xff"))
+        cpu.reg_write(A.UC_ARM_REG_R0, 0x10080000)
+        cpu.reg_write(A.UC_ARM_REG_R1, 0x10018f00)
+        cpu.emu_start(symbols["flash_write_self_and_reset"] | 1, symbols["ram_reset"], count=40000000)
+        check("bootloader-app self-write retries from RAM",
+              cpu.reg_read(A.UC_ARM_REG_PC) == symbols["ram_reset"] and flash.mapped
+              and cpu.reg_read(A.UC_ARM_REG_PRIMASK) == 1 and flash.status == 0x1c
+              and erased.count(BLAPP) == 2 and cpu.mem_read(BLAPP, BLOCK) == binary.ljust(BLOCK, b"\xff"),
+              "first page corrupted; second attempt verified before reset")
+        return
+
+    assert command("flash-map") == f"active {active:08x} boot {SPIFI:08x} {BLMAIN:08x} {BLAPP:08x}\r\n".encode()
+    check_bootloader_reads(cpu, command, check)
+    for invalid in ("1", "400000", "14400000", "ffffffff", "100000000", "80000000", "-1", "0x", "0 extra"):
+        assert command(f"read {invalid}").startswith(b"error:")
+        assert command(f"program {invalid} 0").startswith(b"error:")
+    for addr in (SPIFI, BLMAIN, BLAPP):
+        assert command(f"program {addr:x} 0").startswith(b"error: boot")
+        command("unlock")
+        command("ping")
+        assert command(f"program {addr - SPIFI:x} 0").startswith(b"error: boot")
+    command("unlock")
+    now += 5000
+    assert command("program 0 0").startswith(b"error: boot")
+    for addr in (active, active - SPIFI):
+        command("unlock")
+        assert command(f"program 0x{addr:x} 0").startswith(b"error: app-11")
+    check("app-11 flash range, boot locks and self protection", not erased, "no erases")
+
+    payload = bytes(range(256)) * 256
+    crc = f"{zlib.crc32(payload):08x}"
+    assert command("program 10000 0") == b"ready\r\n"
+    assert send(payload).startswith(b"error: CRC")
+    assert command("program 10000 0") == b"ready\r\n"
+    send(payload[:127])
+    now += 5000
+    call("slot_poll")
+    assert b"timeout" in outgoing
+    assert command("program 10000 0") == b"ready\r\n"
+    connected = False
+    call("slot_poll")
+    connected = True
+    check("app-11 incomplete and bad uploads", not erased and command("ping") == b"pong\r\n", "no erases")
+
+    for target in (BLMAIN, SLOT):
+        image = struct.pack("<III", 0x10020000, target + 9, 0)
+        assert command(f"write {len(image)} {zlib.crc32(image):08x}") == b"ready\r\n"
+        if target == SLOT:
+            assert send(image).startswith(b"ok: wrote")
+            assert cpu.mem_read(SLOT, BLOCK) == image.ljust(BLOCK, b"\xff")
+        else:
+            assert send(image).startswith(b"error: not an image") and not erased
+
+    for addr in (SPIFI, BLMAIN, BLAPP, SPIFI + FLASH_SIZE - BLOCK):
+        if addr in (SPIFI, BLMAIN, BLAPP):
+            assert command("unlock").startswith(b"ok:")
+        assert command(f"program 0x{addr - SPIFI:x} {crc}") == b"ready\r\n"
+        assert send(payload) == f"ok: wrote 65536 bytes at 0x{addr:08x}, crc {crc}\r\n".encode()
+        assert erased[-1] == addr
+        assert command(f"read {addr:x}") == f"data 65536 {crc}\r\n".encode() + payload
+        assert command(f"crc {addr - SPIFI:x}") == f"crc {crc}\r\n".encode()
+    flash.fault = "corrupt"
+    assert command(f"program 10000 {crc}") == b"ready\r\n"
+    assert send(payload).startswith(b"error: read-back verify")
+    check("app-11 flash round trip with mocked ROM and CDC",
+          command(f"read {active:x}").endswith(bytes(cpu.mem_read(active, BLOCK)))
+          and bytes(cpu.mem_read(active, len(binary))) == binary and command("ping") == b"pong\r\n",
+          "first, last, boot and active blocks; failed verification")
+    flash.configure(0x010215, 0x1c, 1)
+    assert command(f"program 10000 {crc}") == b"ready\r\n"
+    assert send(payload).startswith(b"error: flash protection frozen")
+    check_protection(flash, cpu, call, check, "app-11")
+
+
+def check_protection(flash, cpu, call, check, name):
+    source, rc = 0x10080000, 0x10018f00
+    payload = bytes(range(256)) + b"\xff" * (BLOCK - 256)
+    cpu.mem_write(source, payload)
+
+    def write(offset=BLOCK, error=None):
+        pointer = call("flash_write_block", SPIFI + offset, source, rc)
+        message = bytes(cpu.mem_read(pointer, 100)).split(b"\0")[0] if pointer else None
+        assert u32(cpu, rc) == 0 and not flash.status & 2
+        if error:
+            assert message and error in message, (error, message)
+        else:
+            assert not message, message
+            assert flash.pages == 1 and cpu.mem_read(SPIFI + offset, BLOCK) == payload
+
+    for jedec, status, config, changes in (
+            (0xef4016, 0xfc, 0x3a, [0xe0, 0xfc]),
+            (0xef7016, 0, 0x42, [0x1c, 0]),
+            (0xef4016, 0x64, 0x42, [0x7c, 0x64]),
+            (0xef4016, 0x28, 0x42, []),
+            (0xef4016, 0x04, 0x03, []),
+            (0xc22016, 0xfc, 0x49, [0xc0, 0xfc]),
+            (0xc22016, 0x44, 0x41, []),
+            (0x010215, 0xfc, 0x2e, [0x80, 0x9c])):
+        flash.configure(jedec, status, config, security=0x60)
+        write()
+        assert flash.changes == changes and flash.status == (changes[-1] if changes else status)
+    for offset in (0, BLOCK, FLASH_SIZE - BLOCK):
+        flash.configure(sr3=4)
+        locked = {offset} if offset == BLOCK else {offset, offset + 0xf000}
+        flash.locks = locked | {2 * BLOCK}
+        write(offset)
+        assert flash.locks == locked | {2 * BLOCK}
+        assert flash.changes == [(op, addr) for op in (0x39, 0x36) for addr in sorted(locked)]
+    check(name + " flash protection round trip", True, "BP, CMP, WPS, QE, configuration")
+
+    before = len(flash.erased)
+    for options, error in (
+            (dict(jedec=0x123456), b"JEDEC"),
+            (dict(jedec=0x010215, status=0x1c, config=1), b"frozen"),
+            (dict(jedec=0xc22016, status=0xbc, fault="wp"), b"protected"),
+            (dict(jedec=0xc22016, status=0xbc, config=0xff), b"configuration"),
+            (dict(status=0x1c, config=3), b"protected"),
+            (dict(config=0x82), b"suspended"),
+            (dict(jedec=0xc22016, security=8), b"suspended"),
+            (dict(fault="wel"), b"write enable")):
+        flash.configure(**options)
+        write(error=error)
+    flash.configure(sr3=4, fault=0xf000)
+    flash.locks = {0, 0xf000}
+    write(0, b"protected")
+    assert flash.locks == {0, 0xf000}
+    if flash.active == BLAPP:
+        flash.configure(status=0x1c, fault="wp")
+        assert call("flash_check_self_write", rc)
+        flash.configure(status=0x1c)
+        assert not call("flash_check_self_write", rc)
+        assert flash.status == 0x1c and flash.changes == [0, 0x1c]
+    check(name + " refused writes", len(flash.erased) == before, "no erase on failed preflight")
+
+    for jedec in (0x010215, 0xc22016):
+        for fault, error in (("dirty", b"erase verify"), ("erase", b"erase failed"),
+                             ("program", b"page program"), ("restore", b"restore failed")):
+            flash.configure(jedec, 0x1c, fault=fault)
+            write(error=error)
+            assert flash.pages == int(fault in ("program", "restore"))
+            assert flash.status == (0 if fault == "restore" else 0x1c)
+    check(name + " flash error handling", True, "erase verification, error flags and relocking")
 
 
 def main():
@@ -242,6 +640,34 @@ def main():
           and v14[0] == v10[0] and all(a - b == delta for a, b in zip(v14[1:7], v10[1:7]))
           and sum(v14) & 0xFFFFFFFF == 0 and sum(v10) & 0xFFFFFFFF == 0,
           f"{len(bl)} bytes each, code from 0x20 identical")
+
+    app11 = rd("app-11/app-11.bin")
+    def symbols_for(stage):
+        symbols = subprocess.check_output(["arm-none-eabi-nm", str(ROOT / stage / f"{stage}.elf")], text=True)
+        return {name: int(address, 16) for address, _, name in
+                (line.split() for line in symbols.splitlines() if len(line.split()) == 3)}
+
+    addresses = symbols_for("app-11")
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+    uc.mem_map(LAYOUT["APP11_BASE"], BLOCK)
+    uc.mem_write(LAYOUT["APP11_BASE"], app11)
+    uc.mem_map(0x10000000, 0x20000)
+    uc.mem_map(0x10080000, 0x12000)
+    uc.reg_write(A.UC_ARM_REG_MSP, 0x10020000)
+    entered = {}
+
+    def loader_entry(uc, address, size, user_data):
+        if address == addresses["app1_legacy_main"]:
+            entered["msp"] = uc.reg_read(A.UC_ARM_REG_MSP)
+            uc.emu_stop()
+
+    uc.hook_add(UC_HOOK_CODE, loader_entry)
+    uc.emu_start(addresses["boot_firmware"] | 1, 0, count=20)
+    check("app-11 firmware handoff uses alternate SRAM stack",
+          entered.get("msp") == 0x10092000,
+          f"loader MSP=0x{entered.get('msp', 0):08X}")
+    check_flash(app11, addresses, check, LAYOUT["APP11_BASE"])
+    check_flash(blapp, symbols_for("bootloader-app"), check, BLAPP)
 
     print("all passed" if not failures else f"{failures} FAILED")
     return 1 if failures else 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Talk to bootloader-app or app-2 over USB serial (needs: pip install pyserial).
+"""Talk to bootloader-app, app-11 or app-2 over USB serial (needs: pip install pyserial).
 
   usbcmd.py                                     # find the device, interactive prompt
   usbcmd.py version                             # run commands, one reply each
@@ -13,7 +13,8 @@
 last block with 0xFF. --flash skips blocks that already match and refuses to
 change a boot block (bootloader-jmp, bootloader-main, bootloader-app; see
 layout.mk) unless --unlock is given. bootloader-app's own block is written
-last: the chip resets after it, and the tool waits for it to come back.
+last: the chip resets after it only when running bootloader-app. When running
+app-11, its own block is read-only and writes do not reset the board.
 
 In the interactive prompt, "write FILE", "read ADDR LEN FILE" and
 "flash FILE ADDR [unlock]" work too.
@@ -28,7 +29,7 @@ from pathlib import Path
 import serial
 from serial.tools import list_ports
 
-DEVICES = {0x4001: "bootloader-app", 0x4002: "app-2"}   # USB ID cafe:xxxx
+DEVICES = {0x4001: "bootloader-app", 0x4002: "app-2", 0x4011: "app-11"}   # USB ID cafe:xxxx
 VID = 0xCAFE
 BLOCK = 0x10000
 SPIFI = 0x14000000
@@ -69,7 +70,7 @@ class Device:
         else:
             self.port, self.name = find_port()
             if not self.port:
-                raise Fail("no bootloader-app (cafe:4001) or app-2 (cafe:4002) found; "
+                raise Fail("no bootloader-app, app-2, or app-11 found; "
                            "pass -p PORT")
         # The baud rate means nothing to a USB CDC device; opening the port
         # raises DTR, which the firmware treats as "host connected". The
@@ -142,6 +143,10 @@ def check_range(addr, length):
                    f"0x{SPIFI:08X}-0x{FLASH_END - 1:08X}")
 
 
+def flash_address(addr):
+    return SPIFI + addr if 0 <= addr < LAYOUT["SPIFI_SIZE"] else addr
+
+
 def need_bootloader(dev):
     if dev.name == "app-2":
         raise Fail("app-2 is running; send \"reset\" first to get bootloader-app")
@@ -156,6 +161,7 @@ def block_crc(ser, addr):
 
 
 def read_flash(dev, addr, length):
+    addr = flash_address(addr)
     check_range(addr, length)
     need_bootloader(dev)
     out = bytearray()
@@ -180,11 +186,19 @@ def flash(dev, data, addr, unlock, log=print):
     plaintext vector-table check cannot apply to it. The unlock gate for boot
     blocks and the device-side CRC on receive are unchanged."""
     data = bytes(data) + b"\xff" * (-len(data) % BLOCK)     # pad the last block
+    addr = flash_address(addr)
     check_range(addr, len(data))
     need_bootloader(dev)
     blocks = [(addr + o, data[o:o + BLOCK]) for o in range(0, len(data), BLOCK)]
 
     todo = [(a, b) for a, b in blocks if block_crc(dev.ser, a) != zlib.crc32(b)]
+    if todo and command(dev.ser, "version").startswith("app-11 "):
+        layout = command(dev.ser, "flash-map").split()
+        if len(layout) != 6 or layout[0] != "active" or layout[2] != "boot":
+            raise Fail("cannot determine the running app-11 block")
+        active = int(layout[1], 16)
+        if any(a == active for a, _ in todo):
+            raise Fail("cannot overwrite running app-11; reset to bootloader-app first")
     log(f"{len(blocks)} block(s), {len(blocks) - len(todo)} already match, "
         f"{len(todo)} to write")
     boot = [a for a, _ in todo if a in BOOT_BLOCKS]
@@ -209,7 +223,7 @@ def flash(dev, data, addr, unlock, log=print):
         reply = readline(dev.ser, 30)
         if not reply.startswith("ok"):
             raise Fail(f"program 0x{a:08X}: {reply}")
-        if a == BLAPP:
+        if a == BLAPP and reply.startswith("ok: writing bootloader-app, then reset:"):
             log(f"0x{a:08X}{name}: sent, the chip writes it and resets ...")
             dev.wait_for_reset()
             if block_crc(dev.ser, a) != crc:

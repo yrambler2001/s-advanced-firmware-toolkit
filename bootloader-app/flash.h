@@ -17,9 +17,11 @@ int flash_block_valid(uint32_t addr);
 const char *flash_probe(flash_info_t *info, int32_t *rc);
 
 /* Erase the 64 KB block at `addr` and program `img` (FLASH_BLOCK bytes, in
- * RAM) into it, then verify. Any block but bootloader-app's own (see below).
+ * RAM) into it, then verify. Any block but the running image's own.
  * Same return convention. */
 const char *flash_write_block(uint32_t addr, const uint8_t *img, int32_t *rc);
+
+const char *flash_check_self_write(int32_t *rc);
 
 /* Rewrite bootloader-app's own block (BLAPP_BASE) with `img`, then reset
  * the chip. Returns only if the flash driver can't be set up, with nothing

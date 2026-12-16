@@ -15,7 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="plaintext firmware file")
     parser.add_argument("output", nargs="?", type=Path, help="output image file")
-    parser.add_argument("--port", help="app-3 serial port")
+    parser.add_argument("--port", help="app-11 serial port")
     parser.add_argument("--timeout", type=float, default=30, help="response timeout in seconds")
     args = parser.parse_args()
     if args.timeout <= 0:
@@ -25,9 +25,9 @@ def main():
         parser.error("input must be 1..65024 bytes")
     port = args.port
     if not port:
-        ports = [p.device for p in list_ports.comports() if (p.vid, p.pid) == (0xcafe, 0x4003)]
+        ports = [p.device for p in list_ports.comports() if (p.vid, p.pid) == (0xcafe, 0x4011)]
         if len(ports) != 1:
-            parser.exit(1, f"Expected one app-3 serial port, found {len(ports)}\n")
+            parser.exit(1, f"Expected one app-11 serial port, found {len(ports)}\n")
         port = ports[0]
     output = args.output
     if output is None:
@@ -36,7 +36,7 @@ def main():
     try:
         with serial.Serial(port, timeout=args.timeout, write_timeout=args.timeout) as device:
             device.reset_input_buffer()
-            device.write(f"encode {len(data)}\n".encode())
+            device.write(f"encode-update {len(data)}\n".encode())
             reply = device.readline()
             if reply != f"ready {len(data)}\r\n".encode():
                 raise ValueError(f"Unexpected response: {reply!r}")

@@ -14,16 +14,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("variant", type=int, choices=(1, 2), help="firmware settings variant")
     parser.add_argument("output", nargs="?", type=Path, help="output filename prefix (without suffix)")
-    parser.add_argument("--port", help="app-8 serial port")
+    parser.add_argument("--port", help="app-11 serial port")
     parser.add_argument("--timeout", type=float, default=30, help="transfer timeout in seconds")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     port = args.port
     if not port:
-        ports = [p.device for p in list_ports.comports() if (p.vid, p.pid) == (0xcafe, 0x4008)]
+        ports = [p.device for p in list_ports.comports() if (p.vid, p.pid) == (0xcafe, 0x4011)]
         if len(ports) != 1:
-            parser.exit(1, f"Expected one app-8 serial port, found {len(ports)}\n")
+            parser.exit(1, f"Expected one app-11 serial port, found {len(ports)}\n")
         port = ports[0]
     output = args.output
     if output is None:
@@ -36,7 +36,7 @@ def main():
     try:
         with serial.Serial(port, timeout=args.timeout, write_timeout=args.timeout) as device:
             device.reset_input_buffer()
-            device.write(f"dump {args.variant}\n".encode())
+            device.write(f"dump-settings {args.variant}\n".encode())
             reply = device.readline()
             if reply != f"data {transfer_length}\r\n".encode():
                 raise ValueError(f"Unexpected response: {reply!r}")

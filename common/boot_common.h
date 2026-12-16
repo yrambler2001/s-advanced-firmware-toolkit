@@ -22,11 +22,12 @@
  *   APP8_BASE     app-8 settings decoder
  *   APP9_BASE     app-9 settings encoder
  *   APP10_BASE    app-10 JTAG control
+ *   APP11_BASE    combined USB utility (alternative to app-10)
  *   SPIFI_SIZE     size of the flash part (4 MB) */
 #if !defined(BLMAIN_BASE) || !defined(BLAPP_BASE) || !defined(APP_SLOT_BASE) \
     || !defined(APP2_BASE) || !defined(APP3_BASE) || !defined(APP4_BASE) \
     || !defined(APP5_BASE) || !defined(APP6_BASE) || !defined(APP7_BASE) \
-    || !defined(APP8_BASE) || !defined(APP9_BASE) || !defined(APP10_BASE) \
+    || !defined(APP8_BASE) || !defined(APP9_BASE) || !defined(APP10_BASE) || !defined(APP11_BASE) \
     || !defined(SPIFI_SIZE)
 #error "flash layout missing: build through the Makefiles (layout.mk)"
 #endif
@@ -38,15 +39,16 @@
 #define BLAPP_SIZE      FLASH_BLOCK
 #define APP_SLOT_SIZE   FLASH_BLOCK
 
-/* Each image: a whole block of its own, not block 0 (bootloader-jmp). */
+/* Each image: a whole block after block 0. Only apps 10 and 11 may share. */
 #define BC_BLOCK_OK(a)  ((a) % FLASH_BLOCK == 0 && (a) > SPIFI_BASE \
                          && (a) - SPIFI_BASE + FLASH_BLOCK <= SPIFI_SIZE)
 _Static_assert(BC_BLOCK_OK(BLMAIN_BASE) && BC_BLOCK_OK(BLAPP_BASE)
                && BC_BLOCK_OK(APP_SLOT_BASE) && BC_BLOCK_OK(APP2_BASE)
                && BC_BLOCK_OK(APP3_BASE) && BC_BLOCK_OK(APP4_BASE)
                && BC_BLOCK_OK(APP5_BASE) && BC_BLOCK_OK(APP6_BASE) && BC_BLOCK_OK(APP7_BASE)
-               && BC_BLOCK_OK(APP8_BASE) && BC_BLOCK_OK(APP9_BASE) && BC_BLOCK_OK(APP10_BASE), "layout.mk: each image needs a 64 KB "
-               "block of its own inside the flash, after block 0");
+               && BC_BLOCK_OK(APP8_BASE) && BC_BLOCK_OK(APP9_BASE) && BC_BLOCK_OK(APP10_BASE)
+               && BC_BLOCK_OK(APP11_BASE), "layout.mk: each image needs a 64 KB "
+               "block inside the flash, after block 0");
 _Static_assert(BLMAIN_BASE != BLAPP_BASE && BLMAIN_BASE != APP_SLOT_BASE
                && BLAPP_BASE != APP_SLOT_BASE && APP2_BASE != BLMAIN_BASE
                && APP2_BASE != BLAPP_BASE && APP2_BASE != APP_SLOT_BASE
@@ -77,7 +79,13 @@ _Static_assert(BLMAIN_BASE != BLAPP_BASE && BLMAIN_BASE != APP_SLOT_BASE
                && APP10_BASE != APP_SLOT_BASE && APP10_BASE != APP2_BASE
                && APP10_BASE != APP3_BASE && APP10_BASE != APP4_BASE
                && APP10_BASE != APP5_BASE && APP10_BASE != APP6_BASE
-               && APP10_BASE != APP7_BASE && APP10_BASE != APP8_BASE && APP10_BASE != APP9_BASE, "layout.mk: images overlap");
+               && APP10_BASE != APP7_BASE && APP10_BASE != APP8_BASE && APP10_BASE != APP9_BASE
+               && APP11_BASE != BLMAIN_BASE && APP11_BASE != BLAPP_BASE
+               && APP11_BASE != APP_SLOT_BASE && APP11_BASE != APP2_BASE
+               && APP11_BASE != APP3_BASE && APP11_BASE != APP4_BASE
+               && APP11_BASE != APP5_BASE && APP11_BASE != APP6_BASE
+               && APP11_BASE != APP7_BASE && APP11_BASE != APP8_BASE
+               && APP11_BASE != APP9_BASE, "layout.mk: images overlap");
 
 /* ---- Image check ------------------------------------------------------- */
 
