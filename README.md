@@ -733,16 +733,48 @@ The emulator does not model real clock or USB timing. It checks:
 - bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
   erased, and that both of its builds are the same code.
 
+### Electron WebUSB hardware test
+
+Close other USB clients and connect exactly one matching board. Use a
+current **post-flash** 4 MiB dump from the same board as the reference.
+The test runs the real page in a hidden Electron window. It never writes
+flash, unlocks, boots or resets the board. The npm script fetches the
+pinned Electron version on demand; the app test also needs `unzip`.
+
+```sh
+mkdir -p output
+tools/dump-flash.sh output/reference.bin
+# With bootloader-app running:
+npm run test:electron -- output/reference.bin --bootloader
+tools/boot-11.sh
+# After the app enumerates:
+npm run test:electron -- output/reference.bin
+npm run test:electron -- output/reference.bin --reads 24
+```
+
+Both modes interrupt a read after the header, corrupt the retried payload
+on the host and require recovery on attempt three. Each full read (default
+two) must match the reference SHA-256 and return `pong` afterward. The
+midpoint reconnect is deliberate. App mode also tests rejection of a
+corrupted encoder upload, round-trips the identified settings, and clicks
+**Read** to verify the timestamped ZIP, its CRCs, flash hash and decoded
+file sizes. This requires decodable firmware, main bootloader and settings.
+
 ## Gotchas
 
-* **Hardware coverage.** The CRC-framed codecs and host retry logic have
-  been tested in simulation only. With the earlier bulk builds on macOS
-  with an LPC4330 and W25Q32 (JEDEC
-  `EF 40 16`), both bulk images enumerated at high speed. Node and Python
-  read the entire 4 MiB through both images, and repeated WebUSB reads
-  in Electron through the app matched the J-Link dump (about 16.5 s per
-  read). The images were programmed via J-Link, not USB. The direct-command
-  flash writer remains untested on hardware.
+* **Hardware coverage.** Tested bootloader-app 0.4 and app-11 0.5 on
+  macOS with an LPC4330 and W25Q32 (JEDEC `EF 40 16`). Both enumerated
+  at high speed. Full 4 MiB reads with Node, Python and Electron WebUSB
+  matched the J-Link dump through both images. Node and Python produced
+  identical results for all four encoders. Re-encoded firmware, backed-up
+  bootloader and variant 1 settings matched flash.
+
+  J-Link installed the USB bootloader. Its direct-command writer programmed
+  the app slot over USB: a deliberately wrong upload CRC was rejected,
+  then Python discarded the success acknowledgement to simulate a timeout
+  and verified the destination CRC without another write. J-Link confirmed
+  that only the two intended slots changed. This test did not exercise
+  bootloader self-update or programming flash from the running app.
 
   The earlier ROM-based writer was tested on an LPC4330
   with a 24 MHz crystal and a W25Q32 (JEDEC `EF 40 16`) on SPIFI:

@@ -4,7 +4,8 @@
   "description": "Node tools for the USB boot chain and app",
   "scripts": {
     "app": "node tools/app-11.js",
-    "app-11": "node tools/app-11.js"
+    "app-11": "node tools/app-11.js",
+    "test:electron": "npx --yes electron@44.5.1 test/app-11-electron.cjs"
   },
   "dependencies": {
     "usb": "2.18.0"
