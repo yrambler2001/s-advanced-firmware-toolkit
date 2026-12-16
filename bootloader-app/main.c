@@ -218,9 +218,8 @@ static int cmd_program(const char *args, int unlocked_now)
  * an error before anything was erased. */
 static void rewrite_self(void)
 {
-    flash_info_t fi;
     int32_t rc;
-    const char *err = flash_probe(&fi, &rc);     /* fail here, not after the stop */
+    const char *err = flash_check_self_write(&rc);
     if (err) {
         reply_err(err, rc);
         return;

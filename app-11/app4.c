@@ -1,6 +1,4 @@
-#define BOOT_FLASH_BASE 0x143f0000u
-#define BOOT_FLASH_AVAILABLE 0x10000u
-#include <string.h>
+#include "boot_common.h"
 #include "tusb.h"
 #include "usbcdc.h"
 
@@ -33,8 +31,6 @@ static uint32_t watchdog_service(void)
     }
     return DUMP_OK;
 }
-
-#define BOOT_MAX_IMAGE 0x20000u
 
 enum boot_error {
     BOOT_ROM_MISMATCH = 0x200u,
@@ -112,22 +108,17 @@ static uint32_t boot_ecb(struct boot_state *s, uint32_t *out,
 static uint32_t boot_validate(struct boot_state *s)
 {
     uint32_t raw[4], hdr[4], dummy[4], k1[4], chain[4], block[4];
-    if ((BOOT_FLASH_BASE & 3u) || BOOT_FLASH_AVAILABLE < 16u ||
-        BOOT_FLASH_AVAILABLE - 1u > UINT32_MAX - BOOT_FLASH_BASE)
-        return BOOT_BAD_SIZE;
     BOOT_TRY(boot_api_init(s));
 
     if ((MMIO(0x40045030u) & 0x40000000u) == 0u)
         return BOOT_KEY1_UNPROGRAMMED;
     BOOT_TRY(boot_key1(s));
-    s->source = BOOT_FLASH_BASE;
-    boot_read_words(raw, BOOT_FLASH_BASE, 4u);
+    boot_read_words(raw, s->source, 4u);
     if ((raw[0] & 0x3fu) == 0x1au) return BOOT_NOT_ENCRYPTED;
     BOOT_TRY(boot_ecb(s, hdr, raw, 1u));
     if ((hdr[0] & 0x3fu) != 0x25u) return BOOT_NOT_ENCRYPTED;
     s->length = (hdr[0] >> 16) * 512u;
-    if (s->length == 0u || s->length > BOOT_MAX_IMAGE ||
-        s->length > 0x20000u || s->length > BOOT_FLASH_AVAILABLE - 16u)
+    if (s->length == 0u || s->length > FLASH_BLOCK - 16u)
         return BOOT_BAD_SIZE;
 
 
@@ -145,7 +136,7 @@ static uint32_t boot_validate(struct boot_state *s)
     for (uint32_t i = 0; i < blocks; ++i) {
         if (i == 0u) {
             for (uint32_t j = 0; j < 4u; ++j) block[j] = dummy[j];
-        } else boot_read_words(block, BOOT_FLASH_BASE + 16u * i, 4u);
+        } else boot_read_words(block, s->source + 16u * i, 4u);
         for (uint32_t j = 0; j < 4u; ++j)
             block[j] ^= chain[j] ^ (i + 1u == blocks ? k1[j] : 0u);
         BOOT_TRY(boot_ecb(s, chain, block, 0u));
@@ -169,9 +160,10 @@ static uint32_t boot_decrypt_sector(struct boot_state *s, uint32_t offset)
 
 #undef BOOT_TRY
 
-static void send_image(void)
+void app4_dump(uint32_t source)
 {
     struct boot_state boot;
+    boot.source = source;
     uint32_t error = boot_validate(&boot);
     if (!error)
         error = boot_decrypt_sector(&boot, 0);
@@ -179,7 +171,6 @@ static void send_image(void)
         usbcdc_put("error: image validation 0x");
         usbcdc_put_hex32(error);
         usbcdc_put("\r\n");
-        usbcdc_flush();
         return;
     }
 
@@ -194,17 +185,5 @@ static void send_image(void)
         }
         usbcdc_write(boot.sector, 512u);
     }
-    usbcdc_flush();
-
-}
-
-int app4_handle(char *cmd)
-{
-    if (strcmp(cmd, "dump-bootloader") == 0) {
-        send_image();
-    } else if (!usbcdc_common_command(cmd)) {
-        usbcdc_unknown(cmd);
-    }
-    return 0;
 }
 

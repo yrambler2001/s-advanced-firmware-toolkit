@@ -4,7 +4,6 @@
 SPIFI flash                                         CPU address
 0x000000  bootloader-jmp/bl-14000000.bin      46 B  0x14000000  <- boot ROM starts here
    ...    free
-0x320000  app-11/app-11.bin                       0x14320000  (64 KB)  combined USB utility
 0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
 0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
 0x350000  app-1/app-1.bin                          0x14350000  (64 KB)  main firmware loader
@@ -17,8 +16,8 @@ SPIFI flash                                         CPU address
 0x3c0000  app-8/app-8.bin                         0x143c0000  (64 KB)  settings decoder
 0x3d0000  app-9/app-9.bin                         0x143d0000  (64 KB)  settings encoder
 0x3e0000  app-10/app-10.bin                       0x143e0000  (64 KB)  JTAG control
-   ...    free
-0x3f0000  saved original bootloader               0x143f0000  (64 KB)
+      or  app-11/app-11.bin                       0x143e0000  (64 KB)  combined USB utility
+0x3f0000  backed-up bootloader                    0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
 ```
 
@@ -245,7 +244,7 @@ specified. On the wire, send `encode <length>`, wait for `ready <length>`, then
 send the input bytes. App-3 replies `data <length>` followed by the encoded bytes.
 
 **`app-4/` and `app-5/`** authenticate and decrypt images, then send the
-plaintext over USB CDC. App-4 reads the saved bootloader at `0x143f0000`;
+plaintext over USB CDC. App-4 reads the backed-up bootloader at `0x143f0000`;
 app-5 searches for firmware in the CODE window. Each accepts the `dump`
 command and replies with `data <length>\r\n` followed by that many binary
 bytes. The receiver scripts save complete responses to timestamped files:
@@ -331,6 +330,10 @@ and `0x1a` in each page, so re-encoding it may not reproduce the original
 ciphertext. Use the raw `-decoded.bin` output for a lossless round trip. App-9 verifies its encryption by decrypting
 and comparing the result to the supplied input before returning it.
 
+**Shared slot:** app-10 and app-11 are alternative builds for offset
+`0x3e0000`. Installing either replaces the other. Both boot scripts start
+whichever image is installed there.
+
 **`app-10/`** applies operation `a` to CREG5 (`0x40043118`) on startup. It
 is linked at `0x143e0000` and enumerates as `cafe:4010`.
 
@@ -347,17 +350,19 @@ current value. The register operations do not program OTP. Hardware
 can restrict register writes; the readback shows the value observed afterward.
 
 **`app-11/`** combines apps 1 through 10 in one USB utility. It is linked
-at `0x14320000` and enumerates as `cafe:4011`.
+at `0x143e0000` and enumerates as `cafe:4011`. To migrate from an older
+slot, reset to bootloader-app and install the newly linked binary as follows.
+This leaves the old slot untouched.
 
 ```sh
 make -C app-11
-tools/usb-flash.sh app-11/app-11.bin 0x14320000
+tools/usb-flash.sh app-11/app-11.bin 0x143e0000
 tools/boot-11.sh
 tools/usb.sh help
 ```
 
-Serial commands are `help`, `ping`, `version`, `uptime`, `echo <text>`,
-`reset`, `boot-firmware`, `dump-bootloader`, `dump-firmware`,
+General and image commands are `help`, `ping`, `version`, `uptime`, `echo <text>`,
+`reset`, `boot-firmware`, `dump-bootloader`, `dump-main-bootloader` (0.3+), `dump-firmware`,
 `encode-update <length>`, `encode-bootloader <length>`,
 `encode-firmware <length>`, `dump-settings <1|2>`,
 `encode-settings <1|2>`, and `jtag-status` (`status` remains an alias).
@@ -365,6 +370,161 @@ The encoders use the same `ready <length>` / `data <length>` framing as
 their standalone counterparts. The image and settings scripts detect app-11 and send the
 corresponding commands. `boot-firmware` disconnects USB and transfers control
 to the authenticated firmware; reset returns to the bootloader.
+
+**Raw flash (app-11 0.2+).** Rebuild and install app-11 from bootloader-app
+as shown above. No bootloader update is needed. All 64 blocks are readable.
+Use hex byte offsets `0x000000` through `0x3f0000` in steps of `0x10000`,
+or CPU addresses `0x14000000` through `0x143f0000`. The end at `0x400000`
+is exclusive. The running app-11 block (offset `0x3e0000` in this layout)
+is **always read-only**, even after unlock. Other blocks can be replaced
+without resetting app-11. Back up first and keep power connected during writes.
+
+| USB command | Response or action |
+|---|---|
+| `flash-map` | Reports the active and three boot block CPU addresses. |
+| `read <addr>` | `data 65536 <crc32>` followed by the raw block. |
+| `crc <addr>` | `crc <crc32>` of the whole block. |
+| `program <addr> <crc32>` | Wait for `ready`, send exactly 65,536 bytes, then wait for `ok: wrote …`. No image format check. |
+| `unlock` | Allows only the next command, within five seconds, to program a boot block. |
+| `write <len> <crc32>` | Bootloader-compatible **primary app** upload only: checks the vectors and pads with `0xff`. Use `program` for raw blocks. |
+
+Send a single LF after upload commands. CRC32 is hexadecimal (zlib).
+The device checks the payload CRC before erasing, programs from SRAM, then
+verifies the flash CRC. A five-second gap during upload aborts it. The
+existing `tools/usb-read.sh` and `tools/usb-flash.sh` also work with app-11;
+unlike the JS clients, the shell flasher pads short files with `0xff`.
+
+**Node.js CLI for app-11.** Use Node.js 22 or newer and run `npm install`
+from the repository root. Start app-11 first and close the browser connection
+or other serial clients. The CLI detects a single `cafe:4011` serial port
+and verifies the app version. Use `--port COM5` or `--port /dev/ttyACM0`
+to select a port explicitly.
+
+```sh
+node tools/app-11.js --help
+node tools/app-11.js --list
+node tools/app-11.js ping
+node tools/app-11.js jtag-status
+node tools/app-11.js flash-map
+node tools/app-11.js dump-flash full-backup.bin
+node tools/app-11.js read 0x350000 backup.bin
+node tools/app-11.js crc 0x350000
+node tools/app-11.js write 0x350000 replacement.bin --yes
+node tools/app-11.js dump-firmware firmware.bin
+node tools/app-11.js dump-main-bootloader main-bootloader.bin
+node tools/app-11.js dump-bootloader backed-up-bootloader.bin
+node tools/app-11.js encode-update firmware.bin update.bin
+node tools/app-11.js dump-settings 1 decoded.bin processed.bin
+node tools/app-11.js encode-settings 1 decoded.bin settings.bin
+node tools/app-11.js boot-firmware --yes
+```
+
+Each invocation runs one command. `npm run --silent app -- ping` is equivalent
+to `node tools/app-11.js ping`. Use `help` for the device's command list
+and `--help` for CLI syntax. Output files must be new. Both `reset` and
+`boot-firmware` require `--yes` and end the session.
+
+For a full backup, run `dump-flash OUTPUT` in the CLI or choose **Flash →
+Read all flash (4 MiB)** in the browser (console prompt: `dump-flash`).
+The client reads all 64 blocks in order, including the running app, checks
+each block's CRC32 and returns one raw 4,194,304-byte file with no headers.
+If any read fails, the client stops without offering a partial backup.
+
+To restore a raw 4 MiB backup from the same device, select **Flash → Write
+all flash (4 MiB)**. The browser reads and CRC-checks the current flash,
+skips the running app block reported by `flash-map` and compares all other
+blocks byte for byte. It asks for confirmation of the changed block count
+and separately confirms any boot changes before writing anything. It saves
+the full backup in **Session files**, then writes and verifies each changed
+block, including erased data. Boot blocks go last, with `0x14000000` last of
+all. The first error stops the restore without undoing earlier writes.
+Keep power connected and download the backup before closing the page.
+
+The CLI's `write ADDR INPUT --yes` (alias `program`) sends the raw
+`program` command. Single-block writes in the CLI and the **Flash** tab require an
+exact 64 KiB file, skip matching blocks, and recheck the CRC after a write.
+Boot blocks (offsets `0x000000`, `0x330000`, `0x340000`) also require
+`--unlock` or a second browser confirmation. **A bad boot block can
+disable USB recovery and require J-Link.**
+
+**Browser console for app-11.** Once app-11 is running, close any other
+serial client and open [tools/app-11/index.html](tools/app-11/index.html)
+in desktop Chrome or Edge. On macOS, run
+`open -a "Google Chrome" tools/app-11/index.html` from the repository root.
+Choose **Connect device** and select the `cafe:4011` port. The page checks
+the app version and uses the existing USB CDC protocol through Web Serial.
+If local file access is restricted, run
+`python3 -m http.server 8111 --bind 127.0.0.1 --directory tools/app-11`
+and open `http://127.0.0.1:8111/`.
+
+**Android 16:** Serve the contents of `tools/app-11/` over trusted HTTPS
+and open the page in Chrome. A plain HTTP address on another computer's
+LAN IP won't work. Connect the phone in USB host mode using a data cable
+or OTG adapter. Keep the board powered when switching hosts: after a reset
+it presents the bootloader, not app-11. The page does not start app-11.
+Tap **Connect device**, select app-11 and grant USB access. The page
+prefers **WebUSB** on Android and **Web Serial** on desktop; when both are
+available, you can switch before connecting. WebUSB needs both CDC interfaces
+free. Close other USB apps if the browser cannot claim them.
+
+Use **Commands** or the console prompt for text commands. Boot and reset
+require confirmation and end the session. **Read** and **Encode** in
+**Images** and **Settings** return files without changing flash.
+
+- **Commands → Read** (browser prompt: `read`) downloads a UTC-timestamped
+  ZIP and keeps a link in **Session files**. It contains the unchanged,
+  CRC-checked 4 MiB `flash.bin`, decoded `firmware.bin` and `main-bootloader.bin`
+  (app 0.3+), and both decoded and firmware-processed settings for the variant
+  identified from that flash copy. If identification or a device decoder
+  fails, the ZIP is marked `partial` and includes `errors.txt` instead of
+  substituting raw data. A flash CRC or transport failure stops the download.
+  Use `read <address>` as before for a single raw block.
+- **Images → Read image** authenticates and decrypts on the device and
+  returns only the decoded payload. **Read main bootloader** (`0x14000000`)
+  requires app-11 0.3 or newer. **Read backed-up bootloader** reads
+  `0x143f0000`. **Read firmware** scans from `0x14030000`, then falls back
+  to the first 128 KiB of flash. Use **Flash → Read block** for plaintext
+  boot stubs, raw containers or firmware slots 2 and 3.
+- **Images → Back up bootloader** copies the entire raw 64 KiB block from
+  `0x14000000` to `0x143f0000`, preserving padding and metadata. **This can
+  replace the original factory backup with the installed jump stub.**
+  The browser checks both CRCs, skips identical blocks and asks before
+  writing. It keeps the previous backup in **Session files** and verifies
+  the new copy after writing. Download the previous backup before closing
+  or reloading the page. The main block is never written by this action.
+- **Images → Write image** targets firmware slots 1, 2 and 3
+  (`0x14030000`, `0x14050000` and `0x14070000` respectively), the
+  backed-up bootloader (`0x143f0000`), or the **main bootloader**
+  (`0x14000000`, the first block the ROM boots, not `blmain.bin` at
+  `0x14330000`). Writing the main bootloader requires a second confirmation
+  and can disable USB recovery. Both bootloader destinations use the same
+  ROM container format. Use **Flash** for raw blocks without a trailer. Select
+  plaintext (1–65,024 bytes) to encode on the device, or supply an encoded
+  container or full 64 KiB block. The browser adds a `CODE` or `BOOT` trailer
+  with reference metadata and `0xff` padding to short containers. Full blocks
+  must have the matching trailer and are written unchanged. Use only images
+  for this device and destination: structural checks cannot authenticate the
+  ciphertext or distinguish a firmware update from a short flash image.
+- **Settings → Identify** reads and CRC-checks the block at `0x141c0000`
+  without writing. Two populated 64-byte pages indicate variant 1; one
+  followed by erased bytes (`0xff`) indicates variant 2. The rest of the
+  block must be erased. This checks layout, not the validity of the settings.
+  An empty or unrecognized block leaves the selection unchanged.
+- **Settings → Write settings** replaces the same block (`0x141c0000`) for
+  both variants. Choose the raw decoded file (128 bytes for variant 1 or
+  64 for variant 2) to encode on the device, or a matching encoded 64 KiB
+  block padded with `0xff`. The processed file from **Read settings** has
+  modified fields and won't necessarily reproduce the original settings.
+
+Both forms require app version 0.2 or newer. Review the destination and CRC
+before confirming. The browser skips matching blocks. Otherwise it saves a
+CRC-checked backup in **Session files** before replacing the entire 64 KiB
+block, then verifies the written CRC. Keep power connected until verification
+finishes. **Download backups before closing or reloading the page.** Restore
+a raw backup through **Flash** at the address in its filename.
+
+Run `node --test test/app-11-*.test.cjs` to exercise the CLI and browser
+transports without a board.
 
 On a device already converted to this boot chain, update bootloader-app
 individually to use the address-based boot command. Use `write` and `boot`
@@ -397,21 +557,33 @@ to the 0.21.0 commit. It's used unmodified; only `src/` is built.
 
 ## How flashing works
 
-bootloader-app executes from the same flash it writes. While the SPIFI
-controller erases or programs, it can't serve instruction fetches, so:
+bootloader-app and app-11 share `bootloader-app/flash.c`. Both execute
+from the flash they write. While SPIFI is in command mode the driver runs
+from RAM with interrupts disabled. It uses the ROM for initialization and
+memory mapping, but sends serial flash commands directly so it can check
+the write-enable latch and failure flags for each erase and page program.
 
-- the boot ROM's SPIFI driver does the flash work. Its code is in ROM, and
-  the ROM used it to bring up this flash, so it knows the chip;
-- it's called from functions in RAM (`.ramfunc`, copied at start-up) that
-  never call back into flash. Each driver call is bracketed:
-  `spifi_init()`, the erase or program, `spifi_init()` again, then
-  `set_mem_mode()`, and only then back to flash;
-- interrupts are off while a block is written, because the vector table and
-  ISRs are in flash. The work is always one whole 64 KB block: erase it,
-  then program it 4 KB at a time, skipping 4 KB pieces that are all 0xFF;
-- the ROM's own read-back (`S_VERIFY_ERASE` / `S_VERIFY_PROG`) is not used.
-  bootloader-app checks the CRC of the whole block itself, once memory mode
-  is back.
+Writes require a 4 MiB device and a direct JEDEC read matching the ROM:
+
+| Device | ID | Protection handling |
+| --- | --- | --- |
+| W25Q32JV | `EF 40 16` or `EF 70 16` | Uses volatile status writes, accounting for SEC, TB and CMP. With WPS set, unlocks only the target block's locked regions (16 separate 4 KiB sectors at either end of the chip). |
+| MX25L3233F | `C2 20 16` | Checks BP3:0 and TB. Preserves QE, SRWD and the configuration byte, including OTP TB. Reads E_FAIL/P_FAIL from the security register. |
+| S25FL032P | `01 02 15 4D` | Clears stale error flags, requires BP2:0 clear for sector erase and refuses frozen protection. Writes only the status byte, not the configuration register. |
+
+The driver verifies protection changes before erasing. It checks the whole
+64 KiB for `0xff` before programming 256-byte pages, skipping blank pages.
+It restores changed protection and disables writing even on a normal error
+path, then restores memory mode and checks the whole block's CRC on success.
+Unknown IDs and failed protection checks stop the write before erase.
+An unresponsive controller or persistently busy flash triggers a watchdog
+reset rather than returning to code in unavailable flash.
+
+**Keep power connected.** BP changes can temporarily expose more than one
+block. On Macronix and on Infineon with nonvolatile BP, a power cut can
+leave protection changed. A protection restore error can occur **after**
+data was written: check both the contents and protection before retrying.
+The separate USB `unlock` requirement for boot blocks still applies.
 
 Why the extra `spifi_init()`: on the bench board (W25Q32, SPIFI at 12 MHz),
 going straight from an erase/program back to memory mode left the flash
@@ -422,7 +594,7 @@ flash code executed `0xFFFF…` (NOCP fault). `spifi_init()` +
 **bootloader-app's own block** can't be written that way: after the erase,
 there's no code to return to. For `program <BLAPP_BASE>`, bootloader-app
 works through these steps:
-1. Check that the flash driver comes up.
+1. Check the ID, test write enable and restore protection without erasing.
 2. Reply `ok: writing bootloader-app, then reset`.
 3. Stop USB, so the host sees a detach.
 4. Hand over to one RAM function that erases, programs and verifies the
@@ -435,7 +607,7 @@ that second or so leaves no bootloader-app; recover with J-Link
 
 Guards: nothing is written unless the ROM driver table points into ROM, and
 the driver reports the flash at `0x14000000` or its `0x80000000` alias
-(the LPC4330 ROM reports the alias) with at least the 4 MB the layout
+(the LPC4330 ROM reports the alias) with the 4 MB the layout
 needs. Addresses must be 64 KB aligned and inside the flash.
 
 ## What a slot image must do
@@ -458,12 +630,14 @@ make test       # boot chain in Unicorn (pip install unicorn)
 downloads Zig for bootloader-jmp (`pip install ziglang==0.17.1` into
 `tools/.venv`, about 50 MB).
 
-The emulator has no clocks, USB or flash writing. It checks:
+The emulator does not model real clock or USB timing. It checks:
 
 - the loader logic with probe images (`test/probe.c`);
 - the hand-off into the app slot with the real `start_image()`
   (`test/handoff.c`);
 - the real bootloader-app up to its first instruction;
+- both flash drivers against simulated SPIFI registers and stubbed ROM and
+  CDC calls, including protection, failed operations and self-write retries;
 - that both app binaries pass the vector checks for their slots;
 - that `flash-4mb.bin` itself boots to bootloader-app with both app slots empty;
 - bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
@@ -471,8 +645,9 @@ The emulator has no clocks, USB or flash writing. It checks:
 
 ## Gotchas
 
-* **Tested on one board.** On an LPC4330 with a 24 MHz crystal and a
-  W25Q32 (JEDEC `EF 40 16`) on SPIFI, all of the following work:
+* **Hardware coverage.** The new direct-command write path has only been
+  tested in emulation. The earlier ROM-based writer was tested on an LPC4330
+  with a 24 MHz crystal and a W25Q32 (JEDEC `EF 40 16`) on SPIFI:
   - `flash-4mb.bin` over J-Link;
   - bootloader-app enumerating at high speed, and `flashinfo`;
   - `write` and `boot` of the USB demo before its move to the second slot, its own USB port, and `reset` back;

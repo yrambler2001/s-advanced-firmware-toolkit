@@ -1,8 +1,13 @@
 {
   "name": "bl-jmp-tools",
   "private": true,
-  "description": "node deps for the USB RPC bootchain tools (lib/wire.mjs)",
+  "description": "Node tools for the USB boot chain and app",
+  "scripts": {
+    "app": "node tools/app-11.js",
+    "app-11": "node tools/app-11.js"
+  },
   "dependencies": {
+    "@serialport/bindings-cpp": "13.0.0",
     "usb": "2.18.0"
   }
 }

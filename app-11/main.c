@@ -5,6 +5,7 @@
 #include "usbcdc.h"
 #include "clock.h"
 #include "boot_common.h"
+#include "slots.h"
 
 #define CREG5 (*(volatile uint32_t *)(uintptr_t)0x40043118u)
 
@@ -13,7 +14,7 @@ _Alignas(4) uint8_t image[65040];
 
 int app1_legacy_main(void);
 int app3_handle(char *cmd);
-int app4_handle(char *cmd);
+void app4_dump(uint32_t source);
 int app5_handle(char *cmd);
 int app6_handle(char *cmd);
 int app7_handle(char *cmd);
@@ -43,6 +44,8 @@ static void show_value(const char *label, uint32_t value)
 
 static int handle(char *cmd)
 {
+    int result = slot_command(cmd);
+    if (result >= 0) return result;
     if (strcmp(cmd, "boot-firmware") == 0) {
         usbcdc_put("ok: booting firmware\r\n");
         usbcdc_flush();
@@ -58,10 +61,11 @@ static int handle(char *cmd)
         boot_firmware();
     } else if (strcmp(cmd, "help") == 0) {
         usbcdc_put("commands: ping, version, uptime, echo <text>, reset, help, "
-                   "boot-firmware, dump-bootloader, dump-firmware, "
+                   "boot-firmware, dump-bootloader, dump-main-bootloader, dump-firmware, "
                    "encode-update <length>, encode-bootloader <length>, "
                    "encode-firmware <length>, dump-settings <1|2>, "
-                   "encode-settings <1|2>, jtag-status\r\n");
+                   "encode-settings <1|2>, jtag-status, flash-map, read <addr>, "
+                   "crc <addr>, write <len> <crc32>, program <addr> <crc32>, unlock\r\n");
     } else if (strcmp(cmd, "jtag-status") == 0 || strcmp(cmd, "status") == 0) {
         show_value("before", before);
         show_value("requested", requested);
@@ -70,7 +74,9 @@ static int handle(char *cmd)
     } else if (strncmp(cmd, "encode-update ", 14) == 0) {
         return app3_handle(cmd);
     } else if (strcmp(cmd, "dump-bootloader") == 0) {
-        return app4_handle(cmd);
+        app4_dump(SPIFI_BASE + SPIFI_SIZE - FLASH_BLOCK);
+    } else if (strcmp(cmd, "dump-main-bootloader") == 0) {
+        app4_dump(SPIFI_BASE);
     } else if (strcmp(cmd, "dump-firmware") == 0) {
         return app5_handle(cmd);
     } else if (strncmp(cmd, "encode-bootloader ", 18) == 0) {
@@ -102,7 +108,7 @@ int main(void)
         else if (app6_receiving) app6_poll_payload();
         else if (app7_receiving) app7_poll_payload();
         else if (app9_receiving) app9_poll_payload();
-        else usbcdc_poll_lines(handle);
+        else if (!slot_poll()) usbcdc_poll_lines(handle);
         usbcdc_idle();
     }
 }
