@@ -31,15 +31,7 @@ def main():
         output = Path(__file__).resolve().parent.parent / "output" / "app-9" / f"settings-v{args.variant}-{stamp}.bin"
     try:
         with BulkDevice(args.device, args.timeout, [APP]) as device:
-            device.write(f"encode-settings {args.variant}\n".encode())
-            reply = device.readline()
-            if reply != f"ready {length}\r\n".encode():
-                raise ValueError(f"Unexpected response: {reply!r}")
-            device.write(data)
-            reply = device.readline()
-            if reply != f"data {length}\r\n".encode():
-                raise ValueError(f"Unexpected response: {reply!r}")
-            encrypted = device.read(length)
+            encrypted = device.download(f"encode-settings {args.variant}", length, data)
         block = bytes(encrypted) + b"\xff" * (0x10000 - length)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(block)

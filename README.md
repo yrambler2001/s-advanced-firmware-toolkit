@@ -152,8 +152,31 @@ partial input, pending uploads and unlock state, and clears the software
 FIFOs. Wait for the token echoed on bulk IN, discarding any stale prefix.
 Send one LF-terminated command at a time. Parse CRLF replies and read binary
 payloads by length, not by USB packet boundaries. Clients use transfers of
-up to 16 KiB, ignoring zero-length packets. After a transport failure,
-reconnect and check the affected block before retrying a write.
+up to 16 KiB, ignoring zero-length packets.
+
+**Binary integrity.** Use bootloader-app 0.4 and app-11 0.5 with these
+clients. Every binary reply is `data <length> <crc32>\r\n` followed by
+exactly that many bytes. Lengths are decimal; CRC32 is eight hexadecimal
+digits (zlib), covering only the transmitted bytes, not the header. For
+uploads, the command includes the input CRC. The device checks it before
+encoding or erasing flash. The browser, Node CLI and Python helpers handle
+the CRCs automatically. Text-only commands have no payload CRC.
+
+**Recovery.** The clients log retries and make at most **three attempts**
+per read, CRC query or stateless encode. After a transport failure or a bad
+payload CRC they discard partial bytes and repeat the token handshake on
+the same device. A failed block does not restart a full flash read. Device
+validation errors and incompatible length-only frames stop that operation.
+
+After an interrupted upload or a lost or malformed write acknowledgement,
+the client resynchronizes and checks the destination with `crc` instead of
+writing again. It continues only if the full block matches, including
+`0xff` padding for a short `write`. For a bootloader self-update, Python
+waits for the bootloader on the same USB port before checking. If verification
+fails or is unavailable, inspect the block and explicitly confirm a new write.
+Only `error: upload CRC mismatch` permits an automatic flash upload retry,
+and only on unprotected blocks, up to three attempts total. Boot blocks
+require fresh authorization. Clients never replay `unlock`, boot or reset.
 
 ### Tools
 
@@ -415,12 +438,14 @@ tools/usb.sh help
 
 General and image commands are `help`, `ping`, `version`, `uptime`, `echo <text>`,
 `reset`, `boot-firmware`, `dump-bootloader`, `dump-main-bootloader`, `dump-firmware`,
-`encode-update <length>`, `encode-bootloader <length>`,
-`encode-firmware <length>`, `dump-settings <1|2>`,
-`encode-settings <1|2>`, and `jtag-status` (`status` remains an alias).
-The encoders use the same `ready <length>` / `data <length>` framing as
-their standalone counterparts. The image and settings scripts detect app-11 and send the
-corresponding commands. `boot-firmware` disconnects USB and transfers control
+`encode-update <length> <crc32>`, `encode-bootloader <length> <crc32>`,
+`encode-firmware <length> <crc32>`, `dump-settings <1|2>`,
+`encode-settings <1|2> <crc32>`, and `jtag-status` (`status` remains an alias).
+For encoders, wait for `ready <length>` before sending the input bytes.
+Use the input CRC before padding. The returned `data <length> <crc32>`
+frame covers the encoded result. For `dump-settings`, one CRC covers the
+decoded and processed pages together, in that order. Standalone CDC apps
+retain their original framing. `boot-firmware` disconnects USB and transfers control
 to the authenticated firmware; reset returns to the bootloader.
 
 **Raw flash.** All 64 blocks are readable.
@@ -483,7 +508,7 @@ For a full backup, run `dump-flash OUTPUT` in the CLI or choose **Flash →
 Read all flash (4 MiB)** in the browser (console prompt: `dump-flash`).
 The client reads all 64 blocks in order, including the running app, checks
 each block's CRC32 and returns one raw 4,194,304-byte file with no headers.
-If any read fails, the client stops without offering a partial backup.
+If a block still fails after retries, the client stops without offering a partial backup.
 
 To restore a raw 4 MiB backup from the same device, select **Flash → Write
 all flash (4 MiB)**. The browser reads and CRC-checks the current flash,
@@ -536,8 +561,8 @@ require confirmation and end the session. **Read** and **Encode** in
   and both decoded and firmware-processed settings for the variant
   identified from that flash copy. If identification or a device decoder
   fails, the ZIP is marked `partial` and includes `errors.txt` instead of
-  substituting raw data. A flash CRC mismatch or transport failure stops
-  the download. Writes and encoder uploads are never retried automatically.
+  substituting raw data. A transfer CRC mismatch or transport failure that
+  persists after retries stops the download without producing a ZIP.
   Use `read <address>` as before for a single raw block.
 - **Images → Read image** authenticates and decrypts on the device and
   returns only the decoded payload. **Read main bootloader** reads `0x14000000`. **Read backed-up bootloader** reads
@@ -683,6 +708,8 @@ git clone --recursive <repo>    # or, in an existing clone:
 git submodule update --init     # fetches TinyUSB 0.21.0
 make            # all images + flash-4mb.bin (tools/mkflash.py)
 make test       # boot chain in Unicorn (pip install unicorn)
+node --test test/app-11-*.test.cjs
+tools/.venv/bin/python test/test_usb_bulk.py  # requires PyUSB
 ```
 
 `make` needs `arm-none-eabi-gcc` and `python3`. The first build also
@@ -699,6 +726,8 @@ The emulator does not model real clock or USB timing. It checks:
   USB calls, including protection, failed operations and self-write retries;
 - the bulk descriptors, partial writes, a five-second TX stall, and recovery
   with pending uploads and unlocks cleared on a new session;
+- CRC framing for decoded images, settings and all four encoders using a
+  simulated ROM cipher, including rejection of corrupt uploads;
 - that both app binaries pass the vector checks for their slots;
 - that `flash-4mb.bin` itself boots to bootloader-app with both app slots empty;
 - bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
@@ -706,7 +735,9 @@ The emulator does not model real clock or USB timing. It checks:
 
 ## Gotchas
 
-* **Hardware coverage.** On macOS with an LPC4330 and W25Q32 (JEDEC
+* **Hardware coverage.** The CRC-framed codecs and host retry logic have
+  been tested in simulation only. With the earlier bulk builds on macOS
+  with an LPC4330 and W25Q32 (JEDEC
   `EF 40 16`), both bulk images enumerated at high speed. Node and Python
   read the entire 4 MiB through both images, and repeated WebUSB reads
   in Electron through the app matched the J-Link dump (about 16.5 s per

@@ -5,17 +5,22 @@ const { crc32 } = require("node:zlib");
 
 const bytes = text => new TextEncoder().encode(text);
 const binary = length => Uint8Array.from({ length }, (_, index) => index % 256);
+const checksum = data => crc32(data).toString(16).padStart(8, "0");
+const header = data => bytes(`data ${data.length} ${checksum(data)}\r\n`);
+const corrupt = data => Array(3).fill([bytes(`data ${data.length} 00000000\r\n`), data]).flat();
 
 async function session(...chunks) {
     const writes = [];
     const replies = [];
-    chunks.unshift(bytes("app-11 0.4, running at 0x143e0000\r\n"));
+    chunks.unshift(bytes("app-11 0.5, running at 0x143e0000\r\n"));
     const transport = {
         port: {},
         async open() {},
         async read() {
             if (!chunks.length) throw new Error("USB disconnected");
-            return chunks.shift();
+            const chunk = chunks.shift();
+            if (chunk instanceof Error) throw chunk;
+            return chunk;
         },
         async write(data) { writes.push(data); },
         async close() {},
@@ -30,7 +35,7 @@ async function session(...chunks) {
 
 test("the console displays app in versions and errors but preserves echo text", async () => {
     const { device, replies } = await session(bytes("app-11\r\nerror: app-11 is read-only\r\n"));
-    assert.equal(replies[0], "app 0.4, running at 0x143e0000");
+    assert.equal(replies[0], "app 0.5, running at 0x143e0000");
     assert.equal(await device.command("echo app-11"), "app-11");
     await assert.rejects(device.command("ping"), /error: app is read-only/);
     await device.close();
@@ -48,7 +53,7 @@ test("status consumes four lines and preserves the next response", async () => {
 test("raw bytes survive fragmented headers, CRLF in data and coalesced replies", async () => {
     const data = binary(512);
     data.set([13, 10, 0, 255]);
-    const { device } = await session(bytes("da"), bytes("ta 512\r"),
+    const { device } = await session(bytes("da"), bytes(`ta 512 ${checksum(data)}\r`),
         new Uint8Array([10, ...data.slice(0, 3)]),
         new Uint8Array([...data.slice(3), ...bytes("pong\r\n")]));
     assert.deepEqual(await device.dump("firmware"), [["firmware", data]]);
@@ -61,9 +66,9 @@ test("all image encoders send a single LF, then exact input after ready", async 
         const input = binary(size);
         const result = binary(16 + Math.ceil(size / 512) * 512);
         const { device, writes } = await session(bytes("ready " + size + "\r\n"),
-            bytes("data " + result.length + "\r\n"), result);
+            header(result), result);
         assert.deepEqual(await device.encode(target, new Blob([input])), [[target + "-encoded", result]]);
-        assert.deepEqual(writes, [bytes("encode-" + target + " " + size + "\n"), input]);
+        assert.deepEqual(writes, [bytes(`encode-${target} ${size} ${checksum(input)}\n`), input]);
         await device.close();
     }
 });
@@ -92,10 +97,9 @@ test("Identify refuses empty, malformed and corrupt settings without writing", a
         [settings.slice().fill(0, 128, 129), /Unrecognized/],
         [settings, /CRC mismatch/],
     ]) {
-        const crc = data === settings ? "00000000" : crc32(data).toString(16).padStart(8, "0");
-        const { device, writes } = await session(bytes(`data 65536 ${crc}\r\n`), data);
+        const { device, writes } = await session(...(data === settings ? corrupt(data) : [header(data), data]));
         await assert.rejects(device.identifySettings(), reason);
-        assert.deepEqual(writes, [bytes("read 141c0000\n")]);
+        assert.deepEqual(writes, Array(data === settings ? 3 : 1).fill(bytes("read 141c0000\n")));
         await device.close();
     }
 });
@@ -103,14 +107,14 @@ test("Identify refuses empty, malformed and corrupt settings without writing", a
 test("settings variants split raw and processed pages and pad encoded blocks", async () => {
     for (const [variant, size] of [["1", 128], ["2", 64]]) {
         const data = binary(size * 2);
-        const { device, writes } = await session(bytes("data " + data.length + "\r\n"), data,
-            bytes("ready " + size + "\r\ndata " + size + "\r\n"), binary(size));
+        const { device, writes } = await session(header(data), data,
+            bytes("ready " + size + "\r\n"), header(binary(size)), binary(size));
         const [raw, processed] = await device.dump(variant);
         assert.deepEqual(raw[1], data.slice(0, size));
         assert.deepEqual(processed[1], data.slice(size));
         const [[, block]] = await device.encode(variant, new Blob([raw[1]]));
         assert.deepEqual(writes, [bytes("dump-settings " + variant + "\n"),
-            bytes("encode-settings " + variant + "\n"), raw[1]]);
+            bytes(`encode-settings ${variant} ${checksum(raw[1])}\n`), raw[1]]);
         assert.equal(block.length, 65536);
         assert.deepEqual(block.slice(0, size), binary(size));
         assert.ok(block.subarray(size).every(value => value === 255));
@@ -132,14 +136,15 @@ test("invalid files and commands never reach the port", async () => {
 test("wrong ready length prevents binary writes", async () => {
     const { device, writes } = await session(bytes("ready 42\r\n"));
     await assert.rejects(device.encode("2", new Blob([binary(64)])), /upload size/);
-    assert.deepEqual(writes, [bytes("encode-settings 2\n")]);
+    assert.deepEqual(writes, [bytes(`encode-settings 2 ${checksum(binary(64))}\n`)]);
     await device.close();
 });
 
 test("invalid sizes, device errors and short reads never yield files", async () => {
-    for (const [reply, reason] of [["data 0", /size/], ["data 513", /size/],
-        ["data 131584", /size/], ["data 512", /disconnected/], ["error: image validation", DeviceError]]) {
-        const { device } = await session(bytes(reply + "\r\n"), binary(128));
+    for (const [reply, reason] of [["data 0 00000000", /size/], ["data 513 00000000", /size/],
+        ["data 131584 00000000", /size/], ["data 512", /Missing transfer CRC/],
+        ["data 512 00000000", /disconnected/], ["error: image validation", DeviceError]]) {
+        const { device } = await session(...Array(3).fill(bytes(reply + "\r\n")), binary(128));
         await assert.rejects(device.dump("bootloader"), reason);
         await device.close();
     }
@@ -149,30 +154,37 @@ const layout = bytes("active 143e0000 boot 14000000 14330000 14340000\r\n");
 const block = binary(65536);
 const blockCrc = crc32(block).toString(16).padStart(8, "0");
 
-test("a stalled read reports the partial count without replaying the command", async context => {
-    const { device, writes } = await session(bytes(`data 65536 ${blockCrc}\r\n`), block.slice(0, 65024),
-        new Promise(() => {}));
+test("a stalled read resynchronizes and retries just that block", async context => {
+    const { device, writes } = await session(header(block), block.slice(0, 65024),
+        new Promise(() => {}), header(block), block);
+    const open = context.mock.method(device.transport, "open");
+    const close = context.mock.method(device.transport, "close");
+    const log = context.mock.method(device, "log");
     const wait = device.waitFor.bind(device);
     context.mock.method(device, "waitFor", operation => wait(operation, 5));
-    await assert.rejects(device.readFlashBlock("140f0000"), /read 140f0000 timed out after 65024 of 65536 bytes/);
-    assert.deepEqual(writes, [bytes("read 140f0000\n")]);
+    assert.deepEqual(await device.readFlashBlock("140f0000"), block);
+    assert.equal(open.mock.callCount(), 1);
+    assert.equal(close.mock.callCount(), 1);
+    assert.ok(log.mock.calls.some(call => /timed out after 65024 of 65536 bytes.*Retrying/.test(call.arguments[1])));
+    assert.deepEqual(writes, Array(2).fill(bytes("read 140f0000\n")));
     await device.close();
 });
 
-test("an interrupted encoder reply never replays an upload", async context => {
-    const { device, writes } = await session(bytes("ready 64\r\ndata 64\r\nshort"), new Promise(() => {}));
+test("stateless encoding retries rejected input and corrupt output before returning bytes", async () => {
     const input = binary(64);
-    const wait = device.waitFor.bind(device);
-    context.mock.method(device, "waitFor", operation => wait(operation, 5));
-    await assert.rejects(device.encode("2", new Blob([input])), /timed out after 5 of 64 bytes/);
-    assert.deepEqual(writes, [bytes("encode-settings 2\n"), input]);
+    const ready = bytes("ready 64\r\n");
+    const { device, writes } = await session(ready, bytes("error: upload CRC mismatch\r\n"),
+        ready, header(input), new Uint8Array(64), ready, header(input), input);
+    const result = await device.encodeData("2", new Blob([input]));
+    assert.deepEqual(result.slice(0, 64), input);
+    assert.deepEqual(writes, Array(3).fill([bytes(`encode-settings 2 ${checksum(input)}\n`), input]).flat());
     await device.close();
 });
 
 test("image reads request decoded payloads, not raw flash blocks", async () => {
     const data = binary(512);
     for (const target of ["firmware", "main-bootloader", "bootloader"]) {
-        const { device, writes } = await session(bytes("data 512\r\n"), data);
+        const { device, writes } = await session(header(data), data);
         const name = target === "bootloader" ? "backed-up-bootloader" : target;
         assert.deepEqual(await device.dump(target), [[name, data]]);
         assert.deepEqual(writes, [bytes(`dump-${target}\n`)]);
@@ -195,8 +207,8 @@ test("quick read captures the original flash once and requests all decoded files
         const firmware = binary(1024);
         const bootloader = binary(512);
         const settings = binary(size * 2);
-        const { device, writes } = await session(...responses, bytes("data 1024\r\n"), firmware,
-            bytes("data 512\r\n"), bootloader, bytes(`data ${size * 2}\r\n`), settings);
+        const { device, writes } = await session(...responses, header(firmware), firmware,
+            header(bootloader), bootloader, header(settings), settings);
         const snapshot = await device.readSnapshot();
         assert.deepEqual(writes, [...commands, bytes("dump-firmware\n"), bytes("dump-main-bootloader\n"),
             bytes(`dump-settings ${variant}\n`)]);
@@ -212,7 +224,7 @@ test("quick read captures the original flash once and requests all decoded files
 });
 
 test("quick read reports rejected decodes and never guesses a settings variant", async () => {
-    const { device, writes } = await session(bytes("data 512\r\n"), binary(512), bytes("error: image validation 0x00000202\r\n"));
+    const { device, writes } = await session(header(binary(512)), binary(512), bytes("error: image validation 0x00000202\r\n"));
     device.readFlash = async () => new Uint8Array(0x400000).fill(0xff);
     const { files, errors, variant } = await device.readSnapshot();
     assert.equal(variant, undefined);
@@ -225,11 +237,11 @@ test("quick read reports rejected decodes and never guesses a settings variant",
 });
 
 test("quick read aborts on corrupt flash or interrupted transfers", async () => {
-    const { device, writes } = await session(bytes("data 65536 00000000\r\n"), block, bytes("data 512\r\n"), binary(128));
+    const { device, writes } = await session(...corrupt(block), header(binary(512)), binary(128));
     await assert.rejects(device.readSnapshot(), /CRC mismatch/);
     device.readFlash = async () => new Uint8Array(0x400000);
     await assert.rejects(device.readSnapshot(), /disconnected/);
-    assert.deepEqual(writes, [bytes("read 14000000\n"), bytes("dump-firmware\n")]);
+    assert.deepEqual(writes, [...Array(3).fill(bytes("read 14000000\n")), ...Array(3).fill(bytes("dump-firmware\n"))]);
     await device.close();
 });
 
@@ -258,7 +270,7 @@ test("bootloader backup preserves the entire raw main block and saves the old ba
 test("bootloader backup stops before writing on an unsafe map, blank or corrupt reads, match or cancellation", async () => {
     const read = data => [bytes(`data 65536 ${crc32(data).toString(16).padStart(8, "0")}\r\n`), data];
     const blank = new Uint8Array(65536).fill(0xff);
-    const bad = [bytes("data 65536 00000000\r\n"), block];
+    const bad = corrupt(block);
     for (const [chunks, error, confirm = assert.fail] of [
         [[bytes("active 143f0000 boot 14000000 14330000 14340000\r\n")], /layout/],
         [[bytes("active 143e0000 boot 14000000 14330000 143f0000\r\n")], /layout/],
@@ -292,7 +304,7 @@ test("all 64 flash offsets and CPU addresses resolve to the same aligned blocks"
 test("flash read verifies CRC before returning a file and preserves the next command", async () => {
     const { device, writes } = await session(bytes(`data 65536 ${blockCrc}\r\n`), block.slice(0, 137),
         new Uint8Array([...block.slice(137), ...bytes("pong\r\n")]),
-        bytes("data 65536 00000000\r\n"), block);
+        ...corrupt(block));
     assert.deepEqual(await device.readBlock("0x3f0000"), [["flash-0x143f0000", block]]);
     assert.deepEqual(writes[0], bytes("read 143f0000\n"));
     assert.equal(await device.command("ping"), "pong");
@@ -373,13 +385,13 @@ test("full restore rejects invalid files, bad maps and corrupt reads before conf
         bytes("active 14400000 boot 14000000 14330000 14340000\r\n"),
         bytes("active 143e0000 boot 14000000 143e0000 14340000\r\n"),
         bytes("active 143e0000 boot 14010000 14330000 14340000\r\n"),
-        layout, bytes("data 65536 00000000\r\n"), block);
+        layout, ...corrupt(block));
     const restore = (size = 0x400000) => device.writeFlash(new Blob([new Uint8Array(size)]), assert.fail, assert.fail);
     for (const size of [0x3fffff, 0x400001]) await assert.rejects(restore(size), /exactly 4 MiB/);
     assert.deepEqual(writes, []);
     for (let index = 0; index < 3; index++) await assert.rejects(restore(), DeviceError);
     await assert.rejects(restore(), /CRC mismatch/);
-    assert.deepEqual(writes, [...Array(4).fill(bytes("flash-map\n")), bytes("read 14000000\n")]);
+    assert.deepEqual(writes, [...Array(4).fill(bytes("flash-map\n")), ...Array(3).fill(bytes("read 14000000\n"))]);
     await device.close();
 });
 
@@ -415,12 +427,69 @@ test("full restore stops on failed verification before touching remaining blocks
     await device.close();
 });
 
-test("flash uploads require ready, matching acknowledgement and read-back CRC", async () => {
+test("a lost or malformed write acknowledgement triggers fresh CRC verification, never a second write", async context => {
+    for (const [ack, actual] of [[new Error("lost ACK"), blockCrc], [bytes("ok\r\n"), "00000000"]]) {
+        const { device, writes } = await session(layout, bytes("crc 00000000\r\nready\r\n"),
+            ack, bytes(`crc ${actual}\r\n`));
+        const open = context.mock.method(device.transport, "open");
+        const operation = device.writeBlock("10000", new Blob([block]), () => true);
+        if (actual === blockCrc) await operation;
+        else await assert.rejects(operation, /verification failed.*confirm before retrying/);
+        assert.equal(open.mock.callCount(), 1);
+        assert.deepEqual(writes, [bytes("flash-map\n"), bytes("crc 14010000\n"),
+            bytes(`program 14010000 ${blockCrc}\n`), block, bytes("crc 14010000\n")]);
+        await device.close();
+    }
+});
+
+test("unavailable verification leaves the write unconfirmed without replay", async () => {
+    const { device, writes } = await session(layout, bytes("crc 00000000\r\nready\r\n"),
+        new Error("lost ACK"), ...Array(3).fill(new Error("CRC timeout")));
+    await assert.rejects(device.writeBlock("10000", new Blob([block]), () => true), /unconfirmed.*Verify CRC/);
+    assert.deepEqual(writes.slice(2), [bytes(`program 14010000 ${blockCrc}\n`), block,
+        ...Array(3).fill(bytes("crc 14010000\n"))]);
+    await device.close();
+});
+
+test("only explicit pre-erase CRC rejection permits up to three unprotected uploads", async () => {
+    const rejection = bytes("ready\r\nerror: upload CRC mismatch\r\n");
+    const success = bytes(`ready\r\nok: wrote 65536 bytes at 0x14010000, crc ${blockCrc}\r\ncrc ${blockCrc}\r\n`);
+    for (const last of [success, rejection]) {
+        const { device, writes } = await session(layout, bytes("crc 00000000\r\n"), rejection, rejection, last);
+        const operation = device.writeBlock("10000", new Blob([block]), () => true);
+        if (last === success) await operation;
+        else await assert.rejects(operation, /before erase.*Confirm again/);
+        const expected = Array(3).fill([bytes(`program 14010000 ${blockCrc}\n`), block]).flat();
+        if (last === success) expected.push(bytes("crc 14010000\n"));
+        assert.deepEqual(writes.slice(2), expected);
+        await device.close();
+    }
+});
+
+test("rejected boot uploads never repeat unlock or program", async () => {
+    const { device, writes } = await session(layout,
+        bytes("crc 00000000\r\nok: unlocked: next command\r\nready\r\nerror: upload CRC mismatch\r\n"));
+    await assert.rejects(device.writeBlock("0", new Blob([block]), () => true), /Confirm again/);
+    assert.deepEqual(writes.slice(2), [bytes("unlock\n"), bytes(`program 14000000 ${blockCrc}\n`), block]);
+    await device.close();
+});
+
+test("read-only queries recover but state-changing commands never replay on timeout", async () => {
+    for (const command of ["unlock", "boot 0x143e0000", "reset", "boot-firmware"]) {
+        const { device, writes } = await session(new Error("timeout"), layout, new Error("timeout"));
+        assert.equal((await device.flashMap()).active, "143e0000");
+        await assert.rejects(device.command(command), /timeout/);
+        assert.deepEqual(writes, [bytes("flash-map\n"), bytes("flash-map\n"), bytes(command + "\n")]);
+        await device.close();
+    }
+});
+
+test("flash uploads require ready and matching read-back CRC", async () => {
     const ack = `ok: wrote 65536 bytes at 0x14010000, crc ${blockCrc}\r\n`;
     for (const [response, reason, sent] of [
         ["error: locked\r\n", /locked/, false],
         ["ready 65536\r\n", /Expected ready/, false],
-        ["ready\r\nok\r\n", /verification failed/, true],
+        ["ready\r\nerror: flash verify failed\r\n", /flash verify failed/, true],
         ["ready\r\n" + ack + "crc 00000000\r\n", /verification failed/, true],
     ]) {
         const { device, writes } = await session(layout, bytes("crc 00000000\r\n" + response));
@@ -435,12 +504,12 @@ test("flash uploads require ready, matching acknowledgement and read-back CRC", 
 async function checkImageWrite(target, addr, input, expected, trailer, encodeCommand, encoded) {
     const boot = addr === "14000000";
     const crc = crc32(expected).toString(16).padStart(8, "0");
-    const encoding = encodeCommand ? [bytes(`ready ${input.length}\r\ndata ${encoded.length}\r\n`), encoded] : [];
+    const encoding = encodeCommand ? [bytes(`ready ${input.length}\r\n`), header(encoded), encoded] : [];
     const { device, writes } = await session(...encoding, layout,
         bytes(`crc ${blockCrc}\r\ndata 65536 ${blockCrc}\r\n`), block,
         ...(boot ? [bytes("ok: unlocked: the next command may program a boot block\r\n")] : []),
         bytes(`ready\r\nok: wrote 65536 bytes at 0x${addr}, crc ${crc}\r\ncrc ${crc}\r\n`));
-    const commands = encodeCommand ? [bytes(encodeCommand + "\n"), input] : [];
+    const commands = encodeCommand ? [bytes(`${encodeCommand} ${checksum(input)}\n`), input] : [];
     commands.push(bytes("flash-map\n"), bytes(`crc ${addr}\n`));
     const steps = [];
     await device.writeImage(target, new Blob([input]), encodeCommand ? "plaintext" : "encoded", details => {
@@ -522,13 +591,13 @@ test("main bootloader never unlocks on a wrong map, cancellation or a failed bac
     const different = bytes(`crc ${blockCrc}\r\n`);
     const { device, writes } = await session(
         bytes("active 143e0000 boot 14010000 14330000 14340000\r\n"), different,
-        layout, different, layout, different, bytes("data 65536 00000000\r\n"), block);
+        layout, different, layout, different, ...corrupt(block));
     const write = confirm => device.writeImage("main-bootloader", new Blob([binary(528)]), "encoded", confirm, assert.fail);
     await assert.rejects(write(assert.fail), /boot chain/);
     await write(() => false);
     await assert.rejects(write(() => true), /CRC mismatch/);
     assert.deepEqual(writes.map(data => new TextDecoder().decode(data)),
-        [...Array(3).fill(["flash-map\n", "crc 14000000\n"]).flat(), "read 14000000\n"]);
+        [...Array(3).fill(["flash-map\n", "crc 14000000\n"]).flat(), ...Array(3).fill("read 14000000\n")]);
     await device.close();
 });
 
@@ -541,7 +610,7 @@ test("image writes stop on protected destinations, matching CRCs, cancellation a
         bytes("active 141c0000 boot 14000000 14330000 14340000\r\n"),
         bytes("active 143e0000 boot 14000000 141c0000 14340000\r\n"), different,
         layout, bytes(`crc ${crc}\r\n`), layout, different,
-        layout, different, bytes("data 65536 00000000\r\n"), block,
+        layout, different, ...corrupt(block),
         layout, different, bytes(`data 65536 ${blockCrc}\r\n`), block);
     const write = (confirm = assert.fail, save = assert.fail) =>
         device.writeImage("2", new Blob([settings]), "encoded", confirm, save);
@@ -552,7 +621,7 @@ test("image writes stop on protected destinations, matching CRCs, cancellation a
     await assert.rejects(write(() => true), /CRC mismatch/);
     await assert.rejects(write(() => true, async () => { throw new Error("Save failed"); }), /Save failed/);
     const commands = writes.map(data => new TextDecoder().decode(data));
-    assert.equal(commands.filter(command => command === "read 141c0000\n").length, 2);
+    assert.equal(commands.filter(command => command === "read 141c0000\n").length, 4);
     assert.ok(commands.every(command => /^(flash-map|crc 141c0000|read 141c0000)\n$/.test(command)));
     await device.close();
 });
@@ -575,10 +644,10 @@ test("browser picker filters only bulk devices, or only the requested bootloader
 
 test("bootloader verifies the version and starts only the configured app slot", async () => {
     const port = usbPort();
-    port.packets = [bytes("bootloader-"), bytes("app 0.3, running at 0x14340000\r\n"),
+    port.packets = [bytes("bootloader-"), bytes("app 0.4, running at 0x14340000\r\n"),
         bytes("ok: starting 0x143e0000\r\n")];
     const device = new Bootloader(new WebUSBTransport(port), () => {}, () => {});
-    assert.equal(await device.open(), "bootloader-app 0.3, running at 0x14340000");
+    assert.equal(await device.open(), "bootloader-app 0.4, running at 0x14340000");
     await device.startApp();
     await device.close();
     assert.deepEqual(port.writes, [bytes("version\n"), bytes("boot 0x143e0000\n")]);
@@ -588,7 +657,7 @@ test("bootloader verifies the version and starts only the configured app slot", 
 test("bootloader and app handshakes reject each other's version", async () => {
     for (const Session of [Bootloader, App11]) {
         const port = usbPort();
-        if (Session === App11) port.packets = [bytes("bootloader-app 0.3\r\n")];
+        if (Session === App11) port.packets = [bytes("bootloader-app 0.4\r\n")];
         const device = new Session(new WebUSBTransport(port), () => {}, () => {});
         await assert.rejects(device.open(), /version reply/);
         await device.close();
@@ -598,7 +667,7 @@ test("bootloader and app handshakes reject each other's version", async () => {
 
 test("bootloader reports missing images and rejects unexpected start acknowledgements", async () => {
     const port = usbPort();
-    port.packets = [bytes("bootloader-app 0.3\r\n"), bytes("error: no bootable image at 0x143e0000\r\n"),
+    port.packets = [bytes("bootloader-app 0.4\r\n"), bytes("error: no bootable image at 0x143e0000\r\n"),
         bytes("ok: starting 0x14350000\r\n")];
     const device = new Bootloader(new WebUSBTransport(port), () => {}, () => {});
     await device.open();
@@ -612,7 +681,7 @@ test("WebUSB handles full/high speed packets, empty packets and offset views", a
         const port = usbPort(size);
         const device = new App11(new WebUSBTransport(port), () => {}, () => {});
         const data = binary(512);
-        port.packets.push(bytes("data 5"), bytes(""), bytes("12\r\n"));
+        port.packets.push(bytes("data 5"), bytes(""), bytes(`12 ${checksum(data)}\r\n`));
         for (let offset = 0; offset < data.length; offset += size) {
             port.packets.push(data.subarray(offset, offset + size));
         }
@@ -644,11 +713,29 @@ test("WebUSB splits large writes and rejects incomplete or stalled transfers", a
     await transport.close();
 });
 
+test("a late USB completion cannot submit more chunks into a new session", async () => {
+    const port = usbPort();
+    const transport = new WebUSBTransport(port);
+    await transport.open();
+    let complete;
+    port.transferOut = async (endpoint, data) => {
+        port.writes.push(data);
+        return new Promise(resolve => { complete = () => resolve({ status: "ok", bytesWritten: data.length }); });
+    };
+    const pending = transport.write(block);
+    await transport.close();
+    await transport.open();
+    complete();
+    await assert.rejects(pending, /cancelled/);
+    assert.equal(port.writes.length, 1);
+    await transport.close();
+});
+
 test("WebUSB drains a stale IN packet and ZLP before starting a fresh session", async () => {
     const port = usbPort();
     port.stale = [new Uint8Array(512).fill(255), bytes("")];
     const device = new App11(new WebUSBTransport(port), () => {}, () => {});
-    assert.equal(await device.open(), "app 0.4");
+    assert.equal(await device.open(), "app 0.5");
     await device.close();
 });
 

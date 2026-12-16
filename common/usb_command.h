@@ -12,6 +12,7 @@
 bool usb_connected(void);
 void usb_reset_session(void);
 void usb_cancel_command(void);
+void usb_send_data(const void *data, uint32_t length);
 #endif
 
 /* Clocks (clock_init), 1 ms SysTick, TinyUSB device stack. */

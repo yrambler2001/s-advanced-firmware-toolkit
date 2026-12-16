@@ -60,25 +60,23 @@ int app8_handle(char *cmd)
         if (!usb_common_command(cmd)) usb_unknown(cmd);
         return 0;
     }
-    _Alignas(4) uint8_t page[128];
-    uint32_t rc = decode(variant, page);
+    _Alignas(4) uint8_t pages[256];
+    uint32_t rc = decode(variant, pages);
     if (rc) {
         usb_put("error: AES 0x");
         usb_put_hex32(rc);
         usb_put("\r\n");
     } else {
         unsigned length = variant == 1 ? 128u : 64u;
-        usb_put("data ");
-        usb_put_u32(length * 2u);
-        usb_put("\r\n");
-        usb_write(page, length);
+        uint8_t *page = pages + length;
+        memcpy(page, pages, length);
         for (unsigned off = 0; off < length; off += 64) {
             page[off + 0x18] = variant == 1 ? 76 : 0;
             page[off + 0x19] = 0;
             page[off + 0x1a] = 0;
             page[off + 0x1b] = 0;
         }
-        usb_write(page, length);
+        usb_send_data(pages, length * 2u);
     }
     usb_flush();
     return 0;

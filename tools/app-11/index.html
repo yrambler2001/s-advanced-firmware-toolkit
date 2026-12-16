@@ -222,12 +222,13 @@
   <dialog id="instructions">
     <h2>Connection guide</h2>
     <ol>
-      <li>This console requires the USB bulk builds of the bootloader and app. Older USB serial devices won't appear in the picker.</li>
+      <li>Use USB bulk bootloader 0.4 and app 0.5 or newer. Image and settings transfers require the new CRC32 format. Older USB serial devices won't appear in the picker.</li>
       <li>Close other USB clients. Use <b>WebUSB</b> in Chrome or Edge on desktop, or Chrome over HTTPS on Android.</li>
       <li>Choose <b>Connect device</b> and select the board. After a reset, it appears as the USB bootloader (<code>cafe:4101</code>). The console checks the version and opens <b>Bootloader(Dev)</b> automatically.</li>
       <li>If the bootloader is connected, choose <b>Start app</b> and confirm. Wait for USB to reconnect, then use <b>Connect device</b> to select the app (<code>cafe:4111</code>).</li>
     </ol>
     <p>Images and Settings can encode files or write them to fixed destinations. Flash handles raw 64 KiB blocks. Download session files, including backups, before reloading or closing this page.</p>
+    <p>Reads and encodes get up to three attempts. If a write acknowledgement is lost, the console checks the block CRC instead of writing again. If it cannot verify the block, check it before confirming another write.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
   <dialog id="confirm">

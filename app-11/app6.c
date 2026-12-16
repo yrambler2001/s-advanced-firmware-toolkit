@@ -3,10 +3,8 @@
 #include <stdbool.h>
 #include <string.h>
 #include "tusb.h"
-#include "clock.h"
-#include "usb_command.h"
+#include "codec.h"
 
-#define MAX_INPUT 65024u
 #define SECTOR 512u
 #define MMIO(a) (*(volatile uint32_t *)(uintptr_t)(a))
 #define TRY(x) do { uint32_t rc_ = (x); if (rc_) return rc_; } while (0)
@@ -23,9 +21,6 @@ struct rom_aes {
     uint32_t (*operate)(uint8_t *, uint8_t *, uint32_t);
 };
 
-extern uint8_t image[65040];
-static uint32_t expected, received, last_rx;
-int app6_receiving;
 
 static uint32_t ecb(const struct rom_aes *aes, uint32_t *out,
                     const uint32_t *in, unsigned mode)
@@ -34,7 +29,7 @@ static uint32_t ecb(const struct rom_aes *aes, uint32_t *out,
     return aes->operate((uint8_t *)out, (uint8_t *)(uintptr_t)in, 1);
 }
 
-static uint32_t encode(uint32_t length, uint32_t padded)
+uint32_t encode_bootloader(uint32_t length, uint32_t padded)
 {
     uintptr_t addr = MMIO(0x10400108u);
     if (MMIO(0x10400100u) != 0x12345678u || MMIO(0x10400120u) != 0x87654321u ||
@@ -93,63 +88,5 @@ static uint32_t encode(uint32_t length, uint32_t padded)
         tud_task();
     }
     return 0x241u;
-}
-
-int app6_handle(char *cmd)
-{
-    if (strncmp(cmd, "encode-bootloader ", 18) == 0) {
-        const char *p = cmd + 18;
-        uint32_t len = 0;
-        if (!*p) goto bad_length;
-        for (; *p; ++p) {
-            if (*p < '0' || *p > '9' || len > MAX_INPUT / 10u)
-                goto bad_length;
-            len = len * 10u + (uint32_t)(*p - '0');
-            if (len > MAX_INPUT) goto bad_length;
-        }
-        if (!len) goto bad_length;
-        expected = len;
-        received = 0;
-        last_rx = millis();
-        app6_receiving = true;
-        usb_put("ready ");
-        usb_put_u32(len);
-        usb_put("\r\n");
-        usb_flush();
-        return 1;
-    }
-    if (!usb_common_command(cmd)) usb_unknown(cmd);
-    return 0;
-bad_length:
-    usb_put("error: length must be 1..65024\r\n");
-    usb_flush();
-    return 0;
-}
-
-void app6_poll_payload(void)
-{
-    uint32_t n = tud_vendor_read(image + 16u + received, expected - received);
-    received += n;
-    if (n) last_rx = millis();
-    if (received == expected) {
-        app6_receiving = false;
-        uint32_t padded = (expected + 511u) & ~511u;
-        uint32_t rc = encode(expected, padded);
-        if (rc) {
-            usb_put("error: encoding 0x");
-            usb_put_hex32(rc);
-            usb_put("\r\n");
-        } else {
-            usb_put("data ");
-            usb_put_u32(padded + 16u);
-            usb_put("\r\n");
-            usb_write(image, padded + 16u);
-        }
-        usb_flush();
-    } else if (millis() - last_rx >= 5000u || !usb_connected()) {
-        app6_receiving = false;
-        usb_put("error: payload timeout or disconnect\r\n");
-        usb_flush();
-    }
 }
 

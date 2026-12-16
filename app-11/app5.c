@@ -2,6 +2,7 @@
 #include <string.h>
 #include "tusb.h"
 #include "usb_command.h"
+#include "codec.h"
 
 #include <stdint.h>
 
@@ -168,7 +169,7 @@ static uint32_t fw_candidate(struct boot_state *s, uint32_t base, uint32_t *step
     if (parity & 1u) return FW_NO_VALID_SLOT;
     if (!have_header) BOOT_TRY(fw_header(s, hdr, raw));
     uint32_t length = (hdr[0] >> 16) * 512u;
-    if ((hdr[0] & 0xffu) != 0x25u || length < 17u || length > 0x1bfffu ||
+    if ((hdr[0] & 0xffu) != 0x25u || length < 17u || length >= sizeof image ||
         !fw_inside(base, length + 16u)) return FW_NO_VALID_SLOT;
 
 
@@ -240,8 +241,10 @@ static void send_image(void)
 {
     struct boot_state boot;
     uint32_t error = fw_validate(&boot);
-    if (!error)
-        error = boot_decrypt_sector(&boot, 0);
+    for (uint32_t offset = 0; !error && offset < boot.length; offset += 512u) {
+        error = boot_decrypt_sector(&boot, offset);
+        if (!error) memcpy(image + offset, boot.sector, 512u);
+    }
     if (error) {
         usb_put("error: image validation 0x");
         usb_put_hex32(error);
@@ -250,17 +253,7 @@ static void send_image(void)
         return;
     }
 
-    usb_put("data ");
-    usb_put_u32(boot.length);
-    usb_put("\r\n");
-    for (uint32_t offset = 0; offset < boot.length; offset += 512u) {
-        if (offset) {
-            error = boot_decrypt_sector(&boot, offset);
-            if (error || !usb_connected())
-                break;
-        }
-        usb_write(boot.sector, 512u);
-    }
+    usb_send_data(image, boot.length);
     usb_flush();
 
 }

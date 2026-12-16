@@ -2,8 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "tusb.h"
-#include "clock.h"
-#include "usb_command.h"
+#include "codec.h"
 
 #define MMIO(a) (*(volatile uint32_t *)(uintptr_t)(a))
 #define IV_ADDRESS 0x14020004u
@@ -20,12 +19,7 @@ struct rom_aes {
     uint32_t (*operate)(uint8_t *, uint8_t *, uint32_t);
 };
 
-static _Alignas(4) uint8_t page[128];
-static unsigned expected, received;
-static uint32_t last_rx;
-int app9_receiving;
-
-static uint32_t encode(unsigned length)
+uint32_t encode_settings(uint8_t *page, unsigned length)
 {
     uintptr_t addr = MMIO(0x10400108u);
     if (MMIO(0x10400100u) != 0x12345678u || MMIO(0x10400120u) != 0x87654321u ||
@@ -66,49 +60,5 @@ static uint32_t encode(unsigned length)
     }
     if (memcmp(check, original, length) != 0) return 0x202u;
     return 0;
-}
-
-int app9_handle(char *cmd)
-{
-    if (strcmp(cmd, "encode-settings 1") == 0) expected = 128;
-    else if (strcmp(cmd, "encode-settings 2") == 0) expected = 64;
-    else {
-        if (!usb_common_command(cmd)) usb_unknown(cmd);
-        return 0;
-    }
-    received = 0;
-    last_rx = millis();
-    app9_receiving = 1;
-    usb_put("ready ");
-    usb_put_u32(expected);
-    usb_put("\r\n");
-    usb_flush();
-    return 1;
-}
-
-void app9_poll_payload(void)
-{
-    unsigned n = tud_vendor_read(page + received, expected - received);
-    received += n;
-    if (n) last_rx = millis();
-    if (received == expected) {
-        app9_receiving = 0;
-        uint32_t rc = encode(expected);
-        if (rc) {
-            usb_put("error: AES 0x");
-            usb_put_hex32(rc);
-            usb_put("\r\n");
-        } else {
-            usb_put("data ");
-            usb_put_u32(expected);
-            usb_put("\r\n");
-            usb_write(page, expected);
-        }
-        usb_flush();
-    } else if (millis() - last_rx >= 5000u || !usb_connected()) {
-        app9_receiving = 0;
-        usb_put("error: payload timeout or disconnect\r\n");
-        usb_flush();
-    }
 }
 

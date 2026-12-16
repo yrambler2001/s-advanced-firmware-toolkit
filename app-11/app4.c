@@ -1,9 +1,10 @@
 #include "boot_common.h"
 #include "tusb.h"
 #include "usb_command.h"
+#include "codec.h"
 
 #include <stdint.h>
-
+#include <string.h>
 
 #define MMIO(a) (*(volatile uint32_t *)(uintptr_t)(a))
 
@@ -165,8 +166,10 @@ void app4_dump(uint32_t source)
     struct boot_state boot;
     boot.source = source;
     uint32_t error = boot_validate(&boot);
-    if (!error)
-        error = boot_decrypt_sector(&boot, 0);
+    for (uint32_t offset = 0; !error && offset < boot.length; offset += 512u) {
+        error = boot_decrypt_sector(&boot, offset);
+        if (!error) memcpy(image + offset, boot.sector, 512u);
+    }
     if (error) {
         usb_put("error: image validation 0x");
         usb_put_hex32(error);
@@ -174,16 +177,6 @@ void app4_dump(uint32_t source)
         return;
     }
 
-    usb_put("data ");
-    usb_put_u32(boot.length);
-    usb_put("\r\n");
-    for (uint32_t offset = 0; offset < boot.length; offset += 512u) {
-        if (offset) {
-            error = boot_decrypt_sector(&boot, offset);
-            if (error || !usb_connected())
-                break;
-        }
-        usb_write(boot.sector, 512u);
-    }
+    usb_send_data(image, boot.length);
 }
 

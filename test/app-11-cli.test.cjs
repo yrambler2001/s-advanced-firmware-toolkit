@@ -43,12 +43,14 @@ function bulk(...responses) {
     return binding;
 }
 
-const version = "app-11 0.4\r\n";
+const version = "app-11 0.5\r\n";
+const checksum = data => crc32(data).toString(16).padStart(8, "0");
+const header = data => `data ${data.length} ${checksum(data)}\r\n`;
 
 test("dump-main-bootloader requests the main image and writes only decoded bytes", async context => {
     const output = workspace(context)("main.bin");
     const payload = Buffer.alloc(512, 0x53);
-    const binding = bulk("app-11 0.4\r\n", "data 512\r\n", payload);
+    const binding = bulk(version, header(payload), payload);
     await main(["dump-main-bootloader", output], binding, () => {});
     assert.deepEqual(readFileSync(output), payload);
     assert.deepEqual(binding.port.writes.map(data => Buffer.from(data).toString()), ["version\n", "dump-main-bootloader\n"]);
@@ -80,11 +82,16 @@ test("dump-flash stitches all 64 verified blocks into one raw file in address or
 test("dump-flash stops on a corrupt block without saving a partial file", async context => {
     const output = workspace(context)("bad.bin");
     const chunks = Array(4).fill(Buffer.alloc(16384, 0x77));
-    const binding = bulk(version, "data 65536 08be029c\r\n", ...chunks, "data 65536 00000000\r\n", ...chunks);
-    await assert.rejects(main(["dump-flash", output], binding), /CRC mismatch at 0x14010000/);
+    const bad = ["data 65536 00000000\r\n", ...chunks];
+    const binding = bulk(version, "data 65536 08be029c\r\n", ...chunks, ...bad, ...bad, ...bad);
+    const logs = [];
+    await assert.rejects(main(["dump-flash", output], binding, line => logs.push(line)), /CRC mismatch at 0x14010000/);
     assert.equal(existsSync(output), false);
     assert.equal(binding.port.opened, false);
-    assert.equal(binding.port.writes.length, 3);
+    assert.deepEqual(binding.port.writes.map(chunk => Buffer.from(chunk).toString()),
+        ["version\n", "read 14000000\n", ...Array(3).fill("read 14010000\n")]);
+    assert.equal(logs.length, 2);
+    assert.match(logs[1], /Retrying \(3\/3\)/);
 });
 
 test("CLI reads exactly one flash block and refuses bad offsets and existing output", async context => {
@@ -141,13 +148,13 @@ test("CLI lists only bulk boards, rejects ambiguity and honors --device", async 
     await assert.rejects(main(["ping"], binding), /Multiple USB devices/);
     await assert.rejects(main(["--device", "1:1", "ping"], binding), /No matching USB device/);
     assert.equal(binding.path, undefined);
-    await main(["--device", "1:8", "version"], binding, line => assert.equal(line, "app 0.4"));
+    await main(["--device", "1:8", "version"], binding, line => assert.equal(line, "app 0.5"));
     assert.equal(binding.path, "1:8");
     assert.equal(binding.port.writes.length, 1);
 });
 
 test("CLI verifies bootloader identity, requires confirmation and refuses app writes", async () => {
-    const binding = bulk("bootloader-app 0.3\r\n", "ok: starting 0x143e0000\r\n");
+    const binding = bulk("bootloader-app 0.4\r\n", "ok: starting 0x143e0000\r\n");
     binding.boards = [board(9, 0x4101)];
     await assert.rejects(main(["start-app"], binding), /--yes/);
     await assert.rejects(main(["write", "0", "unused", "--yes"], binding), /No matching USB device/);
@@ -162,7 +169,7 @@ test("CLI verifies bootloader identity, requires confirmation and refuses app wr
 
 test("CLI reads flash on the bootloader", async context => {
     const output = workspace(context)("erased.bin");
-    const binding = bulk("bootloader-app 0.3\r\n", "data 65536 deab7e4e\r\n", ...Array(4).fill(Buffer.alloc(16384, 255)));
+    const binding = bulk("bootloader-app 0.4\r\n", "data 65536 deab7e4e\r\n", ...Array(4).fill(Buffer.alloc(16384, 255)));
     binding.boards = [board(9, 0x4101)];
     await main(["read", "0", output], binding, () => {});
     assert.deepEqual(readFileSync(output), Buffer.alloc(65536, 255));
@@ -185,7 +192,7 @@ test("CLI checks confirmation and device identity before boot or reset", async (
 test("CLI reads settings into two distinct files without overwriting", async context => {
     const path = workspace(context);
     const data = Buffer.from(Array.from({ length: 128 }, (_, index) => index));
-    const binding = bulk(version, "data 128\r\n", data);
+    const binding = bulk(version, header(data), data);
     const args = ["dump-settings", "2", path("raw.bin"), path("processed.bin")];
     await assert.rejects(main([...args.slice(0, 3), path("raw.bin")], binding), /distinct/);
     await main(args, binding, () => {});
@@ -201,12 +208,12 @@ test("CLI encodes an image using its exact size and writes only complete replies
     const result = Buffer.alloc(528, 0xfe);
     writeFileSync(path("in.bin"), input);
     const args = ["encode-update", path("in.bin"), path("out.bin")];
-    const broken = bulk(version, "ready 4\r\n", "data 512\r\n");
+    const broken = bulk(version, ...Array(3).fill(["ready 4\r\n", "data 512 00000000\r\n"]).flat());
     await assert.rejects(main(args, broken), /download size/);
     assert.equal(existsSync(path("out.bin")), false);
-    const binding = bulk(version, "ready 4\r\n", "data 528\r\n", result);
+    const binding = bulk(version, "ready 4\r\n", header(result), result);
     await main(args, binding, () => {});
-    assert.equal(Buffer.from(binding.port.writes[1]).toString(), "encode-update 4\n");
+    assert.equal(Buffer.from(binding.port.writes[1]).toString(), `encode-update 4 ${checksum(input)}\n`);
     assert.deepEqual(Buffer.from(binding.port.writes[2]), input);
     assert.deepEqual(readFileSync(path("out.bin")), result);
 });

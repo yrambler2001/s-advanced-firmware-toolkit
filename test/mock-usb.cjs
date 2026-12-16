@@ -8,7 +8,7 @@ function usbPort(packetSize = 512) {
         ] } },
     ];
     return {
-        claims: [], writes: [], stale: [], packets: [Buffer.from("app-11 0.4\r\n")],
+        claims: [], writes: [], stale: [], packets: [Buffer.from("app-11 0.5\r\n")],
         async open() { this.opened = true; },
         async selectConfiguration(value) {
             assert.equal(value, 1);
@@ -16,7 +16,7 @@ function usbPort(packetSize = 512) {
         },
         async claimInterface(index) { this.claims.push(index); },
         async controlTransferOut(setup, token) {
-            assert.deepEqual(this.claims, [0]);
+            assert.equal(this.claims.at(-1), 0);
             assert.deepEqual(setup, {
                 requestType: "vendor", recipient: "interface", request: 2, index: 0, value: 0,
             });

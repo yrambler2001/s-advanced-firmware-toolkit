@@ -154,10 +154,7 @@ static void cmd_read(const char *args)
         reply_err("usage: read <addr>", 0);
         return;
     }
-    usb_put("data 65536 ");
-    usb_put_hex32(crc32((const void *)addr, FLASH_BLOCK));
-    usb_put("\r\n");
-    usb_write((const void *)addr, FLASH_BLOCK);
+    usb_send_data((const void *)addr, FLASH_BLOCK);
     usb_flush();
 }
 
@@ -243,10 +240,7 @@ static void finish_rx(void)
 {
     uint32_t crc = crc32(image, rx.len);
     if (crc != rx.crc) {
-        usb_put("error: crc mismatch, got ");
-        usb_put_hex32(crc);
-        usb_put("\r\n");
-        usb_flush();
+        reply_err("upload CRC mismatch", 0);
         return;
     }
     if (!rx.raw) {                  /* "write": an image for the app slot */

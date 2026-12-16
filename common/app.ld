@@ -53,4 +53,5 @@ SECTIONS
   .ram2 (NOLOAD) : { *(.ram2*) } > RAM2
 
   ASSERT(ADDR(.text) == ORIGIN(FLASH), "vector table must be at the image start")
+  ASSERT(_ebss + 8192 <= _estack, "less than 8 KiB left for the stack")
 }

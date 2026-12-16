@@ -256,7 +256,11 @@ class Flash:
             self.status |= 0x20 if operation == "erase" else 0x40
 
 
-def check_bootloader_reads(cpu, command, check):
+def data_frame(payload):
+    return f"data {len(payload)} {zlib.crc32(payload):08x}\r\n".encode() + payload
+
+
+def check_codec(cpu, command, send, check):
     def identity_cipher(cpu, address, size, operation):
         if operation == 0x10400693:
             output = cpu.reg_read(A.UC_ARM_REG_R0)
@@ -271,7 +275,7 @@ def check_bootloader_reads(cpu, command, check):
     cpu.mem_write(0x40045030, struct.pack("<I", 0x40000000))
     cpu.mem_write(0x10400100, struct.pack("<3I", 0x12345678, 0, 0x10400400))
     cpu.mem_write(0x10400120, struct.pack("<I", 0x87654321))
-    operations = [0x10400531, 0x1040054f, 0x104005a1, 0, 0, 0, 0x1040066f, 0x10400637, 0x10400693]
+    operations = [0x10400531, 0x1040054f, 0x104005a1, 0x104005b1, 0, 0, 0x1040066f, 0x10400637, 0x10400693]
     cpu.mem_write(0x10400400, struct.pack("<9I", *operations))
     for operation in filter(None, operations):
         cpu.hook_add(UC_HOOK_CODE, identity_cipher, operation, begin=operation - 1, end=operation - 1)
@@ -281,12 +285,39 @@ def check_bootloader_reads(cpu, command, check):
         header = struct.pack("<4I", 0x10025, marker, 0, 0)
         payload = struct.pack("<3I", 0, 0, marker).ljust(512, b"\0")
         cpu.mem_write(addr, header + payload)
-    assert command("dump-main-bootloader") == b"data 512\r\n" + bytes(cpu.mem_read(SPIFI + 16, 512))
-    assert command("dump-bootloader") == b"data 512\r\n" + bytes(cpu.mem_read(backup + 16, 512))
+    assert command("dump-main-bootloader") == data_frame(bytes(cpu.mem_read(SPIFI + 16, 512)))
+    assert command("dump-bootloader") == data_frame(bytes(cpu.mem_read(backup + 16, 512)))
     cpu.mem_write(SPIFI + 24, b"\x03")
     check("app-11 bootloader reads with mocked ROM cipher",
           command("dump-main-bootloader") == b"error: image validation 0x00000204\r\n",
           "distinct main and backup payloads; invalid main tag rejected")
+
+    firmware = bytes(range(256)) * 446
+    cpu.mem_write(0x14030000, struct.pack("<4I", 223 << 16 | 0x25, 0, 0, 0) + firmware)
+    cpu.mem_write(0x14030000 + 0x1c000 - 64, struct.pack("<4sI", b"CODE", len(firmware) + 16))
+    check("app-11 maximum firmware dump CRC", command("dump-firmware") == data_frame(firmware),
+          "223 sectors in a single checked frame")
+    for variant, length in [(1, 128), (2, 64)]:
+        pages = bytes(range(length))
+        cpu.mem_write(0x141c0000, pages)
+        processed = bytearray(pages)
+        for offset in range(24, length, 64):
+            processed[offset:offset + 4] = struct.pack("<I", 76 if variant == 1 else 0)
+        assert command(f"dump-settings {variant}") == data_frame(pages + processed)
+    for name, arg, length in [("settings", 1, 128), ("settings", 2, 64), ("firmware", 513, 513),
+                              ("bootloader", 1, 1), ("update", 512, 512)]:
+        request = f"encode-{name} {arg}"
+        data = bytes([0x53]) * length
+        ready = f"ready {length}\r\n".encode()
+        for suffix in ("", " 0000000", " 0x123456", " 0000000g", " 00000000 extra"):
+            assert command(request + suffix).startswith(b"error:")
+        assert command(request + " 00000000") == ready
+        assert send(data, "codec_poll") == b"error: upload CRC mismatch\r\n"
+        assert command(f"{request} {zlib.crc32(data):08x}") == ready
+        response = send(data, "codec_poll")
+        size = length if name == "settings" else 16 + ((length + 511) & ~511)
+        assert response == data_frame(response[-size:]) and len(response) > size
+    check("app-11 codec integrity", True, "both settings layouts and all encoders; bad input rejected")
 
 
 def check_flash(binary, symbols, check, active):
@@ -395,22 +426,22 @@ def check_flash(binary, symbols, check, active):
 
     def command(line):
         outgoing.clear()
-        cpu.mem_write(0x10018000, line.encode() + b"\0")
-        cpu.reg_write(A.UC_ARM_REG_R0, 0x10018000)
+        cpu.mem_write(0x1001e000, line.encode() + b"\0")
+        cpu.reg_write(A.UC_ARM_REG_R0, 0x1001e000)
         call("handle")
         return bytes(outgoing)
 
-    def send(payload):
+    def send(payload, poll="slot_poll"):
         incoming.extend(payload)
         outgoing.clear()
         while incoming:
             before = len(incoming)
-            call("slot_poll")
+            call(poll)
             assert len(incoming) < before
         return bytes(outgoing)
 
     def new_session():
-        request = 0x10018100
+        request = 0x1001e100
         cpu.mem_write(request, struct.pack("<BBHHH", 0x41, 2, 0, 0, 8))
         incoming.extend(b"old payload")
         for stage in (1, 2, 3):
@@ -437,12 +468,15 @@ def check_flash(binary, symbols, check, active):
     new_session()
     assert not u32(cpu, symbols["rx" if active == BLAPP else "upload"])
     if active != BLAPP:
-        assert command("encode-update 16") == b"ready 16\r\n"
+        assert command("encode-update 16 00000000") == b"ready 16\r\n"
         new_session()
-        assert not u32(cpu, symbols["app3_receiving"])
+        assert not call("codec_poll")
     check(f"{stage_name} new USB session", not erased, "clears stale bytes, unlock and pending uploads")
 
     if active == BLAPP:
+        block = bytes(cpu.mem_read(active, BLOCK))
+        check("bootloader-app raw read CRC", command(f"read {active:x}") ==
+              f"data {BLOCK} {zlib.crc32(block):08x}\r\n".encode() + block, "64 KiB including padding")
         assert command(f"program {active:x} 0").startswith(b"error: boot")
         assert b"00ef4016" in command("flashinfo").lower()
         assert not flash.changes
@@ -460,7 +494,7 @@ def check_flash(binary, symbols, check, active):
         return
 
     assert command("flash-map") == f"active {active:08x} boot {SPIFI:08x} {BLMAIN:08x} {BLAPP:08x}\r\n".encode()
-    check_bootloader_reads(cpu, command, check)
+    check_codec(cpu, command, send, check)
     for invalid in ("1", "400000", "14400000", "ffffffff", "100000000", "80000000", "-1", "0x", "0 extra"):
         assert command(f"read {invalid}").startswith(b"error:")
         assert command(f"program {invalid} 0").startswith(b"error:")
@@ -480,7 +514,7 @@ def check_flash(binary, symbols, check, active):
     payload = bytes(range(256)) * 256
     crc = f"{zlib.crc32(payload):08x}"
     assert command("program 10000 0") == b"ready\r\n"
-    assert send(payload).startswith(b"error: CRC")
+    assert send(payload) == b"error: upload CRC mismatch\r\n"
     assert command("program 10000 0") == b"ready\r\n"
     send(payload[:127])
     now += 5000

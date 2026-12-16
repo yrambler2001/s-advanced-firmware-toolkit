@@ -4,7 +4,6 @@ import argparse
 from datetime import datetime
 import hashlib
 from pathlib import Path
-import re
 
 from usb_bulk import APP, BulkDevice
 
@@ -27,17 +26,8 @@ def main():
         output = Path(__file__).resolve().parent.parent / "output" / "app-6" / f"bootloader-{stamp}.bin"
     try:
         with BulkDevice(args.device, args.timeout, [APP]) as device:
-            device.write(f"encode-bootloader {len(data)}\n".encode())
-            reply = device.readline()
-            if reply != f"ready {len(data)}\r\n".encode():
-                raise ValueError(f"Unexpected response: {reply!r}")
-            device.write(data)
-            reply = device.readline()
-            match = re.fullmatch(rb"data ([0-9]+)\r\n", reply)
             size = 16 + ((len(data) + 511) & ~511)
-            if not match or int(match.group(1)) != size:
-                raise ValueError(f"Unexpected response: {reply!r}")
-            result = device.read(size)
+            result = device.download(f"encode-bootloader {len(data)}", size, data)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(result)
     except (OSError, ValueError) as exc:

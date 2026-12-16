@@ -1,6 +1,9 @@
 """USB bulk command stream for the LPC4330 bootloader and combined app."""
+import re
 import secrets
+import sys
 import time
+import zlib
 
 import usb.control
 import usb.core
@@ -11,6 +14,8 @@ BOOTLOADER = 0x4101
 APP = 0x4111
 DEVICES = {BOOTLOADER: "bootloader-app", APP: "app-11"}
 CHUNK = 16384
+MAX_ATTEMPTS = 3
+UPLOAD_MISMATCH = "error: upload CRC mismatch"
 
 
 def devices(products=DEVICES):
@@ -63,6 +68,74 @@ class BulkDevice:
 
     def close(self):
         usb.util.dispose_resources(self.device)
+
+    def resync(self):
+        self.close()
+        self._open(self.device)
+
+    def retry_read(self, request, operation):
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                return operation()
+            except OSError as exc:
+                if attempt == MAX_ATTEMPTS:
+                    raise
+                print(f"{request}: {exc}. Retrying ({attempt + 1}/{MAX_ATTEMPTS})", file=sys.stderr)
+                self.resync()
+
+    def reply(self, timeout=None, *, check=True):
+        reply = self.readline(timeout)
+        if not reply.endswith(b"\r\n"):
+            raise OSError("Expected a CRLF reply")
+        text = reply[:-2].decode(errors="replace")
+        if check and text.startswith("error:"):
+            if text == UPLOAD_MISMATCH:
+                raise OSError(text)
+            raise ValueError(text)
+        return text
+
+    def block_crc(self, addr):
+        request = f"crc {addr:08x}"
+
+        def receive():
+            self.write((request + "\n").encode())
+            match = re.fullmatch(r"crc ([0-9a-f]{8})", self.reply())
+            if not match:
+                raise OSError(f"{request}: invalid CRC reply")
+            return int(match[1], 16)
+
+        return self.retry_read(request, receive)
+
+    def download(self, request, expected_size=None, payload=None):
+        if "\n" in request or "\r" in request or not request.startswith(
+                "encode-" if payload is not None else ("read ", "dump-")):
+            raise ValueError("Expected a single read, dump or encode command")
+        if payload is not None:
+            request += f" {zlib.crc32(payload):08x}"
+
+        def receive():
+            self.write((request + "\n").encode())
+            if payload is not None:
+                if self.reply() != f"ready {len(payload)}":
+                    raise ValueError("Unexpected upload size")
+                self.write(payload)
+            header = self.reply()
+            if re.fullmatch(r"data [0-9]+", header):
+                raise ValueError("Missing transfer CRC32. Update the device app to 0.5 or newer.")
+            match = re.fullmatch(r"data ([0-9]+) ([0-9a-f]{8})", header)
+            if not match:
+                raise OSError("Invalid data header")
+            size = int(match[1])
+            if expected_size is not None and size != expected_size:
+                raise OSError(f"Expected {expected_size} bytes, got {size}")
+            if expected_size is None and (not 0 < size <= 0x20000 or size % 512):
+                raise OSError(f"Invalid image length: {size}")
+            data = self.read(size)
+            if zlib.crc32(data) != int(match[2], 16):
+                raise OSError(f"{request}: CRC mismatch")
+            return data
+
+        return self.retry_read(request, receive)
 
     def __enter__(self):
         return self

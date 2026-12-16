@@ -2,7 +2,10 @@
 
 class DeviceError extends Error {}
 class TransferTimeout extends Error {}
+class UploadMismatch extends DeviceError {}
+class ProtocolError extends Error {}
 
+const maxAttempts = 3;
 const vendorId = 0xcafe;
 const productId = 0x4111;
 const bootloaderProductId = 0x4101;
@@ -99,13 +102,16 @@ class WebUSBTransport {
         return this.port.productId;
     }
 
-    constructor(port) {
+    constructor(port, onOpen = () => {}) {
         this.port = port;
+        this.onOpen = onOpen;
+        this.generation = 0;
     }
 
     async open() {
         if (!this.port.opened) await this.port.open();
         if (!this.port.configuration) await this.port.selectConfiguration(1);
+        this.onOpen();
         const { interfaces } = this.port.configuration;
         const iface = interfaces[0];
         const endpoints = iface?.alternate.endpoints ?? [];
@@ -138,7 +144,9 @@ class WebUSBTransport {
     }
 
     async write(bytes) {
+        const generation = this.generation;
         for (let offset = 0; offset < bytes.length; offset += bulkSize) {
+            if (generation !== this.generation) throw new Error("USB upload cancelled.");
             const chunk = bytes.subarray(offset, offset + bulkSize);
             const result = await this.port.transferOut(1, chunk);
             if (result.status !== "ok" || result.bytesWritten !== chunk.length) {
@@ -148,6 +156,7 @@ class WebUSBTransport {
     }
 
     async close() {
+        ++this.generation;
         if (this.port.opened) await this.port.close();
     }
 }
@@ -175,6 +184,26 @@ class UsbSession {
         return this.transport.close();
     }
 
+    async resync() {
+        this.buffer = new Uint8Array();
+        await this.waitFor(this.close());
+        if (this.detached) throw new Error("USB device disconnected.");
+        await this.waitFor(this.transport.open());
+    }
+
+    async retryRead(command, operation) {
+        for (let attempt = 1; ; ++attempt) {
+            try {
+                return await operation();
+            } catch (error) {
+                if (attempt >= maxAttempts || this.detached || error instanceof ProtocolError ||
+                    (error instanceof DeviceError && !(error instanceof UploadMismatch))) throw error;
+                this.log("sys", `${command}: ${error.message} Retrying (${attempt + 1}/${maxAttempts}).`);
+                await this.resync();
+            }
+        }
+    }
+
     async waitFor(operation, timeoutMs = 30000) {
         let timer;
         const timeout = new Promise((resolve, reject) => {
@@ -194,15 +223,13 @@ class UsbSession {
 
     async fill() {
         if (this.buffer.length) return;
-        this.buffer = await this.waitFor(this.readNonempty());
+        const deadline = Date.now() + 30000;
+        do {
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) throw new TransferTimeout("USB transfer timed out.");
+            this.buffer = await this.waitFor(this.transport.read(), remaining);
+        } while (!this.buffer.length);
         this.traffic("rx", this.buffer.length);
-    }
-
-    async readNonempty() {
-        for (;;) {
-            const bytes = await this.transport.read();
-            if (bytes.length) return bytes;
-        }
     }
 
     async line(command = "") {
@@ -219,6 +246,7 @@ class UsbSession {
         if (bytes.pop() !== 13) throw new Error("Expected a CRLF line ending.");
         let reply = this.decoder.decode(new Uint8Array(bytes));
         if (!command.startsWith("echo ") && reply.startsWith("error:")) {
+            if (reply === "error: upload CRC mismatch") throw new UploadMismatch(reply);
             throw new DeviceError(reply.replace(/\bapp-11\b/g, "app"));
         }
         if (command === "version") reply = this.versionReply(reply);
@@ -231,22 +259,34 @@ class UsbSession {
         if (bytes.length > 128 || /[\r\n\0]/.test(command)) {
             throw new DeviceError("Use a single line of at most 127 UTF-8 bytes.");
         }
-        this.log("tx", command);
-        await this.write(bytes);
-        const first = await this.line(command);
-        if (command === "jtag-status" || command === "status") {
-            for (let index = 1; index < 4; index++) await this.line();
-        }
-        return first;
+        const send = async () => {
+            this.log("tx", command);
+            await this.write(bytes);
+            const first = await this.line(command);
+            if (command === "jtag-status" || command === "status") {
+                for (let index = 1; index < 4; index++) await this.line();
+            }
+            return first;
+        };
+        const readOnly = ["version", "ping", "uptime", "help", "flash-map", "flashinfo", "jtag-status", "status"];
+        return readOnly.includes(command) ? this.retryRead(command, send) : send();
     }
 
-    downloadSize(header, expectedSize) {
-        const match = /^data (\d+)$/.exec(header);
+    async receiveData(header, command, expectedSize) {
+        if (/^data \d+$/.test(header)) {
+            throw new ProtocolError("Missing transfer CRC32. Update the device app to 0.5 or newer.");
+        }
+        const match = /^data (\d+) ([0-9a-f]{8})$/.exec(header);
         const size = match && Number(match[1]);
         if (!size || (expectedSize ? size !== expectedSize : size > 0x20000 || size % 512)) {
-            throw new Error("Unexpected download size.");
+            throw new Error("Unexpected download size or CRC32 header.");
         }
-        return size;
+        const data = await this.readBytes(size, command);
+        if (crc32(data) !== match[2]) {
+            const where = command.startsWith("read ") ? `at 0x${command.slice(5)}` : `for ${command}`;
+            throw new Error(`CRC mismatch ${where}.`);
+        }
+        return data;
     }
 
     async readBytes(size, command) {
@@ -276,13 +316,8 @@ class UsbSession {
     async download(command, expectedSize) {
         const addr = command.startsWith("read ") ? command.slice(5) : null;
         if (!addr && !command.startsWith("dump-")) throw new DeviceError("Expected a read command.");
-        const header = await this.command(command);
-        const match = addr && /^data 65536 ([0-9a-f]{8})$/.exec(header);
-        if (addr && !match) throw new Error("Unexpected flash block header.");
-        const size = addr ? blockSize : this.downloadSize(header, expectedSize);
-        const data = await this.readBytes(size, command);
-        if (match && crc32(data) !== match[1]) throw new DeviceError(`Flash read CRC mismatch at 0x${addr}.`);
-        return data;
+        return this.retryRead(command, async () =>
+            this.receiveData(await this.command(command), command, addr ? blockSize : expectedSize));
     }
 
     async readBlock(value) {
@@ -291,10 +326,12 @@ class UsbSession {
     }
 
     async blockCrc(value) {
-        const reply = await this.command(`crc ${flashAddress(value)}`);
-        const match = /^crc ([0-9a-f]{8})$/.exec(reply);
-        if (!match) throw new Error("Unexpected flash CRC reply.");
-        return match[1];
+        const command = `crc ${flashAddress(value)}`;
+        return this.retryRead(command, async () => {
+            const match = /^crc ([0-9a-f]{8})$/.exec(await this.command(command));
+            if (!match) throw new Error("Unexpected flash CRC reply.");
+            return match[1];
+        });
     }
 
     async readFlash(progress = () => {}) {
@@ -310,7 +347,7 @@ class UsbSession {
 
 class Bootloader extends UsbSession {
     versionReply(reply) {
-        if (!reply.startsWith("bootloader-app ")) throw new Error("Expected a bootloader version reply.");
+        if (!reply.startsWith("bootloader-app ")) throw new ProtocolError("Expected a bootloader version reply.");
         return reply;
     }
 
@@ -324,17 +361,20 @@ class Bootloader extends UsbSession {
 
 class App11 extends UsbSession {
     versionReply(reply) {
-        if (!reply.startsWith("app-11 ")) throw new Error("Expected an app version reply.");
+        if (!reply.startsWith("app-11 ")) throw new ProtocolError("Expected an app version reply.");
         return reply.replace(/^app-11 /, "app ");
     }
 
     async upload(command, input, expectedSize) {
-        const header = await this.command(command);
-        if (header !== `ready ${input.length}`) throw new Error("Unexpected upload size.");
-        await this.write(input);
-        this.log("tx", `${input.length} bytes sent`);
-        const size = this.downloadSize(await this.line(), expectedSize);
-        return this.readBytes(size, command);
+        if (!command.startsWith("encode-")) throw new DeviceError("Expected an encode command.");
+        const request = `${command} ${crc32(input)}`;
+        return this.retryRead(command, async () => {
+            const header = await this.command(request);
+            if (header !== `ready ${input.length}`) throw new ProtocolError("Unexpected upload size.");
+            await this.write(input);
+            this.log("tx", `${input.length} bytes sent`);
+            return this.receiveData(await this.line(), command, expectedSize);
+        });
     }
 
     async flashMap() {
@@ -369,17 +409,45 @@ class App11 extends UsbSession {
     async #programBlock(layout, addr, data, crc) {
         if (addr === layout.active) throw new DeviceError("The running app block is read-only.");
         if (this.detached) throw new Error("Device disconnected before write.");
-        if (layout.boot.includes(addr) && !(await this.command("unlock")).startsWith("ok: unlocked:")) {
+        const boot = layout.boot.includes(addr);
+        if (boot && !(await this.command("unlock")).startsWith("ok: unlocked:")) {
             throw new Error("Boot block unlock failed.");
         }
-        if (await this.command(`program ${addr} ${crc}`) !== "ready") {
-            throw new Error("Expected ready before flash upload.");
+        let resyncNeeded = false;
+        for (let attempt = 1; ; ++attempt) {
+            if (await this.command(`program ${addr} ${crc}`) !== "ready") {
+                throw new Error("Expected ready before flash upload.");
+            }
+            try {
+                await this.write(data);
+                this.log("tx", `${data.length} bytes sent`);
+                const reply = await this.line();
+                if (reply !== `ok: wrote ${blockSize} bytes at 0x${addr}, crc ${crc}`) {
+                    throw new Error("Unexpected write acknowledgement.");
+                }
+            } catch (error) {
+                if (error instanceof UploadMismatch) {
+                    if (boot || attempt >= maxAttempts) {
+                        throw new DeviceError(`0x${addr}: upload CRC mismatch before erase. Confirm again to retry.`);
+                    }
+                    this.log("sys", `0x${addr}: upload CRC mismatch before erase. Retrying (${attempt + 1}/${maxAttempts}).`);
+                    continue;
+                }
+                if (error instanceof DeviceError) throw error;
+                this.log("sys", `0x${addr}: ${error.message} Checking flash without repeating the write.`);
+                resyncNeeded = true;
+            }
+            break;
         }
-        await this.write(data);
-        this.log("tx", `${data.length} bytes sent`);
-        const reply = await this.line();
-        if (reply !== `ok: wrote ${blockSize} bytes at 0x${addr}, crc ${crc}` || await this.blockCrc(addr) !== crc) {
-            throw new Error("Flash write verification failed. Read the block back before retrying.");
+        let actual;
+        try {
+            if (resyncNeeded) await this.resync();
+            actual = await this.blockCrc(addr);
+        } catch (error) {
+            throw new Error(`Write to 0x${addr} unconfirmed. Verify CRC ${crc} before retrying. ${error.message}`);
+        }
+        if (actual !== crc) {
+            throw new Error(`Flash write verification failed at 0x${addr}: expected ${crc}, got ${actual}. Check the block and confirm before retrying.`);
         }
         this.log("sys", `Verified 0x${addr} · CRC ${crc}.`);
     }

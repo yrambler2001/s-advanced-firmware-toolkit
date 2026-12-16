@@ -24,11 +24,9 @@ static int error(const char *message)
     return 0;
 }
 
-static bool number(const char **args, unsigned base, uint32_t *out)
+bool parse_number(const char **args, unsigned base, uint32_t *out)
 {
     const char *token = *args;
-    if (base == 16 && token[0] == '0' && (token[1] == 'x' || token[1] == 'X'))
-        token += 2;
     uint32_t value = 0;
     unsigned digits = 0;
     while (*token && *token != ' ') {
@@ -47,10 +45,18 @@ static bool number(const char **args, unsigned base, uint32_t *out)
     return true;
 }
 
+static bool parse_hex(const char **args, uint32_t *out)
+{
+    const char *token = *args;
+    if (token[0] == '0' && (token[1] == 'x' || token[1] == 'X'))
+        *args += 2;
+    return parse_number(args, 16, out);
+}
+
 static uint32_t slot_address(const char **args)
 {
     uint32_t value;
-    if (!number(args, 16, &value)) return 0;
+    if (!parse_hex(args, &value)) return 0;
     if (value < SPIFI_SIZE) value += SPIFI_BASE;
     return flash_block_valid(value) ? value : 0;
 }
@@ -94,10 +100,13 @@ int slot_command(const char *cmd)
     if (read || checksum) {
         if (*args) return error("expected one slot");
         const void *data = (const void *)addr;
-        usb_put(read ? "data 65536 " : "crc ");
-        usb_put_hex32(crc32(data, FLASH_BLOCK));
-        usb_put("\r\n");
-        if (read) usb_write(data, FLASH_BLOCK);
+        if (read) {
+            usb_send_data(data, FLASH_BLOCK);
+        } else {
+            usb_put("crc ");
+            usb_put_hex32(crc32(data, FLASH_BLOCK));
+            usb_put("\r\n");
+        }
         usb_flush();
         return 0;
     }
@@ -106,10 +115,10 @@ int slot_command(const char *cmd)
         return error("boot block: send unlock right before program");
     uint32_t length = FLASH_BLOCK, crc;
     if (!primary && *args++ != ' ') return error("missing upload arguments");
-    if (!raw && (!number(&args, 10, &length) || length < 8 || length > FLASH_BLOCK ||
+    if (!raw && (!parse_number(&args, 10, &length) || length < 8 || length > FLASH_BLOCK ||
                  *args++ != ' '))
         return error("expected image length 8..65536 and CRC32");
-    if (!number(&args, 16, &crc) || *args) return error("expected CRC32 in hex");
+    if (!parse_hex(&args, &crc) || *args) return error("expected CRC32 in hex");
     upload.addr = addr;
     upload.length = length;
     upload.crc = crc;
@@ -124,7 +133,7 @@ int slot_command(const char *cmd)
 static void finish_upload(void)
 {
     if (crc32(block, upload.length) != upload.crc) {
-        error("CRC mismatch");
+        error("upload CRC mismatch");
         return;
     }
     if (!upload.raw) {

@@ -3,10 +3,8 @@
 #include <stdint.h>
 #include <string.h>
 #include "tusb.h"
-#include "clock.h"
-#include "usb_command.h"
+#include "codec.h"
 
-#define MAX_INPUT 65024u
 #define BLOCK_SIZE 16u
 #define CHUNK_SIZE 512u
 #define ROM_AES_PTR (*(volatile uint32_t *)0x10400108u)
@@ -25,9 +23,7 @@ struct rom_aes {
     uint32_t (*operate)(uint8_t *, uint8_t *, uint32_t);
 };
 
-extern uint8_t image[65040];
 #define payload (image + BLOCK_SIZE)
-static uint32_t expected;
 
 static const struct rom_aes *get_aes(void)
 {
@@ -58,7 +54,7 @@ static bool begin_aes(const struct rom_aes *aes, unsigned mode, bool zero_iv)
 }
 
 /* Match fw_image_encrypt_and_mac: each chunk restarts with the IC IV. */
-static bool encode_image(uint32_t input_length, uint32_t body_size)
+bool encode_update(uint32_t input_length, uint32_t body_size)
 {
     const struct rom_aes *aes = get_aes();
     _Alignas(4) uint8_t mac[BLOCK_SIZE] = {0};
@@ -97,67 +93,5 @@ static bool encode_image(uint32_t input_length, uint32_t body_size)
     if (!begin_aes(aes, 2, true) || aes->operate(image, header, 1))
         return false;
     return true;
-}
-static uint32_t received;
-static uint32_t last_rx;
-int app3_receiving;
-
-int app3_handle(char *cmd)
-{
-    if (strncmp(cmd, "encode-update ", 14) == 0) {
-        const char *p = cmd + 14;
-        uint32_t len = 0;
-        if (!*p) goto bad_length;
-        for (; *p; ++p) {
-            if (*p < '0' || *p > '9' || len > MAX_INPUT / 10u)
-                goto bad_length;
-            len = len * 10u + (uint32_t)(*p - '0');
-            if (len > MAX_INPUT) goto bad_length;
-        }
-        if (!len) goto bad_length;
-        expected = len;
-        received = 0;
-        last_rx = millis();
-        app3_receiving = 1;
-        usb_put("ready ");
-        usb_put_u32(len);
-        usb_put("\r\n");
-        usb_flush();
-        return 1;
-    }
-    if (!usb_common_command(cmd))
-        usb_unknown(cmd);
-    return 0;
-bad_length:
-    usb_put("error: length must be 1..65024\r\n");
-    usb_flush();
-    return 0;
-}
-
-void app3_poll_payload(void)
-{
-    uint32_t n = tud_vendor_read(payload + received, expected - received);
-    received += n;
-    if (n)
-        last_rx = millis();
-
-    if (received == expected) {
-        app3_receiving = 0;
-        uint32_t padded = (expected + CHUNK_SIZE - 1u) & ~(CHUNK_SIZE - 1u);
-        if (!encode_image(expected, padded)) {
-            usb_put("error: AES encoding failed\r\n");
-            usb_flush();
-            return;
-        }
-        usb_put("data ");
-        usb_put_u32(padded + BLOCK_SIZE);
-        usb_put("\r\n");
-        usb_write(image, padded + BLOCK_SIZE);
-        usb_flush();
-    } else if (millis() - last_rx >= 5000 || !usb_connected()) {
-        app3_receiving = 0;
-        usb_put("error: payload timeout\r\n");
-        usb_flush();
-    }
 }
 

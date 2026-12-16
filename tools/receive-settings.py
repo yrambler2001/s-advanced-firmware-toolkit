@@ -27,11 +27,7 @@ def main():
     transfer_length = length * 2
     try:
         with BulkDevice(args.device, args.timeout, [APP]) as device:
-            device.write(f"dump-settings {args.variant}\n".encode())
-            reply = device.readline()
-            if reply != f"data {transfer_length}\r\n".encode():
-                raise ValueError(f"Unexpected response: {reply!r}")
-            data = device.read(transfer_length)
+            data = device.download(f"dump-settings {args.variant}", transfer_length)
         output.parent.mkdir(parents=True, exist_ok=True)
         decoded_path.write_bytes(data[:length])
         processed_path.write_bytes(data[length:])

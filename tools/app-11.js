@@ -121,15 +121,15 @@ async function main(args, binding, print = console.log) {
     const input = command.input == null ? null : await openAsBlob(command.input);
     const board = matches[0];
     const port = await binding.WebUSBDevice.createInstance(board, false);
-    const transport = new WebUSBTransport(port);
+    const transport = new WebUSBTransport(port, () => {
+        for (const endpoint of board.interface(0).endpoints) endpoint.timeout = 25000;
+    });
     const Session = board.deviceDescriptor.idProduct === bootloaderProductId ? Bootloader : App11;
     let showReplies = false;
     const device = new Session(transport, (kind, line) => {
-        if (showReplies && (kind === "rx" || kind === "sys")) print(line);
+        if (kind === "sys" || (showReplies && kind === "rx")) print(line);
     }, () => {});
     try {
-        await port.open();
-        for (const endpoint of board.interface(0).endpoints) endpoint.timeout = 25000;
         const version = await device.open();
         if (command.text === "version") return print(version);
         if (command.text) {

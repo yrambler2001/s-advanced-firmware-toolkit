@@ -26,7 +26,7 @@ import time
 import zlib
 from pathlib import Path
 
-from usb_bulk import BulkDevice, DEVICES, address, devices
+from usb_bulk import BulkDevice, DEVICES, MAX_ATTEMPTS, UPLOAD_MISMATCH, address, devices
 
 BLOCK = 0x10000
 SPIFI = 0x14000000
@@ -45,25 +45,28 @@ class Fail(Exception):
     pass
 
 
-def readline(device, timeout):
-    return device.readline(timeout).decode(errors="replace").rstrip("\r\n")
-
-
 def command(device, cmd, timeout=2):
-    device.write(cmd.encode() + b"\n")
-    return readline(device, timeout)
+    match = re.fullmatch(r"crc (?:0[xX])?([0-9a-fA-F]{1,8})", cmd)
+    if match:
+        return f"crc {device.block_crc(int(match[1], 16)):08x}"
+
+    def send():
+        device.write(cmd.encode() + b"\n")
+        reply = device.reply(timeout, check=False)
+        if cmd in ("status", "jtag-status") and not reply.startswith("error:"):
+            return "\n".join([reply] + [device.reply(timeout) for _ in range(3)])
+        return reply
+
+    if cmd in ("version", "ping", "uptime", "help", "flash-map", "flashinfo", "status", "jtag-status"):
+        return device.retry_read(cmd, send)
+    return send()
 
 
 def upload(device, path):
-    data = open(path, "rb").read()
+    data = Path(path).read_bytes()
     if not 8 <= len(data) <= SLOT_SIZE:
         return f"error: {path} is {len(data)} bytes, must be 8..{SLOT_SIZE}"
-    crc = zlib.crc32(data) & 0xFFFFFFFF
-    reply = command(device, f"write {len(data)} {crc:08x}")
-    if reply != "ready":
-        return reply
-    device.write(data)
-    return readline(device, 30)            # erase + program can take a few seconds
+    return write_verified(device, LAYOUT["APP_SLOT_BASE"], data, primary=True)
 
 
 # ---- Whole-block access -----------------------------------------------------
@@ -81,28 +84,60 @@ def flash_address(addr):
     return SPIFI + addr if 0 <= addr < LAYOUT["SPIFI_SIZE"] else addr
 
 
-def block_crc(device, addr):
-    reply = command(device, f"crc {addr:08x}", 5)
-    f = reply.split()
-    if len(f) != 2 or f[0] != "crc":
-        raise Fail(f"crc 0x{addr:08X}: {reply}")
-    return int(f[1], 16)
+def write_verified(dev, addr, data, primary=False):
+    crc = zlib.crc32(data)
+    expected = zlib.crc32(data.ljust(BLOCK, b"\xff"))
+    request = f"write {len(data)} {crc:08x}" if primary else f"program {addr:08x} {crc:08x}"
+    protected = addr in BOOT_BLOCKS
+    self_update = addr == BLAPP and dev.name == "bootloader-app"
+    success = f"ok: wrote {len(data)} bytes at 0x{addr:08x}, crc {crc:08x}"
+    ack = f"ok: writing bootloader-app, then reset: 0x{addr:08x}" if self_update else success
+    resync_needed = False
+    if protected:
+        reply = command(dev, "unlock")
+        if not reply.startswith("ok: unlocked:"):
+            raise Fail(f"unlock: {reply}")
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        reply = command(dev, request)
+        if reply != "ready":
+            raise Fail(f"{request}: expected ready, got {reply}")
+        try:
+            dev.write(data)
+            reply = dev.reply(30, check=False)
+            if reply != ack and not reply.startswith("error:"):
+                raise OSError("Unexpected write acknowledgement")
+        except OSError as exc:
+            print(f"{request}: {exc}. Checking flash without repeating the write.", file=sys.stderr)
+            resync_needed = True
+            break
+        if reply == UPLOAD_MISMATCH:
+            if protected or attempt == MAX_ATTEMPTS:
+                raise Fail(f"{request}: upload CRC mismatch before erase. Confirm again to retry.")
+            print(f"{request}: upload CRC mismatch before erase. Retrying ({attempt + 1}/{MAX_ATTEMPTS})",
+                  file=sys.stderr)
+            continue
+        if reply != ack:
+            raise Fail(f"{request}: {reply}")
+        break
+    try:
+        if self_update:
+            dev.wait_for_reset()
+        elif resync_needed:
+            dev.resync()
+        actual = dev.block_crc(addr)
+    except (OSError, ValueError) as exc:
+        raise OSError(f"Write to 0x{addr:08X} unconfirmed. Verify CRC {expected:08x} before retrying. {exc}") from exc
+    if actual != expected:
+        raise Fail(f"0x{addr:08X}: flash verification failed: expected {expected:08x}, got {actual:08x}. "
+                   "Check the block and confirm before retrying.")
+    return success
 
 
 def read_flash(dev, addr, length):
     addr = flash_address(addr)
     check_range(addr, length)
-    out = bytearray()
-    for a in range(addr, addr + length, BLOCK):
-        head = command(dev, f"read {a:08x}", 5)
-        f = head.split()
-        if len(f) != 3 or f[0] != "data" or f[1] != str(BLOCK):
-            raise Fail(f"read 0x{a:08X}: {head}")
-        data = dev.read(BLOCK)
-        if zlib.crc32(data) != int(f[2], 16):
-            raise Fail(f"read 0x{a:08X}: crc mismatch")
-        out += data
-    return bytes(out)
+    return b"".join(dev.download(f"read {block:08x}", BLOCK)
+                    for block in range(addr, addr + length, BLOCK))
 
 
 def flash(dev, data, addr, unlock, log=print):
@@ -116,7 +151,7 @@ def flash(dev, data, addr, unlock, log=print):
     check_range(addr, len(data))
     blocks = [(addr + o, data[o:o + BLOCK]) for o in range(0, len(data), BLOCK)]
 
-    todo = [(a, b) for a, b in blocks if block_crc(dev, a) != zlib.crc32(b)]
+    todo = [(a, b) for a, b in blocks if dev.block_crc(a) != zlib.crc32(b)]
     if todo and command(dev, "version").startswith("app-11 "):
         layout = command(dev, "flash-map").split()
         if len(layout) != 6 or layout[0] != "active" or layout[2] != "boot":
@@ -135,26 +170,8 @@ def flash(dev, data, addr, unlock, log=print):
     t0 = time.monotonic()
     for a, b in todo:
         name = f" ({BOOT_BLOCKS[a]})" if a in BOOT_BLOCKS else ""
-        if a in BOOT_BLOCKS:
-            reply = command(dev, "unlock")
-            if not reply.startswith("ok"):
-                raise Fail(f"unlock: {reply}")
-        crc = zlib.crc32(b)
-        reply = command(dev, f"program {a:08x} {crc:08x}")
-        if reply != "ready":
-            raise Fail(f"program 0x{a:08X}: {reply}")
-        dev.write(b)
-        reply = readline(dev, 30)
-        if not reply.startswith("ok"):
-            raise Fail(f"program 0x{a:08X}: {reply}")
-        if a == BLAPP and reply.startswith("ok: writing bootloader-app, then reset:"):
-            log(f"0x{a:08X}{name}: sent, the chip writes it and resets ...")
-            dev.wait_for_reset()
-            if block_crc(dev, a) != crc:
-                raise Fail(f"0x{a:08X}{name}: doesn't match after the reset")
-            log(f"0x{a:08X}{name}: written, bootloader-app is back")
-        else:
-            log(f"0x{a:08X}{name}: written")
+        write_verified(dev, a, b)
+        log(f"0x{a:08X}{name}: written and verified")
     if todo:
         log(f"done in {time.monotonic() - t0:.1f} s")
 

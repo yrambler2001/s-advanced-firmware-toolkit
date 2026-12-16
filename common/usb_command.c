@@ -19,7 +19,20 @@ static uint32_t line_len;
 static int overflow;
 
 #if CFG_TUD_VENDOR
+#include "../bootloader-app/flash.h"
+
 static bool cancelled;
+
+void usb_send_data(const void *data, uint32_t length)
+{
+    uint32_t crc = crc32(data, length);
+    usb_put("data ");
+    usb_put_u32(length);
+    usb_put(" ");
+    usb_put_hex32(crc);
+    usb_put("\r\n");
+    usb_write(data, length);
+}
 
 bool usb_connected(void)
 {
