@@ -7,7 +7,6 @@
     "app-11": "node tools/app-11.js"
   },
   "dependencies": {
-    "@serialport/bindings-cpp": "13.0.0",
     "usb": "2.18.0"
   }
 }

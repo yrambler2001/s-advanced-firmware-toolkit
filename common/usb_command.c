@@ -6,7 +6,7 @@
 #include "app_config.h"
 #include "boot_common.h"
 #include "clock.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #define LINE_MAX        128
 #define USB0_USBCMD     (*(volatile uint32_t *)0x40006140u)   /* ChipIdea USBCMD */
@@ -15,7 +15,37 @@
 
 extern const char __app_start[];       /* app.ld: where this image is linked */
 
-void usbcdc_start(void)
+static uint32_t line_len;
+static int overflow;
+
+#if CFG_TUD_VENDOR
+static bool cancelled;
+
+bool usb_connected(void)
+{
+    return !cancelled && tud_vendor_mounted();
+}
+
+void usb_reset_session(void)
+{
+    cancelled = true;
+    line_len = 0;
+    overflow = 0;
+    usb_cancel_command();
+}
+
+void tud_mount_cb(void)
+{
+    usb_reset_session();
+}
+
+void tud_umount_cb(void)
+{
+    usb_reset_session();
+}
+#endif
+
+void usb_start(void)
 {
     clock_init();       /* 96 MHz CPU, 480 MHz USB PLL, USB0 PHY on */
     systick_init();
@@ -27,7 +57,7 @@ void usbcdc_start(void)
     tusb_init(0, &dev_init);
 }
 
-void usbcdc_idle(void)
+void usb_idle(void)
 {
     /* With interrupts masked, an event that arrives after the check still
      * wakes WFI, so nothing is missed. */
@@ -37,19 +67,19 @@ void usbcdc_idle(void)
     __asm volatile("cpsie i" ::: "memory");
 }
 
-void usbcdc_service_for(uint32_t ms)
+void usb_service_for(uint32_t ms)
 {
     uint32_t t0 = millis();
     while (millis() - t0 < ms) {
         tud_task();
-        usbcdc_idle();
+        usb_idle();
     }
 }
 
-void usbcdc_stop(void)
+void usb_stop(void)
 {
     tud_disconnect();               /* pull-up off: the host sees a detach */
-    usbcdc_service_for(50);
+    usb_service_for(50);
     tud_deinit(0);                  /* interrupts off, controller stopped  */
     USB0_USBCMD &= ~USBCMD_RS;
     USB0_USBCMD |= USBCMD_RST;      /* controller back to reset state      */
@@ -59,9 +89,28 @@ void usbcdc_stop(void)
 
 /* ---- Output ----------------------------------------------------------- */
 
-void usbcdc_write(const void *data, uint32_t len)
+void usb_write(const void *data, uint32_t len)
 {
     const uint8_t *p = data;
+#if CFG_TUD_VENDOR
+    uint32_t last_tx = millis();
+    while (len && usb_connected()) {
+        uint32_t count = len < CFG_TUD_VENDOR_TX_BUFSIZE ? len : CFG_TUD_VENDOR_TX_BUFSIZE;
+        uint32_t sent = tud_vendor_write(p, count);
+        p += sent;
+        len -= sent;
+        if (sent) last_tx = millis();
+        else if (millis() - last_tx >= 5000u) {
+            tud_vendor_write_clear();
+            usb_reset_session();
+            return;
+        }
+        if (len) {
+            tud_vendor_write_flush();
+            tud_task();
+        }
+    }
+#else
     while (len) {
         /* TinyUSB truncates the count to 16 bits (65536 -> 0): hand it
          * pieces no bigger than its FIFO. */
@@ -76,14 +125,15 @@ void usbcdc_write(const void *data, uint32_t len)
                 return;
         }
     }
+#endif
 }
 
-void usbcdc_put(const char *s)
+void usb_put(const char *s)
 {
-    usbcdc_write(s, (uint32_t)strlen(s));
+    usb_write(s, (uint32_t)strlen(s));
 }
 
-void usbcdc_put_u32(uint32_t v)
+void usb_put_u32(uint32_t v)
 {
     char buf[11];
     char *p = buf + sizeof buf;
@@ -92,10 +142,10 @@ void usbcdc_put_u32(uint32_t v)
         *--p = (char)('0' + v % 10u);
         v /= 10u;
     } while (v);
-    usbcdc_put(p);
+    usb_put(p);
 }
 
-void usbcdc_put_hex32(uint32_t v)
+void usb_put_hex32(uint32_t v)
 {
     char buf[9];
     for (int i = 7; i >= 0; i--) {
@@ -103,39 +153,46 @@ void usbcdc_put_hex32(uint32_t v)
         v >>= 4;
     }
     buf[8] = '\0';
-    usbcdc_put(buf);
+    usb_put(buf);
 }
 
-void usbcdc_flush(void)
+void usb_flush(void)
 {
+#if CFG_TUD_VENDOR
+    if (usb_connected()) tud_vendor_write_flush();
+#else
     tud_cdc_write_flush();
+#endif
 }
 
 /* ---- Input ------------------------------------------------------------ */
 
-void usbcdc_poll_lines(int (*handle)(char *line))
+void usb_poll_lines(int (*handle)(char *line))
 {
     static char line[LINE_MAX];
-    static uint32_t len;
-    static int overflow;
-
+#if CFG_TUD_VENDOR
+    cancelled = false;
+    char c;
+    while (usb_connected() && tud_vendor_read(&c, 1)) {
+#else
     while (tud_cdc_available()) {
         char c = (char)tud_cdc_read_char();
+#endif
         if (c == '\r' || c == '\n') {
             int stop = 0;
             if (overflow) {
-                usbcdc_put("error: line too long\r\n");
-                usbcdc_flush();
-            } else if (len) {
-                line[len] = '\0';
+                usb_put("error: line too long\r\n");
+                usb_flush();
+            } else if (line_len) {
+                line[line_len] = '\0';
                 stop = handle(line);
             }
-            len = 0;
+            line_len = 0;
             overflow = 0;
             if (stop)
                 return;
-        } else if (len < LINE_MAX - 1) {
-            line[len++] = c;
+        } else if (line_len < LINE_MAX - 1) {
+            line[line_len++] = c;
         } else {
             overflow = 1;
         }
@@ -144,38 +201,38 @@ void usbcdc_poll_lines(int (*handle)(char *line))
 
 /* ---- Common commands -------------------------------------------------- */
 
-int usbcdc_common_command(const char *cmd)
+int usb_common_command(const char *cmd)
 {
     if (strcmp(cmd, "ping") == 0) {
-        usbcdc_put("pong\r\n");
+        usb_put("pong\r\n");
     } else if (strcmp(cmd, "version") == 0) {
-        usbcdc_put(FW_NAME " " FW_VERSION ", running at 0x");
-        usbcdc_put_hex32((uint32_t)__app_start);
-        usbcdc_put("\r\n");
+        usb_put(FW_NAME " " FW_VERSION ", running at 0x");
+        usb_put_hex32((uint32_t)__app_start);
+        usb_put("\r\n");
     } else if (strcmp(cmd, "uptime") == 0) {
-        usbcdc_put_u32(millis());
-        usbcdc_put(" ms\r\n");
+        usb_put_u32(millis());
+        usb_put(" ms\r\n");
     } else if (strcmp(cmd, "echo") == 0 || strncmp(cmd, "echo ", 5) == 0) {
-        usbcdc_put(cmd[4] ? cmd + 5 : "");
-        usbcdc_put("\r\n");
+        usb_put(cmd[4] ? cmd + 5 : "");
+        usb_put("\r\n");
     } else if (strcmp(cmd, "reset") == 0) {
-        usbcdc_put("ok: resetting\r\n");
-        usbcdc_flush();
-        usbcdc_service_for(50);
+        usb_put("ok: resetting\r\n");
+        usb_flush();
+        usb_service_for(50);
         chip_reset();               /* boot chain restarts in bootloader-app */
     } else {
         return 0;
     }
-    usbcdc_flush();
+    usb_flush();
     return 1;
 }
 
-void usbcdc_unknown(const char *cmd)
+void usb_unknown(const char *cmd)
 {
-    usbcdc_put("error: unknown command '");
-    usbcdc_put(cmd);
-    usbcdc_put("', try help\r\n");
-    usbcdc_flush();
+    usb_put("error: unknown command '");
+    usb_put(cmd);
+    usb_put("', try help\r\n");
+    usb_flush();
 }
 
 /* ---- TinyUSB hooks ---------------------------------------------------- */

@@ -4,16 +4,16 @@
 const { existsSync, openAsBlob, writeFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const { parseArgs } = require("node:util");
-const { App11, vendorId, productId, flashAddress } = require("./app-11/serial.js");
+const { App11, Bootloader, WebUSBTransport, vendorId, productId, bootloaderProductId, flashAddress } = require("./app-11/usb.js");
 
-const usage = `Usage: npm run --silent app -- [--port PATH] COMMAND [ARGS]
+const usage = `Usage: npm run --silent app -- [--device BUS:ADDRESS] COMMAND [ARGS]
        npm run --silent app -- --list
 
   ping | version | uptime | help | jtag-status | status
   echo TEXT
   dump-firmware OUTPUT
   dump-bootloader OUTPUT             Decode backed-up bootloader (0x143f0000)
-  dump-main-bootloader OUTPUT        Decode main bootloader (0x14000000, app 0.3+)
+  dump-main-bootloader OUTPUT        Decode main bootloader (0x14000000)
   dump-settings 1|2 DECODED_OUTPUT PROCESSED_OUTPUT
   encode-firmware INPUT OUTPUT
   encode-bootloader INPUT OUTPUT
@@ -27,60 +27,32 @@ const usage = `Usage: npm run --silent app -- [--port PATH] COMMAND [ARGS]
   boot-firmware --yes
   reset --yes
 
-  -p, --port PATH   Use a specific serial port instead of detecting cafe:4011
-  -l, --list        List serial ports without opening them
+  flashinfo | start-app --yes         Bootloader only
+
+  -d, --device BUS:ADDRESS  Select a specific USB device from --list
+  -l, --list                List USB bootloaders and apps without opening them
   -y, --yes         Confirm flash write, boot or reset
       --unlock      Also allow a boot block write (can disable USB recovery)
   -h, --help        Show this help without a device
 
 ADDR is a hex offset 0x000000..0x3f0000 or CPU address 0x14000000..0x143f0000
 aligned to 0x10000. The running app block is read-only.
-Start the app first. Output files must not already exist.`;
+Output files must not already exist.`;
 
-class NodeSerialTransport {
-    constructor(binding, path) {
-        this.binding = binding;
-        this.path = path;
-        this.buffer = Buffer.alloc(16384);
-    }
-
-    async open() {
-        // The serial API requires baudRate, but the app ignores it.
-        // USB bulk transfers handle backpressure; DTR signals a connected host.
-        this.port = await this.binding.open({ path: this.path, baudRate: 9600 });
-        await this.port.set({ dtr: true, rts: false });
-    }
-
-    async read() {
-        const { bytesRead } = await this.port.read(this.buffer, 0, this.buffer.length);
-        if (!bytesRead) throw new Error("Device disconnected during transfer.");
-        return this.buffer.subarray(0, bytesRead);
-    }
-
-    write(bytes) {
-        return this.port.write(Buffer.from(bytes));
-    }
-
-    async close() {
-        if (this.port?.isOpen) await this.port.close();
-    }
+function devices(binding) {
+    return binding.getDeviceList().filter(({ deviceDescriptor: descriptor }) =>
+        descriptor.idVendor === vendorId && [productId, bootloaderProductId].includes(descriptor.idProduct));
 }
 
-async function detectPort(binding) {
-    const matches = (await binding.list()).filter(port =>
-        parseInt(port.vendorId, 16) === vendorId && parseInt(port.productId, 16) === productId);
-    if (!matches.length) throw new Error("No app device (cafe:4011) found. Start the app or specify --port PATH.");
-    if (matches.length > 1) {
-        throw new Error("Multiple app devices. Use --port with one of: " + matches.map(port => port.path).join(", "));
-    }
-    return matches[0].path;
+function address(device) {
+    return `${device.busNumber}:${device.deviceAddress}`;
 }
 
 function parseCommand([command, ...args], confirmed) {
     if (command === "echo") return { text: [command, ...args].join(" ") };
-    if (["ping", "version", "uptime", "help", "jtag-status", "status", "reset", "boot-firmware", "flash-map"].includes(command)) {
+    if (["ping", "version", "uptime", "help", "jtag-status", "status", "reset", "boot-firmware", "flash-map", "flashinfo", "start-app"].includes(command)) {
         if (args.length) throw new Error(`${command} takes no arguments.`);
-        if (!confirmed && ["reset", "boot-firmware"].includes(command)) {
+        if (!confirmed && ["reset", "boot-firmware", "start-app"].includes(command)) {
             throw new Error(`Run ${command} with --yes to confirm disconnection.`);
         }
         return { text: command };
@@ -121,7 +93,7 @@ async function main(args, binding, print = console.log) {
     const { values, positionals } = parseArgs({
         args, allowPositionals: true,
         options: {
-            port: { type: "string", short: "p" },
+            device: { type: "string", short: "d" },
             list: { type: "boolean", short: "l" },
             yes: { type: "boolean", short: "y" },
             unlock: { type: "boolean" },
@@ -130,25 +102,40 @@ async function main(args, binding, print = console.log) {
     });
     if (values.help || (!values.list && !positionals.length)) return print(usage);
     const command = values.list ? null : parseCommand(positionals, values.yes);
-    binding ??= require("@serialport/bindings-cpp").autoDetect();
+    binding ??= require("usb");
+    const boards = devices(binding);
     if (values.list) {
-        for (const port of await binding.list()) {
-            print(`${port.path}\t${port.vendorId ?? "----"}:${port.productId ?? "----"}`);
+        for (const board of boards) {
+            const pid = board.deviceDescriptor.idProduct;
+            print(`${address(board)}\tcafe:${pid.toString(16)}\t${pid === productId ? "app" : "bootloader"}`);
         }
         return;
     }
+    const bootOnly = ["start-app", "flashinfo"].includes(command.text);
+    const either = ["ping", "version", "uptime", "help", "reset", "echo"].includes(positionals[0]) ||
+        (command.addr && !command.input) || command.target === "flash";
+    const matches = boards.filter(board => (!values.device || values.device === address(board)) &&
+        (either || board.deviceDescriptor.idProduct === (bootOnly ? bootloaderProductId : productId)));
+    if (!matches.length) throw new Error("No matching USB device. Check --list and the installed firmware.");
+    if (matches.length > 1) throw new Error("Multiple USB devices. Use --device with one of: " + matches.map(address).join(", "));
     const input = command.input == null ? null : await openAsBlob(command.input);
-    const transport = new NodeSerialTransport(binding, values.port ?? await detectPort(binding));
+    const board = matches[0];
+    const port = await binding.WebUSBDevice.createInstance(board, false);
+    const transport = new WebUSBTransport(port);
+    const Session = board.deviceDescriptor.idProduct === bootloaderProductId ? Bootloader : App11;
     let showReplies = false;
-    const device = new App11(transport, (kind, line) => {
+    const device = new Session(transport, (kind, line) => {
         if (showReplies && (kind === "rx" || kind === "sys")) print(line);
     }, () => {});
     try {
+        await port.open();
+        for (const endpoint of board.interface(0).endpoints) endpoint.timeout = 25000;
         const version = await device.open();
         if (command.text === "version") return print(version);
         if (command.text) {
             showReplies = true;
-            await device.command(command.text);
+            if (command.text === "start-app") await device.startApp();
+            else await device.command(command.text);
             return;
         }
         if (command.addr && input) {
@@ -160,7 +147,8 @@ async function main(args, binding, print = console.log) {
             return;
         }
         if (command.addr && !command.outputs) return print("crc " + await device.blockCrc(command.addr));
-        const files = command.addr ? await device.readBlock(command.addr)
+        const files = command.target === "flash" ? [["flash", await device.readFlash()]]
+            : command.addr ? await device.readBlock(command.addr)
             : input ? await device.encode(command.target, input) : await device.dump(command.target);
         for (const [index, [, data]] of files.entries()) {
             const path = command.outputs[index];

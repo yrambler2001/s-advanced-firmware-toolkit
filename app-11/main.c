@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "tusb.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 #include "clock.h"
 #include "boot_common.h"
 #include "slots.h"
@@ -36,10 +36,10 @@ static void boot_firmware(void)
 
 static void show_value(const char *label, uint32_t value)
 {
-    usbcdc_put(label);
-    usbcdc_put(" 0x");
-    usbcdc_put_hex32(value);
-    usbcdc_put("\r\n");
+    usb_put(label);
+    usb_put(" 0x");
+    usb_put_hex32(value);
+    usb_put("\r\n");
 }
 
 static int handle(char *cmd)
@@ -47,9 +47,10 @@ static int handle(char *cmd)
     int result = slot_command(cmd);
     if (result >= 0) return result;
     if (strcmp(cmd, "boot-firmware") == 0) {
-        usbcdc_put("ok: booting firmware\r\n");
-        usbcdc_flush();
-        usbcdc_stop();
+        usb_put("ok: booting firmware\r\n");
+        usb_flush();
+        usb_service_for(50);
+        usb_stop();
         __asm volatile("cpsid i" ::: "memory");
         BC_SYST_CSR = 0;
         for (unsigned index = 0; index < 8; ++index) {
@@ -60,7 +61,7 @@ static int handle(char *cmd)
         clock_deinit();
         boot_firmware();
     } else if (strcmp(cmd, "help") == 0) {
-        usbcdc_put("commands: ping, version, uptime, echo <text>, reset, help, "
+        usb_put("commands: ping, version, uptime, echo <text>, reset, help, "
                    "boot-firmware, dump-bootloader, dump-main-bootloader, dump-firmware, "
                    "encode-update <length>, encode-bootloader <length>, "
                    "encode-firmware <length>, dump-settings <1|2>, "
@@ -87,11 +88,17 @@ static int handle(char *cmd)
         return app8_handle(cmd);
     } else if (strcmp(cmd, "encode-settings 1") == 0 || strcmp(cmd, "encode-settings 2") == 0) {
         return app9_handle(cmd);
-    } else if (!usbcdc_common_command(cmd)) {
-        usbcdc_unknown(cmd);
+    } else if (!usb_common_command(cmd)) {
+        usb_unknown(cmd);
     }
-    usbcdc_flush();
+    usb_flush();
     return 0;
+}
+
+void usb_cancel_command(void)
+{
+    app3_receiving = app6_receiving = app7_receiving = app9_receiving = 0;
+    slot_cancel();
 }
 
 int main(void)
@@ -101,14 +108,14 @@ int main(void)
     CREG5 = requested;
     __asm volatile("dsb\n\tisb" ::: "memory");
     readback = CREG5;
-    usbcdc_start();
+    usb_start();
     for (;;) {
         tud_task();
         if (app3_receiving) app3_poll_payload();
         else if (app6_receiving) app6_poll_payload();
         else if (app7_receiving) app7_poll_payload();
         else if (app9_receiving) app9_poll_payload();
-        else if (!slot_poll()) usbcdc_poll_lines(handle);
-        usbcdc_idle();
+        else if (!slot_poll()) usb_poll_lines(handle);
+        usb_idle();
     }
 }

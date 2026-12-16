@@ -1,6 +1,6 @@
 #include "boot_common.h"
 #include "tusb.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #include <stdint.h>
 
@@ -168,22 +168,22 @@ void app4_dump(uint32_t source)
     if (!error)
         error = boot_decrypt_sector(&boot, 0);
     if (error) {
-        usbcdc_put("error: image validation 0x");
-        usbcdc_put_hex32(error);
-        usbcdc_put("\r\n");
+        usb_put("error: image validation 0x");
+        usb_put_hex32(error);
+        usb_put("\r\n");
         return;
     }
 
-    usbcdc_put("data ");
-    usbcdc_put_u32(boot.length);
-    usbcdc_put("\r\n");
+    usb_put("data ");
+    usb_put_u32(boot.length);
+    usb_put("\r\n");
     for (uint32_t offset = 0; offset < boot.length; offset += 512u) {
         if (offset) {
             error = boot_decrypt_sector(&boot, offset);
-            if (error || !tud_cdc_connected())
+            if (error || !usb_connected())
                 break;
         }
-        usbcdc_write(boot.sector, 512u);
+        usb_write(boot.sector, 512u);
     }
 }
 

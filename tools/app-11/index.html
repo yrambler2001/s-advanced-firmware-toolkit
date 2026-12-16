@@ -7,7 +7,7 @@
   <title>app · Device console</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23073f38'/%3E%3Cpath d='M4 16h7l3-10 5 20 3-10h6' fill='none' stroke='%236bf3c4' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
-  <script defer src="serial.js"></script>
+  <script defer src="usb.js"></script>
   <script defer src="zip.js"></script>
   <script defer src="page.js"></script>
 </head>
@@ -46,13 +46,9 @@
         <h1>LPC4330</h1>
         <span id="status" role="status">Disconnected</span>
       </div>
-      <div class="identity">USB CDC <span>VID <b>CAFE</b></span> <span>PID <b>4011</b></span></div>
+      <div class="identity">WebUSB bulk <span>VID <b>CAFE</b></span> <span>PID <b id="pid">4111 / 4101</b></span></div>
       <div class="row connection">
         <button class="primary" id="connect"><svg><use href="#plug"/></svg><span>Connect device</span></button>
-        <select id="transport" aria-label="Connection method">
-          <option value="serial">Web Serial</option>
-          <option value="usb">WebUSB</option>
-        </select>
       </div>
     </section>
     <p id="notice" role="alert" hidden></p>
@@ -63,6 +59,7 @@
           <button aria-controls="images" aria-pressed="false"><svg><use href="#chip"/></svg>Images</button>
           <button aria-controls="settings" aria-pressed="false"><svg><use href="#sliders"/></svg>Settings</button>
           <button aria-controls="flash" aria-pressed="false"><svg><use href="#folder"/></svg>Flash</button>
+          <button aria-controls="bootloader" aria-pressed="false"><svg><use href="#play"/></svg>Bootloader(Dev)</button>
         </nav>
         <div id="commands" class="pane">
           <h2>Quick commands</h2>
@@ -185,10 +182,19 @@
             <button class="primary"><svg><use href="#upload"/></svg>Review write</button>
           </form>
         </div>
+        <div id="bootloader" class="pane" hidden>
+          <h2>USB bootloader · <code>cafe:4101</code></h2>
+          <small id="boot-status" role="status"></small>
+          <button id="connect-bootloader"><svg><use href="#plug"/></svg>Connect bootloader</button>
+          <hr>
+          <h2>Installed app · <code id="app-address"></code></h2>
+          <button id="start-app" class="primary" disabled><svg><use href="#play"/></svg>Start app</button>
+          <small>Starts the image in this slot without writing flash. After USB reconnects, choose <b>Connect device</b> and select the app (<code>cafe:4111</code>).</small>
+        </div>
       </section>
-      <section class="monitor panel" aria-label="Serial console">
+      <section class="monitor panel" aria-label="USB console">
         <div class="bar row">
-          <svg><use href="#terminal"/></svg><h2>Serial console</h2>
+          <svg><use href="#terminal"/></svg><h2>USB console</h2>
           <button class="plain" id="copy" aria-label="Copy log" title="Copy log"><svg><use href="#copy-icon"/></svg></button>
           <button class="plain" id="clear" aria-label="Clear log" title="Clear log"><svg><use href="#trash"/></svg></button>
         </div>
@@ -216,11 +222,12 @@
   <dialog id="instructions">
     <h2>Connection guide</h2>
     <ol>
-      <li>Start the installed app with <code>tools/boot-11.sh</code> on a computer. Close other serial clients. Keep the board powered: a reset starts the bootloader instead.</li>
-      <li>On desktop, use Chrome or Edge with <b>Web Serial</b>. On Android, open the HTTPS page in Chrome, use <b>WebUSB</b> and connect with a USB data cable or OTG adapter.</li>
-      <li>Choose <b>Connect device</b>, select the app device (<code>cafe:4011</code>) and accept the USB permission prompts. The console checks the version automatically.</li>
+      <li>This console requires the USB bulk builds of the bootloader and app. Older USB serial devices won't appear in the picker.</li>
+      <li>Close other USB clients. Use <b>WebUSB</b> in Chrome or Edge on desktop, or Chrome over HTTPS on Android.</li>
+      <li>Choose <b>Connect device</b> and select the board. After a reset, it appears as the USB bootloader (<code>cafe:4101</code>). The console checks the version and opens <b>Bootloader(Dev)</b> automatically.</li>
+      <li>If the bootloader is connected, choose <b>Start app</b> and confirm. Wait for USB to reconnect, then use <b>Connect device</b> to select the app (<code>cafe:4111</code>).</li>
     </ol>
-    <p>Images and Settings can encode files or write them to fixed destinations. Flash handles raw 64 KiB blocks. Writes require app 0.2+. Download session files, including backups, before reloading or closing this page.</p>
+    <p>Images and Settings can encode files or write them to fixed destinations. Flash handles raw 64 KiB blocks. Download session files, including backups, before reloading or closing this page.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
   <dialog id="confirm">

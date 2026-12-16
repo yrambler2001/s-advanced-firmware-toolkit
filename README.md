@@ -5,7 +5,7 @@ SPIFI flash                                         CPU address
 0x000000  bootloader-jmp/bl-14000000.bin      46 B  0x14000000  <- boot ROM starts here
    ...    free
 0x330000  bootloader-main/blmain.bin         316 B  0x14330000  (64 KB)
-0x340000  bootloader-app/bootloader-app.bin 13.0 KB 0x14340000  (64 KB)  always started
+0x340000  bootloader-app/bootloader-app.bin 14.9 KiB 0x14340000  (64 KB)  always started
 0x350000  app-1/app-1.bin                          0x14350000  (64 KB)  main firmware loader
 0x360000  app-2/app-2.bin                    9.1 KB 0x14360000  (64 KB)  USB demo
 0x370000  app-3/app-3.bin                          0x14370000  (64 KB)  firmware update encoder
@@ -28,7 +28,7 @@ and flash `flash-4mb.bin`; stage 1 changes too, since it holds
 bootloader-main's address.
 
 ```
-boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, cafe:4001)
+boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB bulk, cafe:4101)
                                                     | boot <addr> -> app-1 -> existing main firmware
                                                     | boot <addr> -> app-2 (USB serial, cafe:4002)
                                                     | boot <addr> -> app-3 (USB serial, cafe:4003)
@@ -39,7 +39,7 @@ boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB serial, caf
                                                     | boot <addr> -> app-8 (USB serial, cafe:4008)
                                                     | boot <addr> -> app-9 (USB serial, cafe:4009)
                                                     | boot <addr> -> app-10 (USB serial, cafe:4010)
-                                                    | boot <addr> -> app-11 (USB serial, cafe:4011)
+                                                    | boot <addr> -> app-11 (USB bulk, cafe:4111)
 ```
 
 Every reset and power cycle lands in bootloader-app, so a bad image in the
@@ -56,7 +56,7 @@ reference bytes), then programs:
 
 | flash addr | role | written content |
 |---|---|---|
-| 0x14340000 | bootloader-app (always started, cafe:4001) | bootloader-app.bin + 0xFF |
+| 0x14340000 | bootloader-app (always started, cafe:4101) | bootloader-app.bin + 0xFF |
 | 0x14330000 | bootloader-main | blmain.bin + 0xFF |
 | 0x14000000 | stage 1, written LAST | device c1/b1: the unit's own encrypted stage-1 container (528 B); device a: bl-14000000.bin (46 B, structural plaintext-vector match) |
 
@@ -80,8 +80,12 @@ node tools/bootchain_flash.mjs --write             # convert (typed confirmation
 node tools/bootchain_flash.mjs --write --transport jlink
 ```
 
+The conversion tool checks binary hashes in `tools/bootchain_refs/pins.json`.
+It refuses an unreviewed rebuild, including the new USB bulk bootloader.
+The two-slot upgrade below does not use the factory conversion tool.
+
 Factory restore: `dd if=<unit dump> of=/tmp/bl0.bin bs=65536 count=1 &&
-tools/usb-flash.sh /tmp/bl0.bin 0x14000000 --unlock` (over the bl-jmp chain) or
+tools/usb-flash.sh --unlock /tmp/bl0.bin 0x14000000` (over the bl-jmp chain) or
 `tools/flash.sh /tmp/bl0.bin 0x14000000` (J-Link).
 
 ## Flash image
@@ -103,18 +107,65 @@ individual blocks as shown below.
 
 ## Using it
 
-The image and settings helper scripts now use the combined `app-11` utility
-(`cafe:4011`). Build and install `app-11`, then run `tools/boot-11.sh` before
-using those scripts. The individual app descriptions below document the
-original standalone images; their old USB commands are not used by these
-helpers anymore.
+### Upgrading from USB serial
+
+The USB bootloader (`cafe:4101`) and combined app (`cafe:4111`) use **vendor
+bulk only**. They expose no serial port. The browser, Node CLI and Python
+tools won't detect older CDC builds, and older clients won't see these builds.
+Standalone apps 2–10 still use CDC.
+
+On a board already running this boot chain, back up flash first. Install just
+these two images via J-Link (each command verifies and resets the board).
+The app replaces anything in the shared app-10 slot. **Do not use the full
+`flash-4mb.bin` for this upgrade**: it erases unrelated firmware and settings.
+
+```sh
+make -C bootloader-app
+make -C app-11
+tools/flash.sh bootloader-app/bootloader-app.bin 0x14340000
+tools/flash.sh app-11/app-11.bin 0x143e0000
+tools/usb.sh --list
+tools/usb.sh flashinfo
+tools/boot-11.sh
+# Wait for the app to re-enumerate.
+tools/usb.sh version
+```
+
+If the bootloader doesn't appear after J-Link reports a successful verify,
+check `tools/status.sh`. On the tested board, J-Link's reset left the core in
+HardFault/LOCKUP with VTOR zero, before the USB bootloader started. A full
+watchdog reset restored enumeration. Power-cycle the board after programming
+has finished rather than reflashing it.
+
+### USB transport
+
+Both images use configuration 1, vendor interface 0 (class `0xff`), bulk OUT
+`0x01` and IN `0x81` (64-byte full-speed or 512-byte high-speed packets).
+No baud rate or DTR is involved. The firmware advertises Microsoft OS 2.0
+descriptors for automatic WinUSB binding; this hasn't been tested on Windows.
+Python needs a system libusb 1.0 backend. On Linux, grant the user USB device
+access for both IDs. Close other clients before claiming the interface.
+
+After claiming interface 0, send eight random bytes in a vendor control OUT
+request (`bmRequestType=0x41`, request 2, value and index 0). This cancels
+partial input, pending uploads and unlock state, and clears the software
+FIFOs. Wait for the token echoed on bulk IN, discarding any stale prefix.
+Send one LF-terminated command at a time. Parse CRLF replies and read binary
+payloads by length, not by USB packet boundaries. Clients use transfers of
+up to 16 KiB, ignoring zero-length packets. After a transport failure,
+reconnect and check the affected block before retrying a write.
+
+### Tools
+
+Run `tools/boot-11.sh` from the bulk bootloader before using the image or
+settings helpers. The examples under the standalone app descriptions use
+their equivalents in the combined app, not the standalone CDC commands.
 
 ```
 tools/flash.sh              # make, flash flash-4mb.bin over J-Link, verify, reset
 tools/usb.sh flashinfo      # safe first test over USB, writes nothing
 tools/upload-app.sh         # build, program and boot the app-2 USB demo
-tools/usb.sh version        # now answered by app-2
-tools/usb.sh reset          # back to bootloader-app
+# After the standalone demo, reset the board to return to the bulk bootloader.
 tools/status.sh             # what is the board doing? (J-Link, no halt)
 
 tools/read-full-flash.sh               # read 4 MiB to flash_full.bin
@@ -132,24 +183,24 @@ Scripts in `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
 |---|---|
 | `flash.sh [FILE [ADDR]]` | J-Link: program, verify, reset and run. No args: `make` + `flash-4mb.bin` at `0x14000000`. One image: e.g. `tools/flash.sh bootloader-app/bootloader-app.bin 0x14340000` |
 | `usb-flash.sh [--unlock] [FILE [ADDR]]` | USB: program whole 64 KB blocks (last one padded with 0xFF), skipping blocks that already match. No args: `make` + `flash-4mb.bin`. Boot blocks need `--unlock` |
-| `usb-read.sh OUT [ADDR LEN]` | USB: read the flash (default all 4 MB, about 20 s) into a file; ADDR/LEN in 64 KB blocks |
+| `usb-read.sh OUT [ADDR LEN]` | USB: read the flash (default all 4 MB) into a file; ADDR/LEN in 64 KB blocks |
 | `read-full-flash.sh [OUT]` | Read 4 MiB from `0x14000000`; default `flash_full.bin` |
 | `read-original-bootloader.sh [OUT]` | Read 64 KiB from `0x143f0000`; default `bootloader_original.bin` |
 | `read-original-firmware.sh [OUT]` | Read 64 KiB from `0x14030000`; default `firmware_original.bin` |
 | `read-original-settings.sh [OUT]` | Read 64 KiB from `0x141c0000`; default timestamped file in `output/original-settings` |
-| `receive-bootloader.sh [OUT]` | Receive app-4 decrypted output; default timestamped file in `output/app-4` |
-| `receive-firmware.sh [OUT]` | Receive app-5 decrypted output; default timestamped file in `output/app-5` |
-| `receive-settings.sh {1,2} [OUT]` | Receive decoded settings from app-8 into `output/app-8` |
-| `encode-settings.sh {1,2} INPUT [OUT]` | Encrypt settings with app-9 and save a 64 KiB block in `output/app-9` |
+| `receive-bootloader.sh [OUT]` | Receive the decrypted backed-up bootloader from app-11; default timestamped file in `output/app-4` |
+| `receive-firmware.sh [OUT]` | Receive decrypted firmware from app-11; default timestamped file in `output/app-5` |
+| `receive-settings.sh {1,2} [OUT]` | Receive decoded settings from app-11 into `output/app-8` |
+| `encode-settings.sh {1,2} INPUT [OUT]` | Encrypt settings with app-11 and save a 64 KiB block in `output/app-9` |
 | `jtag-control.sh` | Read app-10’s startup CREG5 operation and current value |
-| `encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-6 and save the ROM container in `output/app-6` |
+| `encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-11 and save the ROM container in `output/app-6` |
 | `encode-bootloader-full.sh INPUT [OUT]` | Create a ROM image and full 64 KiB bootloader block in one run |
-| `encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-3 and hardware key 2 |
-| `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-7 |
+| `encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-11 and hardware key 2 |
+| `encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-11 |
 | `encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
 | `boot-1.sh` … `boot-11.sh` | Start the corresponding app at its address in `layout.mk` |
 | `upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
-| `usb.sh [ARGS ...]` | USB: `usbcmd.py` with pyserial from `tools/.venv` (made on first run). No args gives an interactive prompt |
+| `usb.sh [ARGS ...]` | USB: `usbcmd.py` with PyUSB from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
 | `status.sh` | J-Link, no halt: running image, uptime, core/fault state, flash mode, USB state, leftover breakpoints |
 | `reset.sh` | J-Link: reset and run (always lands in bootloader-app) |
@@ -161,7 +212,9 @@ J-Link settings come from the environment: `JLINK_SERIAL` (choose a probe
 when several are plugged in), `JLINK_DEVICE` (`LPC4330_M4`), `JLINK_SPEED`
 (4000), `JLINKEXE`.
 
-`usbcmd.py` finds whichever of the two devices is plugged in. With no
+`tools/usb.sh --list` lists bulk devices. If multiple boards are connected,
+use `tools/usb.sh --device BUS:ADDRESS version` with the current address.
+The address can change after reset or boot. With no
 arguments it gives an interactive prompt, where `write FILE`,
 `read ADDR LEN FILE` and `flash FILE ADDR [unlock]` work too.
 
@@ -199,7 +252,7 @@ bootloader-app's vector table and starts it as if from reset: `MSP` = word 0,
 (`start_image()` in `common/boot_common.h`). It never starts the app slot.
 
 **`bootloader-app/`** sets the CREG5 JTAG access bits at startup, then opens
-a USB CDC serial port with these commands
+a USB bulk interface with these commands
 (`<addr>` is a hex CPU address of a 64 KB block, e.g. `14100000`):
 
 | command                  | what it does |
@@ -209,7 +262,7 @@ a USB CDC serial port with these commands
 | `read <addr>`            | replies `data 65536 <crc32>`, then the block's 65536 raw bytes |
 | `crc <addr>`             | replies `crc <crc32>` of the block |
 | `program <addr> <crc32>` | replies `ready`, receives exactly 65536 raw bytes, checks CRC, erases + programs the block, verifies, replies `ok …`. No check of the contents |
-| `unlock`                 | lets the *next* command program a boot block. Any other command in between locks again |
+| `unlock`                 | lets the *next* command program a boot block within five seconds. Any other command in between locks again |
 | `boot <addr>`            | checks and starts the image at the given 64 KiB-aligned flash address |
 | `reset`                  | chip reset (watchdog), back to bootloader-app |
 | `ping`, `version`, `uptime`, `echo <text>`, `help` | as named |
@@ -217,8 +270,8 @@ a USB CDC serial port with these commands
 The **boot blocks** are `0x14000000` (bootloader-jmp), `BLMAIN_BASE` and
 `BLAPP_BASE`. A bad write to any of them leaves the board unable to reach
 USB, and only J-Link brings it back. Without `unlock`, `program` refuses
-them. `usb-flash.sh` also refuses data whose vector table can't boot from
-that address, because that is usually a wrong file or a wrong address.
+them. `usb-flash.sh` uses raw `program` and **does not validate vectors**.
+Check both the binary and the target address before unlocking.
 
 **`app-1/`** loads the existing main firmware from flash. It scans
 the `CODE` window at `0x14030000` and falls back to the first 128 KB of flash.
@@ -230,7 +283,7 @@ finds no valid image, it waits for reset.
 
 **`app-3/`** is a firmware update encoder at `0x14370000`, enumerating as
 `cafe:4003`. It accepts a plaintext firmware file through USB CDC and creates
-an update image using hardware key slot 2. Install and use it with:
+an update image using hardware key slot 2. Use the combined app equivalent with:
 
 ```sh
 tools/boot-11.sh
@@ -239,7 +292,7 @@ tools/encode-firmware-update.sh path/to/firmware.bin
 
 The encoder accepts 1–65,024 bytes, pads the payload with `0xff` to a 512-byte
 boundary, and saves the encrypted header and payload in a timestamped file under
-`output/app-3`. An optional output filename, `--port`, and `--timeout` may be
+`output/app-3`. An optional output filename, `--device BUS:ADDRESS`, and `--timeout` may be
 specified. On the wire, send `encode <length>`, wait for `ready <length>`, then
 send the input bytes. App-3 replies `data <length>` followed by the encoded bytes.
 
@@ -259,7 +312,7 @@ The address-based boot command requires the updated bootloader-app. The raw
 read scripts above return encrypted flash blocks; the receiver scripts return
 authenticated, decrypted payloads. An optional output filename can be passed
 to each script. `receive-bootloader.sh` and `receive-firmware.sh` also accept
-`--port` and `--timeout`.
+`--device BUS:ADDRESS` and `--timeout`.
 
 **`app-6/`** creates an LPC43S30 ROM boot container using the device's
 hardware key 1. It is linked at `0x143a0000` and enumerates as `cafe:4006`.
@@ -275,7 +328,7 @@ tools/encode-bootloader.sh output/app-4/bootloader-20261206-154632-788602.bin
 ```
 
 The encoder saves a timestamped file in `output/app-6` by default, and accepts
-an optional output filename, `--port`, and `--timeout`.
+an optional output filename, `--device BUS:ADDRESS`, and `--timeout`.
 `tools/encode-bootloader-full.sh INPUT` creates both the ROM container and a
 64 KiB block in one transfer. It constructs a `BOOT` trailer with embedded
 metadata from the reference bootloader, updates the image length, and places
@@ -296,7 +349,7 @@ tools/encode-firmware-full.sh path/to/firmware.bin
 The full-block tool places a `CODE` trailer at the end of the image's 16 KiB
 span and fills unused bytes with `0xff`. Its embedded metadata is from the
 reference firmware and may not describe a different image or device. Outputs
-are saved in `output/app-7` by default; `--port` and `--timeout` are supported.
+are saved in `output/app-7` by default; `--device BUS:ADDRESS` and `--timeout` are supported.
 
 **`app-8/`** reads encrypted settings at `0x141c0000` and decrypts them
 using hardware key slot 2 and the IV from `0x14020004`. Choose the firmware
@@ -310,7 +363,7 @@ tools/receive-settings.sh 1  # two 64-byte pages, fields +0x18/+0x1a set to 76/0
 
 The receiver saves two timestamped files under `output/app-8`: `-decoded.bin`
 contains the raw decrypted pages, and `-decoded-processed-by-fw.bin` includes
-the field overrides. An optional output filename prefix, `--port`, and
+the field overrides. An optional output filename prefix, `--device BUS:ADDRESS`, and
 `--timeout` may be specified. The serial commands `dump 1` and `dump 2` return
 a `data <length>` line followed by the raw pages and then the processed pages.
 
@@ -324,7 +377,7 @@ tools/encode-settings.sh 1 path/to/settings.bin
 ```
 
 The host saves a 64 KiB block in `output/app-9`, with encrypted settings at
-the start and `0xff` padding. An optional output filename, `--port`, and
+the start and `0xff` padding. An optional output filename, `--device BUS:ADDRESS`, and
 `--timeout` may be specified. The firmware-processed app-8 output overrides the fields at offsets `0x18`
 and `0x1a` in each page, so re-encoding it may not reproduce the original
 ciphertext. Use the raw `-decoded.bin` output for a lossless round trip. App-9 verifies its encryption by decrypting
@@ -350,9 +403,8 @@ current value. The register operations do not program OTP. Hardware
 can restrict register writes; the readback shows the value observed afterward.
 
 **`app-11/`** combines apps 1 through 10 in one USB utility. It is linked
-at `0x143e0000` and enumerates as `cafe:4011`. To migrate from an older
-slot, reset to bootloader-app and install the newly linked binary as follows.
-This leaves the old slot untouched.
+at `0x143e0000` and enumerates as `cafe:4111`. With the bulk bootloader
+running, install or replace just the combined app as follows:
 
 ```sh
 make -C app-11
@@ -362,7 +414,7 @@ tools/usb.sh help
 ```
 
 General and image commands are `help`, `ping`, `version`, `uptime`, `echo <text>`,
-`reset`, `boot-firmware`, `dump-bootloader`, `dump-main-bootloader` (0.3+), `dump-firmware`,
+`reset`, `boot-firmware`, `dump-bootloader`, `dump-main-bootloader`, `dump-firmware`,
 `encode-update <length>`, `encode-bootloader <length>`,
 `encode-firmware <length>`, `dump-settings <1|2>`,
 `encode-settings <1|2>`, and `jtag-status` (`status` remains an alias).
@@ -371,8 +423,7 @@ their standalone counterparts. The image and settings scripts detect app-11 and 
 corresponding commands. `boot-firmware` disconnects USB and transfers control
 to the authenticated firmware; reset returns to the bootloader.
 
-**Raw flash (app-11 0.2+).** Rebuild and install app-11 from bootloader-app
-as shown above. No bootloader update is needed. All 64 blocks are readable.
+**Raw flash.** All 64 blocks are readable.
 Use hex byte offsets `0x000000` through `0x3f0000` in steps of `0x10000`,
 or CPU addresses `0x14000000` through `0x143f0000`. The end at `0x400000`
 is exclusive. The running app-11 block (offset `0x3e0000` in this layout)
@@ -394,15 +445,19 @@ verifies the flash CRC. A five-second gap during upload aborts it. The
 existing `tools/usb-read.sh` and `tools/usb-flash.sh` also work with app-11;
 unlike the JS clients, the shell flasher pads short files with `0xff`.
 
-**Node.js CLI for app-11.** Use Node.js 22 or newer and run `npm install`
-from the repository root. Start app-11 first and close the browser connection
-or other serial clients. The CLI detects a single `cafe:4011` serial port
-and verifies the app version. Use `--port COM5` or `--port /dev/ttyACM0`
-to select a port explicitly.
+**Node.js CLI.** Use Node.js 22 or newer and run `npm install` from the
+repository root. Close the browser connection first. The CLI uses the `usb`
+package and verifies the version at connection. Use `--device BUS:ADDRESS`
+from `--list` to select a board. Both images support basic commands and
+raw flash reads. Use `flashinfo` and `start-app --yes` on the bootloader;
+flash writes, image and settings commands in this CLI require the app.
 
 ```sh
 node tools/app-11.js --help
 node tools/app-11.js --list
+node tools/app-11.js flashinfo
+node tools/app-11.js start-app --yes
+# Wait for the app to re-enumerate.
 node tools/app-11.js ping
 node tools/app-11.js jtag-status
 node tools/app-11.js flash-map
@@ -447,25 +502,29 @@ Boot blocks (offsets `0x000000`, `0x330000`, `0x340000`) also require
 `--unlock` or a second browser confirmation. **A bad boot block can
 disable USB recovery and require J-Link.**
 
-**Browser console for app-11.** Once app-11 is running, close any other
-serial client and open [tools/app-11/index.html](tools/app-11/index.html)
+**Browser console (WebUSB only).** Close any other
+USB client and open [tools/app-11/index.html](tools/app-11/index.html)
 in desktop Chrome or Edge. On macOS, run
 `open -a "Google Chrome" tools/app-11/index.html` from the repository root.
-Choose **Connect device** and select the `cafe:4011` port. The page checks
-the app version and uses the existing USB CDC protocol through Web Serial.
+Choose **Connect device** and select the app (`cafe:4111`) or the USB
+bootloader (`cafe:4101`). The page verifies the version before enabling commands.
 If local file access is restricted, run
 `python3 -m http.server 8111 --bind 127.0.0.1 --directory tools/app-11`
 and open `http://127.0.0.1:8111/`.
 
+**Bootloader(Dev)** opens automatically when you select the bootloader.
+You can also use **Connect bootloader** there to show only bootloaders.
+Choose **Start app** and confirm to run the image at `0x143e0000` without
+writing flash. This starts whichever image occupies the shared slot; it does
+not install the app. Once USB reconnects, choose **Connect device** again
+and select the app (`cafe:4111`). Reset returns to the bootloader.
+
 **Android 16:** Serve the contents of `tools/app-11/` over trusted HTTPS
 and open the page in Chrome. A plain HTTP address on another computer's
 LAN IP won't work. Connect the phone in USB host mode using a data cable
-or OTG adapter. Keep the board powered when switching hosts: after a reset
-it presents the bootloader, not app-11. The page does not start app-11.
-Tap **Connect device**, select app-11 and grant USB access. The page
-prefers **WebUSB** on Android and **Web Serial** on desktop; when both are
-available, you can switch before connecting. WebUSB needs both CDC interfaces
-free. Close other USB apps if the browser cannot claim them.
+or OTG adapter. Grant USB access when prompted, including after switching
+from the bootloader to the app. Close other USB clients if Chrome cannot
+claim the interface.
 
 Use **Commands** or the console prompt for text commands. Boot and reset
 require confirmation and end the session. **Read** and **Encode** in
@@ -473,15 +532,15 @@ require confirmation and end the session. **Read** and **Encode** in
 
 - **Commands → Read** (browser prompt: `read`) downloads a UTC-timestamped
   ZIP and keeps a link in **Session files**. It contains the unchanged,
-  CRC-checked 4 MiB `flash.bin`, decoded `firmware.bin` and `main-bootloader.bin`
-  (app 0.3+), and both decoded and firmware-processed settings for the variant
+  CRC-checked 4 MiB `flash.bin`, decoded `firmware.bin` and `main-bootloader.bin`,
+  and both decoded and firmware-processed settings for the variant
   identified from that flash copy. If identification or a device decoder
   fails, the ZIP is marked `partial` and includes `errors.txt` instead of
-  substituting raw data. A flash CRC or transport failure stops the download.
+  substituting raw data. A flash CRC mismatch or transport failure stops
+  the download. Writes and encoder uploads are never retried automatically.
   Use `read <address>` as before for a single raw block.
 - **Images → Read image** authenticates and decrypts on the device and
-  returns only the decoded payload. **Read main bootloader** (`0x14000000`)
-  requires app-11 0.3 or newer. **Read backed-up bootloader** reads
+  returns only the decoded payload. **Read main bootloader** reads `0x14000000`. **Read backed-up bootloader** reads
   `0x143f0000`. **Read firmware** scans from `0x14030000`, then falls back
   to the first 128 KiB of flash. Use **Flash → Read block** for plaintext
   boot stubs, raw containers or firmware slots 2 and 3.
@@ -516,18 +575,18 @@ require confirmation and end the session. **Read** and **Encode** in
   block padded with `0xff`. The processed file from **Read settings** has
   modified fields and won't necessarily reproduce the original settings.
 
-Both forms require app version 0.2 or newer. Review the destination and CRC
-before confirming. The browser skips matching blocks. Otherwise it saves a
+Review the destination and CRC before confirming. The browser skips matching blocks. Otherwise it saves a
 CRC-checked backup in **Session files** before replacing the entire 64 KiB
 block, then verifies the written CRC. Keep power connected until verification
 finishes. **Download backups before closing or reloading the page.** Restore
 a raw backup through **Flash** at the address in its filename.
 
-Run `node --test test/app-11-*.test.cjs` to exercise the CLI and browser
-transports without a board.
+Run `node --test test/app-11-*.test.cjs` and
+`tools/.venv/bin/python test/test_usb_bulk.py` (after `tools/usb.sh --list`)
+to exercise the host tools without a board.
 
-On a device already converted to this boot chain, update bootloader-app
-individually to use the address-based boot command. Use `write` and `boot`
+On a board already running the bulk bootloader, you can also update it
+individually. Use `write` and `boot`
 to install and start the main firmware loader.
 
 ```sh
@@ -547,8 +606,8 @@ commands in `handle()` in `app-2/main.c`.
 | `boot_common.h` | flash layout checks, image check, `start_image()`, `chip_reset()` (also used by bootloader-main) |
 | `startup.c` | vector table (all 53 IRQs, weak), SP/VTOR, FPU, `.data`/`.bss`/`.ramfunc` set-up |
 | `clock.c` | 24 MHz crystal → CPU 96 MHz, USB 480 MHz; `clock_deinit()` undoes it |
-| `usbcdc.c` | USB start/stop, line input, reply output, common commands |
-| `usb_descriptors.c`, `tusb_config.h` | TinyUSB CDC set-up; product ID/name from each app's `app_config.h` |
+| `usb_command.c` | USB start/stop, line input, reply output, common commands |
+| `usb_descriptors.c`, `tusb_config.h` | TinyUSB vendor bulk or standalone CDC setup; product ID/name from each app's `app_config.h` |
 | `app.ld`, `app.mk` | shared linker script and build; each app's Makefile sets name, address, sources |
 | `port/` | stand-ins for LPCOpen's `chip.h` and the C library functions TinyUSB needs |
 
@@ -622,7 +681,7 @@ needs. Addresses must be 64 KB aligned and inside the flash.
 ```
 git clone --recursive <repo>    # or, in an existing clone:
 git submodule update --init     # fetches TinyUSB 0.21.0
-make            # all five images + flash-4mb.bin (tools/mkflash.py)
+make            # all images + flash-4mb.bin (tools/mkflash.py)
 make test       # boot chain in Unicorn (pip install unicorn)
 ```
 
@@ -637,7 +696,9 @@ The emulator does not model real clock or USB timing. It checks:
   (`test/handoff.c`);
 - the real bootloader-app up to its first instruction;
 - both flash drivers against simulated SPIFI registers and stubbed ROM and
-  CDC calls, including protection, failed operations and self-write retries;
+  USB calls, including protection, failed operations and self-write retries;
+- the bulk descriptors, partial writes, a five-second TX stall, and recovery
+  with pending uploads and unlocks cleared on a new session;
 - that both app binaries pass the vector checks for their slots;
 - that `flash-4mb.bin` itself boots to bootloader-app with both app slots empty;
 - bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
@@ -645,8 +706,14 @@ The emulator does not model real clock or USB timing. It checks:
 
 ## Gotchas
 
-* **Hardware coverage.** The new direct-command write path has only been
-  tested in emulation. The earlier ROM-based writer was tested on an LPC4330
+* **Hardware coverage.** On macOS with an LPC4330 and W25Q32 (JEDEC
+  `EF 40 16`), both bulk images enumerated at high speed. Node and Python
+  read the entire 4 MiB through both images, and repeated WebUSB reads
+  in Electron through the app matched the J-Link dump (about 16.5 s per
+  read). The images were programmed via J-Link, not USB. The direct-command
+  flash writer remains untested on hardware.
+
+  The earlier ROM-based writer was tested on an LPC4330
   with a 24 MHz crystal and a W25Q32 (JEDEC `EF 40 16`) on SPIFI:
   - `flash-4mb.bin` over J-Link;
   - bootloader-app enumerating at high speed, and `flashinfo`;
@@ -662,13 +729,12 @@ The emulator does not model real clock or USB timing. It checks:
 * **USB SET_ADDRESS.** TinyUSB's ChipIdea driver writes DEVICEADDR after
   queuing the status ZLP. Running from SPIFI that's too late, and macOS failed
   enumeration with "transaction error" on the first request to the new
-  address. `__wrap_dcd_set_address` in `common/usbcdc.c` (linked with
+  address. `__wrap_dcd_set_address` in `common/usb_command.c` (linked with
   `-Wl,--wrap`, see `common/app.mk`) writes the address first. TinyUSB
   itself is unmodified.
-* **TinyUSB counts are 16 bits.** `tud_cdc_write()` / `tud_cdc_read()` take
-  a `uint32_t` but truncate it to 16 bits inside, so a 65536-byte request
-  becomes 0 and a loop around it never ends. `usbcdc_write()` and the
-  receive loop in `bootloader-app/main.c` ask for at most a FIFO's worth.
+* **TinyUSB counts are 16 bits.** The buffered vendor stream narrows counts
+  to 16 bits internally. A single 65,536-byte request would become zero.
+  `usb_write()` and the raw flash upload loops pass at most one FIFO's worth at a time.
 * **ROM driver interface.** `bootloader-app/spifi_rom.h` was written from
   memory of NXP's `spifi_rom_api.h`. The function table (at `0x104075DC` on
   this chip) and the base/size/ID fields check out on hardware. If

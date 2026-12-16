@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Post-conversion verify through bootloader-app (cafe:4001): crc of block 0.
+"""Post-conversion verify through bootloader-app (cafe:4101): crc of block 0.
 
-Uses usbcmd.py over the cafe:4001 serial port and compares the CRC-32 of
+Uses usbcmd.py over the cafe:4101 bulk interface and compares the CRC-32 of
 flash block 0 against an expected value computed from the local flashed
 first-64 reference + the erased tail.
 

@@ -1,7 +1,7 @@
 #define FW_FLASH_BYTES 0x90000u
 #include <string.h>
 #include "tusb.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #include <stdint.h>
 
@@ -243,25 +243,25 @@ static void send_image(void)
     if (!error)
         error = boot_decrypt_sector(&boot, 0);
     if (error) {
-        usbcdc_put("error: image validation 0x");
-        usbcdc_put_hex32(error);
-        usbcdc_put("\r\n");
-        usbcdc_flush();
+        usb_put("error: image validation 0x");
+        usb_put_hex32(error);
+        usb_put("\r\n");
+        usb_flush();
         return;
     }
 
-    usbcdc_put("data ");
-    usbcdc_put_u32(boot.length);
-    usbcdc_put("\r\n");
+    usb_put("data ");
+    usb_put_u32(boot.length);
+    usb_put("\r\n");
     for (uint32_t offset = 0; offset < boot.length; offset += 512u) {
         if (offset) {
             error = boot_decrypt_sector(&boot, offset);
-            if (error || !tud_cdc_connected())
+            if (error || !usb_connected())
                 break;
         }
-        usbcdc_write(boot.sector, 512u);
+        usb_write(boot.sector, 512u);
     }
-    usbcdc_flush();
+    usb_flush();
 
 }
 
@@ -269,8 +269,8 @@ int app5_handle(char *cmd)
 {
     if (strcmp(cmd, "dump-firmware") == 0) {
         send_image();
-    } else if (!usbcdc_common_command(cmd)) {
-        usbcdc_unknown(cmd);
+    } else if (!usb_common_command(cmd)) {
+        usb_unknown(cmd);
     }
     return 0;
 }

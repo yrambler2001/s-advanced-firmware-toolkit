@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { App11, DeviceError, WebSerialTransport, WebUSBTransport, flashAddress } = require("../tools/app-11/serial.js");
+const { App11, Bootloader, DeviceError, WebUSBTransport, flashAddress } = require("../tools/app-11/usb.js");
 const { crc32 } = require("node:zlib");
 
 const bytes = text => new TextEncoder().encode(text);
@@ -9,25 +9,18 @@ const binary = length => Uint8Array.from({ length }, (_, index) => index % 256);
 async function session(...chunks) {
     const writes = [];
     const replies = [];
-    const port = {
+    chunks.unshift(bytes("app-11 0.4, running at 0x143e0000\r\n"));
+    const transport = {
+        port: {},
         async open() {},
-        async setSignals(signals) { assert.equal(signals.dataTerminalReady, true); },
-        readable: new ReadableStream({
-            start(controller) {
-                controller.enqueue(bytes("app-11 0.2, running at 0x143e0000\r\n"));
-                for (const chunk of chunks) controller.enqueue(chunk);
-                controller.close();
-            },
-        }),
-        writable: new WritableStream({
-            write(data) { writes.push(data); },
-        }),
-        async close() {
-            assert.equal(this.writable.locked, false);
-            assert.equal(this.readable.locked, false);
+        async read() {
+            if (!chunks.length) throw new Error("USB disconnected");
+            return chunks.shift();
         },
+        async write(data) { writes.push(data); },
+        async close() {},
     };
-    const device = new App11(new WebSerialTransport(port), (kind, text) => {
+    const device = new App11(transport, (kind, text) => {
         if (kind === "rx") replies.push(text);
     }, () => {});
     await device.open();
@@ -37,7 +30,7 @@ async function session(...chunks) {
 
 test("the console displays app in versions and errors but preserves echo text", async () => {
     const { device, replies } = await session(bytes("app-11\r\nerror: app-11 is read-only\r\n"));
-    assert.equal(replies[0], "app 0.2, running at 0x143e0000");
+    assert.equal(replies[0], "app 0.4, running at 0x143e0000");
     assert.equal(await device.command("echo app-11"), "app-11");
     await assert.rejects(device.command("ping"), /error: app is read-only/);
     await device.close();
@@ -155,6 +148,26 @@ test("invalid sizes, device errors and short reads never yield files", async () 
 const layout = bytes("active 143e0000 boot 14000000 14330000 14340000\r\n");
 const block = binary(65536);
 const blockCrc = crc32(block).toString(16).padStart(8, "0");
+
+test("a stalled read reports the partial count without replaying the command", async context => {
+    const { device, writes } = await session(bytes(`data 65536 ${blockCrc}\r\n`), block.slice(0, 65024),
+        new Promise(() => {}));
+    const wait = device.waitFor.bind(device);
+    context.mock.method(device, "waitFor", operation => wait(operation, 5));
+    await assert.rejects(device.readFlashBlock("140f0000"), /read 140f0000 timed out after 65024 of 65536 bytes/);
+    assert.deepEqual(writes, [bytes("read 140f0000\n")]);
+    await device.close();
+});
+
+test("an interrupted encoder reply never replays an upload", async context => {
+    const { device, writes } = await session(bytes("ready 64\r\ndata 64\r\nshort"), new Promise(() => {}));
+    const input = binary(64);
+    const wait = device.waitFor.bind(device);
+    context.mock.method(device, "waitFor", operation => wait(operation, 5));
+    await assert.rejects(device.encode("2", new Blob([input])), /timed out after 5 of 64 bytes/);
+    assert.deepEqual(writes, [bytes("encode-settings 2\n"), input]);
+    await device.close();
+});
 
 test("image reads request decoded payloads, not raw flash blocks", async () => {
     const data = binary(512);
@@ -544,46 +557,55 @@ test("image writes stop on protected destinations, matching CRCs, cancellation a
     await device.close();
 });
 
-function usbPort(packetSize = 512) {
-    const interfaces = [
-        { interfaceNumber: 0, alternate: { interfaceClass: 2, interfaceSubclass: 2 } },
-        { interfaceNumber: 1, alternate: { interfaceClass: 10, endpoints: [
-            { type: "bulk", direction: "in", endpointNumber: 2, packetSize },
-            { type: "bulk", direction: "out", endpointNumber: 2, packetSize },
-        ] } },
-    ];
-    return {
-        claims: [], signals: [], writes: [], packets: [bytes("app-11 0.1\r\n")],
-        async open() { this.opened = true; },
-        async selectConfiguration(value) {
-            assert.equal(value, 1);
-            this.configuration = { interfaces };
-        },
-        async claimInterface(index) { this.claims.push(index); },
-        async controlTransferOut(setup) {
-            assert.deepEqual(this.claims, [0, 1]);
-            assert.deepEqual(setup, {
-                requestType: "class", recipient: "interface", request: 0x22, index: 0, value: setup.value,
-            });
-            this.signals.push(setup.value);
-            return { status: "ok" };
-        },
-        async transferIn(endpoint, length) {
-            assert.equal(endpoint, 2);
-            assert.equal(length, packetSize);
-            const chunk = this.packets.shift();
-            assert.ok(chunk && chunk.length <= length);
-            return { status: "ok", data: new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength) };
-        },
-        async transferOut(endpoint, data) {
-            assert.equal(endpoint, 2);
-            assert.equal(this.signals.at(-1), 1);
-            this.writes.push(data);
-            return { status: "ok", bytesWritten: data.length };
-        },
-        async close() { this.opened = false; },
-    };
-}
+const { usbPort } = require("./mock-usb.cjs");
+
+test("browser picker filters only bulk devices, or only the requested bootloader", async context => {
+    const requests = [];
+    navigator.usb = { requestDevice({ filters }) {
+        requests.push(filters);
+        return { productId: 0x4101 };
+    } };
+    context.after(() => { delete navigator.usb; });
+    for (const products of [undefined, [0x4101]]) {
+        assert.equal((await WebUSBTransport.request(products)).productId, 0x4101);
+        const ids = products ?? [0x4111, 0x4101];
+        assert.deepEqual(requests.shift(), ids.map(productId => ({ vendorId: 0xcafe, productId })));
+    }
+});
+
+test("bootloader verifies the version and starts only the configured app slot", async () => {
+    const port = usbPort();
+    port.packets = [bytes("bootloader-"), bytes("app 0.3, running at 0x14340000\r\n"),
+        bytes("ok: starting 0x143e0000\r\n")];
+    const device = new Bootloader(new WebUSBTransport(port), () => {}, () => {});
+    assert.equal(await device.open(), "bootloader-app 0.3, running at 0x14340000");
+    await device.startApp();
+    await device.close();
+    assert.deepEqual(port.writes, [bytes("version\n"), bytes("boot 0x143e0000\n")]);
+    assert.equal(port.opened, false);
+});
+
+test("bootloader and app handshakes reject each other's version", async () => {
+    for (const Session of [Bootloader, App11]) {
+        const port = usbPort();
+        if (Session === App11) port.packets = [bytes("bootloader-app 0.3\r\n")];
+        const device = new Session(new WebUSBTransport(port), () => {}, () => {});
+        await assert.rejects(device.open(), /version reply/);
+        await device.close();
+        assert.deepEqual(port.writes, [bytes("version\n")]);
+    }
+});
+
+test("bootloader reports missing images and rejects unexpected start acknowledgements", async () => {
+    const port = usbPort();
+    port.packets = [bytes("bootloader-app 0.3\r\n"), bytes("error: no bootable image at 0x143e0000\r\n"),
+        bytes("ok: starting 0x14350000\r\n")];
+    const device = new Bootloader(new WebUSBTransport(port), () => {}, () => {});
+    await device.open();
+    await assert.rejects(device.startApp(), /no bootable image/);
+    await assert.rejects(device.startApp(), /not confirmed/);
+    await device.close();
+});
 
 test("WebUSB handles full/high speed packets, empty packets and offset views", async () => {
     for (const size of [64, 512]) {
@@ -600,7 +622,7 @@ test("WebUSB handles full/high speed packets, empty packets and offset views", a
         assert.equal(await device.command("ping"), "pong");
         assert.deepEqual(port.writes, [bytes("version\n"), bytes("dump-firmware\n"), bytes("ping\n")]);
         await device.close();
-        assert.deepEqual(port.signals, [1, 0]);
+        assert.deepEqual(port.claims, [0]);
         assert.equal(port.opened, false);
     }
 });
@@ -622,20 +644,28 @@ test("WebUSB splits large writes and rejects incomplete or stalled transfers", a
     await transport.close();
 });
 
-test("WebUSB cleans up after incomplete claims and failed DTR", async () => {
+test("WebUSB drains a stale IN packet and ZLP before starting a fresh session", async () => {
     const port = usbPort();
-    const transport = new WebUSBTransport(port);
-    port.claimInterface = async index => {
-        if (index === 1) throw new Error("Interface busy");
-    };
-    await assert.rejects(transport.open(), /Interface busy/);
-    await transport.close();
-    assert.equal(port.opened, false);
-    assert.deepEqual(port.signals, []);
-    const stalled = usbPort();
-    const connection = new WebUSBTransport(stalled);
-    stalled.controlTransferOut = async () => ({ status: "stall" });
-    await assert.rejects(connection.open(), /DTR/);
-    await assert.rejects(connection.close(), /DTR/);
-    assert.equal(stalled.opened, false);
+    port.stale = [new Uint8Array(512).fill(255), bytes("")];
+    const device = new App11(new WebUSBTransport(port), () => {}, () => {});
+    assert.equal(await device.open(), "app 0.4");
+    await device.close();
+});
+
+test("WebUSB rejects incorrect interfaces, busy claims and failed session synchronization", async () => {
+    for (const [configure, expected] of [
+        [port => { port.configuration.interfaces[0].alternate.interfaceClass = 2; }, /vendor interface/],
+        [port => { port.claimInterface = async () => { throw new Error("Interface busy"); }; }, /Interface busy/],
+        [port => { port.controlTransferOut = async () => ({ status: "stall" }); }, /start USB session/],
+        [port => { port.stale = Array(3).fill(bytes("old session")); }, /synchronization failed/],
+    ]) {
+        const port = usbPort();
+        const device = new App11(new WebUSBTransport(port), () => {}, () => {});
+        await port.selectConfiguration(1);
+        configure(port);
+        await assert.rejects(device.open(), expected);
+        await device.close();
+        assert.equal(port.opened, false);
+        assert.deepEqual(port.writes, []);
+    }
 });

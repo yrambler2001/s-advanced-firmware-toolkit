@@ -17,7 +17,7 @@ For the boot chain we do not model the boot ROM (the core is started the way it 
 with SP and PC from the first two flash words), clocks, USB and flash
 writing. So loader logic is checked with small probe images (probe.c,
 handoff.c), and the real bootloader-app only up to its first instruction.
-Separate block tests model SPIFI and stub CDC and ROM initialization.
+Separate block tests model SPIFI and stub USB bulk and ROM initialization.
 """
 import re
 import subprocess
@@ -302,17 +302,40 @@ def check_flash(binary, symbols, check, active):
     cpu.reg_write(A.UC_ARM_REG_MSP, 0x10020000)
     cpu.mem_write(0x10400118, struct.pack("<I", 0x10400200))
     cpu.mem_write(0x10400200, struct.pack("<5I", *range(0x10400301, 0x1040030b, 2)))
+    stage_name = "bootloader-app" if active == BLAPP else "app-11"
+    product = 0x4101 if active == BLAPP else 0x4111
+    descriptor = cpu.mem_read(symbols["desc_device"], 18)
+    assert descriptor[2:7] == bytes.fromhex("10 02 00 00 00")
+    assert struct.unpack_from("<HH", descriptor, 8) == (0xcafe, product)
+    assert not any(symbol.startswith("tud_cdc") for symbol in symbols)
+    for speed, packet in (("fs", 64), ("hs", 512)):
+        config = cpu.mem_read(symbols[f"desc_{speed}_configuration"], 32)
+        assert config[2:5] == bytes([32, 0, 1])
+        assert config[9:15] == bytes([9, 4, 0, 0, 2, 0xff])
+        for offset, endpoint in ((18, 0x01), (25, 0x81)):
+            assert struct.unpack_from("<BBBBH", config, offset) == (7, 5, endpoint, 2, packet)
+    bos = cpu.mem_read(symbols["bos"], 33)
+    assert bos[:5] == bytes([5, 15, 33, 0, 1]) and bos[-4:] == bytes([162, 0, 1, 0])
+    os_set = cpu.mem_read(symbols["ms_os"], 162)
+    assert struct.unpack_from("<HHIHHH", os_set) == (10, 0, 0x06030000, 162, 20, 3)
+    assert os_set[14:22] == b"WINUSB\0\0"
+    assert struct.unpack_from("<HHHH", os_set, 30) == (132, 4, 7, 42)
+    assert os_set[38:80].decode("utf-16le") == "DeviceInterfaceGUIDs\0"
+    assert os_set[80:82] == bytes([80, 0]) and os_set[-4:] == bytes(4)
+    check(f"{stage_name} USB descriptors", True, f"cafe:{product:04x}, vendor bulk FS/HS, WinUSB")
+
     incoming, outgoing = bytearray(), bytearray()
     erased = flash.erased
     now = 0
     connected = True
+    tx_space = 1024
+    draining = True
 
     def stub(cpu, address, size, name):
+        nonlocal now, tx_space
         first, second, third = [cpu.reg_read(reg) for reg in (A.UC_ARM_REG_R0, A.UC_ARM_REG_R1, A.UC_ARM_REG_R2)]
         result = 0
-        if name == "usbcdc_write":
-            outgoing.extend(cpu.mem_read(first, second))
-        elif name == "tud_cdc_n_read":
+        if name == "tud_vendor_n_read":
             assert 0 < third <= 512
             result = min(len(incoming), third)
             if result:
@@ -320,8 +343,27 @@ def check_flash(binary, symbols, check, active):
                 del incoming[:result]
         elif name == "millis":
             result = now
-        elif name == "tud_cdc_n_connected":
+        elif name == "tud_vendor_n_mounted":
             result = int(connected)
+        elif name == "tud_task_ext":
+            now += 1000
+            if draining and now % 2000 == 0:
+                tx_space = 512
+        elif name == "tud_control_xfer":
+            assert cpu.reg_read(A.UC_ARM_REG_R3) == 8
+            cpu.mem_write(third, b"12345678")
+            result = 1
+        elif name == "tud_vendor_n_write":
+            assert 0 < third <= 1024
+            result = min(tx_space, third)
+            if result:
+                outgoing.extend(cpu.mem_read(second, result))
+                tx_space -= result
+        elif name == "tud_vendor_n_write_clear":
+            outgoing.clear()
+            tx_space = 1024
+        elif name == "tud_vendor_n_read_flush":
+            incoming.clear()
         elif name in ("init", "memory"):
             assert cpu.reg_read(A.UC_ARM_REG_PRIMASK) == 1
             assert 0x10000000 <= cpu.reg_read(A.UC_ARM_REG_LR) < 0x10020000
@@ -333,8 +375,11 @@ def check_flash(binary, symbols, check, active):
         cpu.reg_write(A.UC_ARM_REG_R0, result)
         cpu.reg_write(A.UC_ARM_REG_PC, cpu.reg_read(A.UC_ARM_REG_LR))
 
-    hooks = {name: symbols[name] for name in ("usbcdc_write", "usbcdc_flush", "millis",
-                                               "tud_cdc_n_read", "tud_cdc_n_connected")}
+    hooks = {name: symbols[name] for name in ("tud_task_ext", "millis",
+                                               "tud_vendor_n_read", "tud_control_xfer",
+                                               "tud_vendor_n_mounted", "tud_vendor_n_write",
+                                               "tud_vendor_n_read_flush", "tud_vendor_n_write_clear",
+                                               "tud_vendor_n_write_flush")}
     hooks.update(init=0x10400300, memory=0x10400308)
     for name, address in hooks.items():
         cpu.hook_add(UC_HOOK_CODE, stub, name, begin=address, end=address)
@@ -363,6 +408,39 @@ def check_flash(binary, symbols, check, active):
             call("slot_poll")
             assert len(incoming) < before
         return bytes(outgoing)
+
+    def new_session():
+        request = 0x10018100
+        cpu.mem_write(request, struct.pack("<BBHHH", 0x41, 2, 0, 0, 8))
+        incoming.extend(b"old payload")
+        for stage in (1, 2, 3):
+            assert call("tud_vendor_control_xfer_cb", 0, stage, request)
+        assert not incoming and outgoing == b"12345678"
+        call("usb_poll_lines", symbols["handle"] | 1)
+
+    call("usb_write", active, BLOCK)
+    assert outgoing == cpu.mem_read(active, BLOCK)
+    draining = False
+    start = now
+    call("usb_write", active, BLOCK)
+    assert now - start == 5000 and not outgoing and not call("usb_connected")
+    draining = True
+    new_session()
+    incoming.extend(b"ping\n")
+    call("usb_poll_lines", symbols["handle"] | 1)
+    check(f"{stage_name} USB backpressure", outgoing == b"12345678pong\r\n",
+          "64 KiB with partial writes, 5 s stall, session recovery")
+    assert command("unlock").startswith(b"ok:")
+    new_session()
+    assert command(f"program {BLAPP:x} 0").startswith(b"error: boot")
+    assert command(f"program {SLOT:x} 0") == b"ready\r\n"
+    new_session()
+    assert not u32(cpu, symbols["rx" if active == BLAPP else "upload"])
+    if active != BLAPP:
+        assert command("encode-update 16") == b"ready 16\r\n"
+        new_session()
+        assert not u32(cpu, symbols["app3_receiving"])
+    check(f"{stage_name} new USB session", not erased, "clears stale bytes, unlock and pending uploads")
 
     if active == BLAPP:
         assert command(f"program {active:x} 0").startswith(b"error: boot")
@@ -434,7 +512,7 @@ def check_flash(binary, symbols, check, active):
     flash.fault = "corrupt"
     assert command(f"program 10000 {crc}") == b"ready\r\n"
     assert send(payload).startswith(b"error: read-back verify")
-    check("app-11 flash round trip with mocked ROM and CDC",
+    check("app-11 flash round trip with mocked ROM and USB bulk",
           command(f"read {active:x}").endswith(bytes(cpu.mem_read(active, BLOCK)))
           and bytes(cpu.mem_read(active, len(binary))) == binary and command("ping") == b"pong\r\n",
           "first, last, boot and active blocks; failed verification")

@@ -1,10 +1,10 @@
-/* Create an LPC43S30 ROM boot image from a USB serial payload. */
+/* Create an LPC43S30 ROM boot image from a USB bulk payload. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
 #include "tusb.h"
 #include "clock.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #define MAX_INPUT 65024u
 #define SECTOR 512u
@@ -112,23 +112,23 @@ int app6_handle(char *cmd)
         received = 0;
         last_rx = millis();
         app6_receiving = true;
-        usbcdc_put("ready ");
-        usbcdc_put_u32(len);
-        usbcdc_put("\r\n");
-        usbcdc_flush();
+        usb_put("ready ");
+        usb_put_u32(len);
+        usb_put("\r\n");
+        usb_flush();
         return 1;
     }
-    if (!usbcdc_common_command(cmd)) usbcdc_unknown(cmd);
+    if (!usb_common_command(cmd)) usb_unknown(cmd);
     return 0;
 bad_length:
-    usbcdc_put("error: length must be 1..65024\r\n");
-    usbcdc_flush();
+    usb_put("error: length must be 1..65024\r\n");
+    usb_flush();
     return 0;
 }
 
 void app6_poll_payload(void)
 {
-    uint32_t n = tud_cdc_read(image + 16u + received, expected - received);
+    uint32_t n = tud_vendor_read(image + 16u + received, expected - received);
     received += n;
     if (n) last_rx = millis();
     if (received == expected) {
@@ -136,20 +136,20 @@ void app6_poll_payload(void)
         uint32_t padded = (expected + 511u) & ~511u;
         uint32_t rc = encode(expected, padded);
         if (rc) {
-            usbcdc_put("error: encoding 0x");
-            usbcdc_put_hex32(rc);
-            usbcdc_put("\r\n");
+            usb_put("error: encoding 0x");
+            usb_put_hex32(rc);
+            usb_put("\r\n");
         } else {
-            usbcdc_put("data ");
-            usbcdc_put_u32(padded + 16u);
-            usbcdc_put("\r\n");
-            usbcdc_write(image, padded + 16u);
+            usb_put("data ");
+            usb_put_u32(padded + 16u);
+            usb_put("\r\n");
+            usb_write(image, padded + 16u);
         }
-        usbcdc_flush();
-    } else if (millis() - last_rx >= 5000u || !tud_cdc_connected()) {
+        usb_flush();
+    } else if (millis() - last_rx >= 5000u || !usb_connected()) {
         app6_receiving = false;
-        usbcdc_put("error: payload timeout or disconnect\r\n");
-        usbcdc_flush();
+        usb_put("error: payload timeout or disconnect\r\n");
+        usb_flush();
     }
 }
 

@@ -22,8 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="plaintext firmware")
     parser.add_argument("output", nargs="?", type=Path, help="output block file")
-    parser.add_argument("--port", help="app-7 serial port")
-    parser.add_argument("--timeout", type=float, default=30, help="serial timeout in seconds")
+    parser.add_argument("--device", metavar="BUS:ADDRESS", help="select an app from usb.sh --list")
+    parser.add_argument("--timeout", type=float, default=30, help="USB timeout in seconds")
     args = parser.parse_args()
 
     try:
@@ -47,8 +47,8 @@ def main():
             image_path = Path(temp_dir) / "image.bin"
             cmd = [sys.executable, str(ROOT / "tools" / "encode-firmware.py"),
                    str(args.input), str(image_path), "--timeout", str(args.timeout)]
-            if args.port:
-                cmd += ["--port", args.port]
+            if args.device:
+                cmd += ["--device", args.device]
             subprocess.run(cmd, check=True)
             image = image_path.read_bytes()
         if len(image) != image_length:

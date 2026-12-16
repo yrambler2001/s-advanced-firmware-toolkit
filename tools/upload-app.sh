@@ -17,14 +17,22 @@ app2_base=$(awk '$1 == "APP2_BASE" { print $3 }' "$root/layout.mk")
 "$here/usb-flash.sh" "$root/app-2/app-2.bin" "$app2_base"
 "$here/boot-2.sh"
 
-# The app brings up its own USB port; give it a moment to enumerate.
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    sleep 1
-    reply=$("$here/usb.sh" version 2>/dev/null) || continue
-    case $reply in
-        ""|"(no reply"*|bootloader-app*) ;;       # not the app (yet)
-        *) echo "$reply"; exit 0 ;;
-    esac
-done
-echo "the app didn't answer on USB within 10 s (fine if it has no USB serial)" >&2
-exit 1
+source "$here/usb-venv.sh"
+exec "$venv/bin/python" - <<'PY'
+import time
+import serial
+from serial.tools import list_ports
+
+for _ in range(10):
+    time.sleep(1)
+    ports = [port.device for port in list_ports.comports() if (port.vid, port.pid) == (0xcafe, 0x4002)]
+    if len(ports) == 1:
+        with serial.Serial(ports[0], timeout=1, write_timeout=1) as demo:
+            demo.write(b"version\n")
+            reply = demo.readline().decode().strip()
+            if reply.startswith("app-2 "):
+                print(reply)
+                break
+else:
+    raise SystemExit("Expected one USB app-2 demo answering version")
+PY

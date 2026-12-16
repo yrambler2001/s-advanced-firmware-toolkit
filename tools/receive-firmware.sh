@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Receive the decrypted firmware from app-5.
+# Receive the decrypted firmware from the combined app.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-exec env IMAGE_DUMP_APP=5 "${BL_VENV:-$here/.venv}/bin/python" "$here/receive-image.py" "$@"
+source "$here/usb-venv.sh"
+exec env IMAGE_DUMP_APP=5 "$venv/bin/python" "$here/receive-image.py" "$@"

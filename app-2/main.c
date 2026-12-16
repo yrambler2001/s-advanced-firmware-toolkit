@@ -1,7 +1,7 @@
 /*
  * app-2: the application in the app slot (APP2_BASE). bootloader-app
  * writes it there and starts it. It brings up its own USB CDC serial port
- * (USB ID cafe:4002, so the PC can tell it from bootloader-app's cafe:4001).
+ * (USB ID cafe:4002, so the PC can tell it from bootloader-app's cafe:4101).
  *
  *   ping, version, uptime, echo <text>   as in bootloader-app
  *   reset                                 chip reset -> back to bootloader-app

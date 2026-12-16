@@ -1,12 +1,16 @@
 "use strict";
 
 class DeviceError extends Error {}
+class TransferTimeout extends Error {}
 
 const vendorId = 0xcafe;
-const productId = 0x4011;
+const productId = 0x4111;
+const bootloaderProductId = 0x4101;
+const appAddress = "0x143e0000";
 const flashBase = 0x14000000;
 const flashSize = 0x400000;
 const blockSize = 0x10000;
+const bulkSize = 16384;
 
 const firmwareImage = {
     encoder: "firmware", magic: "CODE",
@@ -85,46 +89,14 @@ function crc32(data) {
     return (~crc >>> 0).toString(16).padStart(8, "0");
 }
 
-class WebSerialTransport {
-    static async request() {
-        const filters = [{ usbVendorId: vendorId, usbProductId: productId }];
-        return new WebSerialTransport(await navigator.serial.requestPort({ filters }));
-    }
-
-    constructor(port) {
-        this.port = port;
-    }
-
-    async open() {
-        // The serial API requires baudRate, but the app ignores it.
-        // USB bulk transfers handle backpressure; DTR signals a connected host.
-        await this.port.open({ baudRate: 9600, bufferSize: 65536 });
-        await this.port.setSignals({ dataTerminalReady: true });
-        this.reader = this.port.readable.getReader();
-        this.writer = this.port.writable.getWriter();
-    }
-
-    async read() {
-        const { value, done } = await this.reader.read();
-        if (done) throw new Error("Device disconnected during transfer.");
-        return value;
-    }
-
-    write(bytes) {
-        return this.writer.write(bytes);
-    }
-
-    async close() {
-        await Promise.allSettled([this.reader?.cancel(), this.writer?.abort()]);
-        this.reader?.releaseLock();
-        this.writer?.releaseLock();
-        await this.port.close();
-    }
-}
-
 class WebUSBTransport {
-    static async request() {
-        return new WebUSBTransport(await navigator.usb.requestDevice({ filters: [{ vendorId, productId }] }));
+    static async request(products = [productId, bootloaderProductId]) {
+        const filters = products.map(productId => ({ vendorId, productId }));
+        return new WebUSBTransport(await navigator.usb.requestDevice({ filters }));
+    }
+
+    get productId() {
+        return this.port.productId;
     }
 
     constructor(port) {
@@ -132,43 +104,43 @@ class WebUSBTransport {
     }
 
     async open() {
-        await this.port.open();
+        if (!this.port.opened) await this.port.open();
         if (!this.port.configuration) await this.port.selectConfiguration(1);
         const { interfaces } = this.port.configuration;
-        const control = interfaces.find(({ alternate }) =>
-            alternate.interfaceClass === 2 && alternate.interfaceSubclass === 2);
-        const data = interfaces.find(({ alternate }) => alternate.interfaceClass === 10);
-        const endpoints = data?.alternate.endpoints.filter(endpoint => endpoint.type === "bulk");
-        this.input = endpoints?.find(endpoint => endpoint.direction === "in");
-        this.output = endpoints?.find(endpoint => endpoint.direction === "out");
-        if (!control || !this.input || !this.output) {
-            throw new Error("Expected the app's CDC-ACM interfaces and bulk endpoints.");
+        const iface = interfaces[0];
+        const endpoints = iface?.alternate.endpoints ?? [];
+        const hasEndpoint = direction => endpoints.some(endpoint =>
+            endpoint.type === "bulk" && endpoint.direction === direction && endpoint.endpointNumber === 1);
+        if (interfaces.length !== 1 || iface.interfaceNumber !== 0 || iface.alternate.interfaceClass !== 0xff ||
+            endpoints.length !== 2 || !hasEndpoint("in") || !hasEndpoint("out")) {
+            throw new Error("Expected vendor interface 0 with bulk endpoints 01 and 81.");
         }
-        await this.port.claimInterface(control.interfaceNumber);
-        await this.port.claimInterface(data.interfaceNumber);
-        this.controlIndex = control.interfaceNumber;
-        await this.setDtr(true);
-    }
-
-    async setDtr(enabled) {
+        await this.port.claimInterface(0);
+        const token = crypto.getRandomValues(new Uint8Array(8));
         const result = await this.port.controlTransferOut({
-            requestType: "class", recipient: "interface", request: 0x22,
-            value: enabled ? 1 : 0, index: this.controlIndex,
-        });
-        if (result.status !== "ok") throw new Error("Could not set USB CDC DTR.");
+            requestType: "vendor", recipient: "interface", request: 2, value: 0, index: 0,
+        }, token);
+        if (result.status !== "ok" || result.bytesWritten !== token.length) {
+            throw new Error("Could not start USB session.");
+        }
+        for (let attempt = 0; attempt < 3; ++attempt) {
+            const packet = await this.read();
+            const tail = packet.subarray(-token.length);
+            if (token.every((byte, index) => tail[index] === byte)) return;
+        }
+        throw new Error("USB session synchronization failed.");
     }
 
     async read() {
-        const { data, status } = await this.port.transferIn(this.input.endpointNumber, this.input.packetSize);
+        const { data, status } = await this.port.transferIn(1, bulkSize);
         if (status !== "ok") throw new Error(`USB read failed: ${status}.`);
         return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
     }
 
     async write(bytes) {
-        const chunkSize = 16384;
-        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-            const chunk = bytes.subarray(offset, offset + chunkSize);
-            const result = await this.port.transferOut(this.output.endpointNumber, chunk);
+        for (let offset = 0; offset < bytes.length; offset += bulkSize) {
+            const chunk = bytes.subarray(offset, offset + bulkSize);
+            const result = await this.port.transferOut(1, chunk);
             if (result.status !== "ok" || result.bytesWritten !== chunk.length) {
                 throw new Error(`USB write failed: ${result.bytesWritten} of ${chunk.length} bytes (${result.status}).`);
             }
@@ -176,16 +148,11 @@ class WebUSBTransport {
     }
 
     async close() {
-        if (!this.port.opened) return;
-        try {
-            if (this.controlIndex !== undefined) await this.setDtr(false);
-        } finally {
-            await this.port.close();
-        }
+        if (this.port.opened) await this.port.close();
     }
 }
 
-class App11 {
+class UsbSession {
     constructor(transport, log, traffic) {
         this.transport = transport;
         this.log = log;
@@ -200,7 +167,7 @@ class App11 {
     }
 
     async open() {
-        await this.transport.open();
+        await this.waitFor(this.transport.open());
         return this.command("version");
     }
 
@@ -208,10 +175,10 @@ class App11 {
         return this.transport.close();
     }
 
-    async waitFor(operation) {
+    async waitFor(operation, timeoutMs = 30000) {
         let timer;
         const timeout = new Promise((resolve, reject) => {
-            timer = setTimeout(() => reject(new Error("Serial transfer timed out.")), 30000);
+            timer = setTimeout(() => reject(new TransferTimeout("USB transfer timed out.")), timeoutMs);
         });
         try {
             return await Promise.race([operation, timeout]);
@@ -244,7 +211,7 @@ class App11 {
             await this.fill();
             const end = this.buffer.indexOf(10);
             const count = end < 0 ? this.buffer.length : end;
-            if (bytes.length + count > 1024) throw new Error("Serial header too long.");
+            if (bytes.length + count > 1024) throw new Error("USB header too long.");
             bytes.push(...this.buffer.subarray(0, count));
             this.buffer = this.buffer.subarray(count + (end >= 0 ? 1 : 0));
             if (end >= 0) break;
@@ -254,10 +221,7 @@ class App11 {
         if (!command.startsWith("echo ") && reply.startsWith("error:")) {
             throw new DeviceError(reply.replace(/\bapp-11\b/g, "app"));
         }
-        if (command === "version") {
-            if (!reply.startsWith("app-11 ")) throw new Error("Expected an app version reply.");
-            reply = reply.replace(/^app-11 /, "app ");
-        }
+        if (command === "version") reply = this.versionReply(reply);
         this.log("rx", reply);
         return reply;
     }
@@ -276,27 +240,27 @@ class App11 {
         return first;
     }
 
-    async transfer(command, input, expectedSize) {
-        let header = await this.command(command);
-        if (input) {
-            if (header !== `ready ${input.length}`) throw new Error("Unexpected upload size.");
-            await this.write(input);
-            this.log("tx", `${input.length} bytes sent`);
-            header = await this.line();
-        }
+    downloadSize(header, expectedSize) {
         const match = /^data (\d+)$/.exec(header);
         const size = match && Number(match[1]);
         if (!size || (expectedSize ? size !== expectedSize : size > 0x20000 || size % 512)) {
             throw new Error("Unexpected download size.");
         }
-        return this.readBytes(size);
+        return size;
     }
 
-    async readBytes(size) {
+    async readBytes(size, command) {
         const result = new Uint8Array(size);
         let received = 0;
         while (received < size) {
-            await this.fill();
+            try {
+                await this.fill();
+            } catch (error) {
+                if (error instanceof TransferTimeout) {
+                    throw new TransferTimeout(`${command} timed out after ${received} of ${size} bytes.`);
+                }
+                throw error;
+            }
             const count = Math.min(this.buffer.length, size - received);
             result.set(this.buffer.subarray(0, count), received);
             this.buffer = this.buffer.subarray(count);
@@ -306,11 +270,18 @@ class App11 {
     }
 
     async readFlashBlock(addr) {
-        const header = await this.command(`read ${addr}`);
-        const match = /^data 65536 ([0-9a-f]{8})$/.exec(header);
-        if (!match) throw new Error("Unexpected flash block header.");
-        const data = await this.readBytes(blockSize);
-        if (crc32(data) !== match[1]) throw new DeviceError(`Flash read CRC mismatch at 0x${addr}.`);
+        return this.download(`read ${addr}`);
+    }
+
+    async download(command, expectedSize) {
+        const addr = command.startsWith("read ") ? command.slice(5) : null;
+        if (!addr && !command.startsWith("dump-")) throw new DeviceError("Expected a read command.");
+        const header = await this.command(command);
+        const match = addr && /^data 65536 ([0-9a-f]{8})$/.exec(header);
+        if (addr && !match) throw new Error("Unexpected flash block header.");
+        const size = addr ? blockSize : this.downloadSize(header, expectedSize);
+        const data = await this.readBytes(size, command);
+        if (match && crc32(data) !== match[1]) throw new DeviceError(`Flash read CRC mismatch at 0x${addr}.`);
         return data;
     }
 
@@ -324,6 +295,46 @@ class App11 {
         const match = /^crc ([0-9a-f]{8})$/.exec(reply);
         if (!match) throw new Error("Unexpected flash CRC reply.");
         return match[1];
+    }
+
+    async readFlash(progress = () => {}) {
+        const image = new Uint8Array(flashSize);
+        for (let offset = 0; offset < flashSize; offset += blockSize) {
+            const addr = (flashBase + offset).toString(16);
+            progress(`Reading block ${offset / blockSize + 1} of ${flashSize / blockSize} · 0x${addr}`);
+            image.set(await this.readFlashBlock(addr), offset);
+        }
+        return image;
+    }
+}
+
+class Bootloader extends UsbSession {
+    versionReply(reply) {
+        if (!reply.startsWith("bootloader-app ")) throw new Error("Expected a bootloader version reply.");
+        return reply;
+    }
+
+    async startApp() {
+        const reply = await this.command(`boot ${appAddress}`);
+        if (reply.toLowerCase() !== `ok: starting ${appAddress}`) {
+            throw new Error("Unexpected reply. App startup was not confirmed.");
+        }
+    }
+}
+
+class App11 extends UsbSession {
+    versionReply(reply) {
+        if (!reply.startsWith("app-11 ")) throw new Error("Expected an app version reply.");
+        return reply.replace(/^app-11 /, "app ");
+    }
+
+    async upload(command, input, expectedSize) {
+        const header = await this.command(command);
+        if (header !== `ready ${input.length}`) throw new Error("Unexpected upload size.");
+        await this.write(input);
+        this.log("tx", `${input.length} bytes sent`);
+        const size = this.downloadSize(await this.line(), expectedSize);
+        return this.readBytes(size, command);
     }
 
     async flashMap() {
@@ -371,16 +382,6 @@ class App11 {
             throw new Error("Flash write verification failed. Read the block back before retrying.");
         }
         this.log("sys", `Verified 0x${addr} · CRC ${crc}.`);
-    }
-
-    async readFlash(progress = () => {}) {
-        const image = new Uint8Array(flashSize);
-        for (let offset = 0; offset < flashSize; offset += blockSize) {
-            const addr = (flashBase + offset).toString(16);
-            progress(`Reading block ${offset / blockSize + 1} of ${flashSize / blockSize} · 0x${addr}`);
-            image.set(await this.readFlashBlock(addr), offset);
-        }
-        return image;
     }
 
     async writeFlash(file, confirm, saveBackup, progress = () => {}) {
@@ -470,10 +471,10 @@ class App11 {
         if (target === "flash") return [["flash", await this.readFlash()]];
         if (target === "firmware" || target === "bootloader" || target === "main-bootloader") {
             const name = target === "bootloader" ? "backed-up-bootloader" : target;
-            return [[name, await this.transfer(`dump-${target}`)]];
+            return [[name, await this.download(`dump-${target}`)]];
         }
         const size = this.settingsSize(target);
-        const data = await this.transfer(`dump-settings ${target}`, null, size * 2);
+        const data = await this.download(`dump-settings ${target}`, size * 2);
         return [
             [`settings-${target}-decoded`, data.slice(0, size)],
             [`settings-${target}-processed`, data.slice(size)],
@@ -547,7 +548,7 @@ class App11 {
         const input = new Uint8Array(await file.arrayBuffer());
         const args = settings ? `settings ${target}` : `${target} ${input.length}`;
         const expected = settings ? input.length : 16 + Math.ceil(input.length / 512) * 512;
-        const encoded = await this.transfer(`encode-${args}`, input, expected);
+        const encoded = await this.upload(`encode-${args}`, input, expected);
         if (!settings) return encoded;
         const block = new Uint8Array(blockSize).fill(0xff);
         block.set(encoded);
@@ -556,5 +557,5 @@ class App11 {
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { App11, DeviceError, WebSerialTransport, WebUSBTransport, vendorId, productId, flashAddress };
+    module.exports = { App11, Bootloader, DeviceError, WebUSBTransport, vendorId, productId, bootloaderProductId, flashAddress };
 }

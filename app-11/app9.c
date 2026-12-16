@@ -3,7 +3,7 @@
 #include <string.h>
 #include "tusb.h"
 #include "clock.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #define MMIO(a) (*(volatile uint32_t *)(uintptr_t)(a))
 #define IV_ADDRESS 0x14020004u
@@ -73,42 +73,42 @@ int app9_handle(char *cmd)
     if (strcmp(cmd, "encode-settings 1") == 0) expected = 128;
     else if (strcmp(cmd, "encode-settings 2") == 0) expected = 64;
     else {
-        if (!usbcdc_common_command(cmd)) usbcdc_unknown(cmd);
+        if (!usb_common_command(cmd)) usb_unknown(cmd);
         return 0;
     }
     received = 0;
     last_rx = millis();
     app9_receiving = 1;
-    usbcdc_put("ready ");
-    usbcdc_put_u32(expected);
-    usbcdc_put("\r\n");
-    usbcdc_flush();
+    usb_put("ready ");
+    usb_put_u32(expected);
+    usb_put("\r\n");
+    usb_flush();
     return 1;
 }
 
 void app9_poll_payload(void)
 {
-    unsigned n = tud_cdc_read(page + received, expected - received);
+    unsigned n = tud_vendor_read(page + received, expected - received);
     received += n;
     if (n) last_rx = millis();
     if (received == expected) {
         app9_receiving = 0;
         uint32_t rc = encode(expected);
         if (rc) {
-            usbcdc_put("error: AES 0x");
-            usbcdc_put_hex32(rc);
-            usbcdc_put("\r\n");
+            usb_put("error: AES 0x");
+            usb_put_hex32(rc);
+            usb_put("\r\n");
         } else {
-            usbcdc_put("data ");
-            usbcdc_put_u32(expected);
-            usbcdc_put("\r\n");
-            usbcdc_write(page, expected);
+            usb_put("data ");
+            usb_put_u32(expected);
+            usb_put("\r\n");
+            usb_write(page, expected);
         }
-        usbcdc_flush();
-    } else if (millis() - last_rx >= 5000u || !tud_cdc_connected()) {
+        usb_flush();
+    } else if (millis() - last_rx >= 5000u || !usb_connected()) {
         app9_receiving = 0;
-        usbcdc_put("error: payload timeout or disconnect\r\n");
-        usbcdc_flush();
+        usb_put("error: payload timeout or disconnect\r\n");
+        usb_flush();
     }
 }
 

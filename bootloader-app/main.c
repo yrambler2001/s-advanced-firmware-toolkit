@@ -1,6 +1,6 @@
 /*
- * bootloader-app (BLAPP_BASE): always started by bootloader-main. A USB CDC
- * serial port (USB ID cafe:4001) that can write the flash and start the app
+ * bootloader-app (BLAPP_BASE): always started by bootloader-main. A vendor USB
+ * bulk device (USB ID cafe:4101) that can write the flash and start the app
  * slot (APP_SLOT_BASE). Addresses: layout.mk.
  *
  *   flashinfo              probe the flash with the boot ROM driver (no writes)
@@ -30,7 +30,7 @@
 #include "boot_common.h"
 #include "clock.h"
 #include "flash.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #define RX_TIMEOUT_MS   3000u
 #define CREG5_ADDRESS   0x40043118u
@@ -48,6 +48,14 @@ static struct {
 } rx;
 
 static int unlocked;        /* "unlock" was the previous command */
+
+static uint32_t unlock_ms;
+
+void usb_cancel_command(void)
+{
+    unlocked = 0;
+    rx.active = 0;
+}
 
 static int boot_block(uint32_t addr)
 {
@@ -83,25 +91,25 @@ static int parse_u32(const char **s, unsigned base, uint32_t *out)
 
 static void reply_err(const char *msg, int32_t rc)
 {
-    usbcdc_put("error: ");
-    usbcdc_put(msg);
+    usb_put("error: ");
+    usb_put(msg);
     if (rc) {
-        usbcdc_put(" (rom rc 0x");
-        usbcdc_put_hex32((uint32_t)rc);
-        usbcdc_put(")");
+        usb_put(" (rom rc 0x");
+        usb_put_hex32((uint32_t)rc);
+        usb_put(")");
     }
-    usbcdc_put("\r\n");
-    usbcdc_flush();
+    usb_put("\r\n");
+    usb_flush();
 }
 
 /* "<what> 0x<addr>\r\n" */
 static void put_addr_line(const char *what, uint32_t addr)
 {
-    usbcdc_put(what);
-    usbcdc_put(" 0x");
-    usbcdc_put_hex32(addr);
-    usbcdc_put("\r\n");
-    usbcdc_flush();
+    usb_put(what);
+    usb_put(" 0x");
+    usb_put_hex32(addr);
+    usb_put("\r\n");
+    usb_flush();
 }
 
 /* The <addr> argument of read/crc/program: a 64 KB block of the flash. */
@@ -123,17 +131,17 @@ static void cmd_flashinfo(void)
     flash_info_t fi;
     int32_t rc;
     const char *err = flash_probe(&fi, &rc);
-    usbcdc_put("flash: jedec ");
-    usbcdc_put_hex32(((uint32_t)fi.mfger << 16) | ((uint32_t)fi.dev_type << 8) | fi.dev_id);
-    usbcdc_put(", base 0x");
-    usbcdc_put_hex32(fi.base);
-    usbcdc_put(", size ");
-    usbcdc_put_u32(fi.dev_size);
-    usbcdc_put(" bytes");
-    usbcdc_put(err ? " -- " : ", ok\r\n");
+    usb_put("flash: jedec ");
+    usb_put_hex32(((uint32_t)fi.mfger << 16) | ((uint32_t)fi.dev_type << 8) | fi.dev_id);
+    usb_put(", base 0x");
+    usb_put_hex32(fi.base);
+    usb_put(", size ");
+    usb_put_u32(fi.dev_size);
+    usb_put(" bytes");
+    usb_put(err ? " -- " : ", ok\r\n");
     if (err)
         reply_err(err, rc);
-    usbcdc_flush();
+    usb_flush();
 }
 
 /* "read <addr>": header line, then the block's 65536 bytes. */
@@ -146,11 +154,11 @@ static void cmd_read(const char *args)
         reply_err("usage: read <addr>", 0);
         return;
     }
-    usbcdc_put("data 65536 ");
-    usbcdc_put_hex32(crc32((const void *)addr, FLASH_BLOCK));
-    usbcdc_put("\r\n");
-    usbcdc_write((const void *)addr, FLASH_BLOCK);
-    usbcdc_flush();
+    usb_put("data 65536 ");
+    usb_put_hex32(crc32((const void *)addr, FLASH_BLOCK));
+    usb_put("\r\n");
+    usb_write((const void *)addr, FLASH_BLOCK);
+    usb_flush();
 }
 
 static void cmd_crc(const char *args)
@@ -162,10 +170,10 @@ static void cmd_crc(const char *args)
         reply_err("usage: crc <addr>", 0);
         return;
     }
-    usbcdc_put("crc ");
-    usbcdc_put_hex32(crc32((const void *)addr, FLASH_BLOCK));
-    usbcdc_put("\r\n");
-    usbcdc_flush();
+    usb_put("crc ");
+    usb_put_hex32(crc32((const void *)addr, FLASH_BLOCK));
+    usb_put("\r\n");
+    usb_flush();
 }
 
 static int start_rx(int raw, uint32_t addr, uint32_t len, uint32_t crc)
@@ -177,8 +185,8 @@ static int start_rx(int raw, uint32_t addr, uint32_t len, uint32_t crc)
     rx.crc     = crc;
     rx.got     = 0;
     rx.last_ms = millis();
-    usbcdc_put("ready\r\n");
-    usbcdc_flush();
+    usb_put("ready\r\n");
+    usb_flush();
     return 1;
 }
 
@@ -225,8 +233,8 @@ static void rewrite_self(void)
         return;
     }
     put_addr_line("ok: writing bootloader-app, then reset:", BLAPP_BASE);
-    usbcdc_service_for(50);         /* let the reply reach the host */
-    usbcdc_stop();                  /* the host sees a detach now   */
+    usb_service_for(50);         /* let the reply reach the host */
+    usb_stop();                  /* the host sees a detach now   */
     flash_write_self_and_reset(image, &rc);
     chip_reset();                   /* driver set-up failed, nothing erased */
 }
@@ -235,10 +243,10 @@ static void finish_rx(void)
 {
     uint32_t crc = crc32(image, rx.len);
     if (crc != rx.crc) {
-        usbcdc_put("error: crc mismatch, got ");
-        usbcdc_put_hex32(crc);
-        usbcdc_put("\r\n");
-        usbcdc_flush();
+        usb_put("error: crc mismatch, got ");
+        usb_put_hex32(crc);
+        usb_put("\r\n");
+        usb_flush();
         return;
     }
     if (!rx.raw) {                  /* "write": an image for the app slot */
@@ -261,26 +269,30 @@ static void finish_rx(void)
         reply_err(err, rc);
         return;
     }
-    usbcdc_put("ok: wrote ");
-    usbcdc_put_u32(rx.len);
-    usbcdc_put(" bytes at 0x");
-    usbcdc_put_hex32(rx.addr);
-    usbcdc_put(", crc ");
-    usbcdc_put_hex32(crc);
-    usbcdc_put("\r\n");
-    usbcdc_flush();
+    usb_put("ok: wrote ");
+    usb_put_u32(rx.len);
+    usb_put(" bytes at 0x");
+    usb_put_hex32(rx.addr);
+    usb_put(", crc ");
+    usb_put_hex32(crc);
+    usb_put("\r\n");
+    usb_flush();
 }
 
 /* Binary phase of "write"/"program": fill the buffer until done/timeout. */
 static void poll_rx(void)
 {
-    while (rx.got < rx.len && tud_cdc_available()) {
+    if (!usb_connected()) {
+        rx.active = 0;
+        return;
+    }
+    while (rx.got < rx.len && tud_vendor_available()) {
         /* TinyUSB truncates the count to 16 bits (65536 -> 0): ask for at
          * most its FIFO's worth. */
         uint32_t want = rx.len - rx.got;
-        if (want > CFG_TUD_CDC_RX_BUFSIZE)
-            want = CFG_TUD_CDC_RX_BUFSIZE;
-        uint32_t n = tud_cdc_read(image + rx.got, want);
+        if (want > CFG_TUD_VENDOR_RX_BUFSIZE)
+            want = CFG_TUD_VENDOR_RX_BUFSIZE;
+        uint32_t n = tud_vendor_read(image + rx.got, want);
         if (!n)
             break;
         rx.got += n;
@@ -291,12 +303,12 @@ static void poll_rx(void)
         finish_rx();
     } else if (millis() - rx.last_ms > RX_TIMEOUT_MS) {
         rx.active = 0;
-        usbcdc_put("error: timeout after ");
-        usbcdc_put_u32(rx.got);
-        usbcdc_put(" of ");
-        usbcdc_put_u32(rx.len);
-        usbcdc_put(" bytes\r\n");
-        usbcdc_flush();
+        usb_put("error: timeout after ");
+        usb_put_u32(rx.got);
+        usb_put(" of ");
+        usb_put_u32(rx.len);
+        usb_put(" bytes\r\n");
+        usb_flush();
     }
 }
 
@@ -307,9 +319,9 @@ static void cmd_boot(uint32_t addr)
         return;
     }
     put_addr_line("ok: starting", addr);
-    usbcdc_service_for(50);         /* let the reply reach the host */
+    usb_service_for(50);         /* let the reply reach the host */
 
-    usbcdc_stop();                  /* detach, USB controller reset      */
+    usb_stop();                  /* detach, USB controller reset      */
     clock_deinit();                 /* CPU on IRC, PLLs off, USB PHY off */
     start_image(addr, FLASH_BLOCK);
 
@@ -319,14 +331,14 @@ static void cmd_boot(uint32_t addr)
 
 static int handle(char *cmd)
 {
-    int unlocked_now = unlocked;
+    int unlocked_now = unlocked && millis() - unlock_ms < 5000u;
     unlocked = 0;                   /* "unlock" covers the next command only */
 
     if (strcmp(cmd, "help") == 0) {
-        usbcdc_put("bootloader-app commands: flashinfo, write <len> <crc32>, "
+        usb_put("bootloader-app commands: flashinfo, write <len> <crc32>, "
                    "read <addr>, crc <addr>, program <addr> <crc32>, unlock, boot <addr>, "
                    "ping, version, uptime, echo <text>, reset, help\r\n");
-        usbcdc_flush();
+        usb_flush();
     } else if (strcmp(cmd, "flashinfo") == 0) {
         cmd_flashinfo();
     } else if (strncmp(cmd, "write ", 6) == 0) {
@@ -339,8 +351,9 @@ static int handle(char *cmd)
         return cmd_program(cmd + 8, unlocked_now);
     } else if (strcmp(cmd, "unlock") == 0) {
         unlocked = 1;
-        usbcdc_put("ok: unlocked: the next command may program a boot block\r\n");
-        usbcdc_flush();
+        unlock_ms = millis();
+        usb_put("ok: unlocked: the next command may program a boot block\r\n");
+        usb_flush();
     } else if (strcmp(cmd, "boot") == 0 || strncmp(cmd, "boot ", 5) == 0) {
         const char *args = cmd + 4;
         uint32_t addr;
@@ -350,8 +363,8 @@ static int handle(char *cmd)
             else
                 cmd_boot(addr);
         }
-    } else if (!usbcdc_common_command(cmd)) {
-        usbcdc_unknown(cmd);
+    } else if (!usb_common_command(cmd)) {
+        usb_unknown(cmd);
     }
     return 0;
 }
@@ -362,13 +375,13 @@ int main(void)
     /* Enable JTAG access before starting USB. */
     *creg5 = (*creg5 & ~JTAG_CLEAR_BIT) | JTAG_ACCESS_BITS;
     __asm volatile("dsb\n\tisb" ::: "memory");
-    usbcdc_start();
+    usb_start();
     for (;;) {
         tud_task();
         if (rx.active)
             poll_rx();
         else
-            usbcdc_poll_lines(handle);
-        usbcdc_idle();              /* SysTick wakes it every 1 ms */
+            usb_poll_lines(handle);
+        usb_idle();              /* SysTick wakes it every 1 ms */
     }
 }

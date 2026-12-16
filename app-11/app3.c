@@ -4,7 +4,7 @@
 #include <string.h>
 #include "tusb.h"
 #include "clock.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #define MAX_INPUT 65024u
 #define BLOCK_SIZE 16u
@@ -119,24 +119,24 @@ int app3_handle(char *cmd)
         received = 0;
         last_rx = millis();
         app3_receiving = 1;
-        usbcdc_put("ready ");
-        usbcdc_put_u32(len);
-        usbcdc_put("\r\n");
-        usbcdc_flush();
+        usb_put("ready ");
+        usb_put_u32(len);
+        usb_put("\r\n");
+        usb_flush();
         return 1;
     }
-    if (!usbcdc_common_command(cmd))
-        usbcdc_unknown(cmd);
+    if (!usb_common_command(cmd))
+        usb_unknown(cmd);
     return 0;
 bad_length:
-    usbcdc_put("error: length must be 1..65024\r\n");
-    usbcdc_flush();
+    usb_put("error: length must be 1..65024\r\n");
+    usb_flush();
     return 0;
 }
 
 void app3_poll_payload(void)
 {
-    uint32_t n = tud_cdc_read(payload + received, expected - received);
+    uint32_t n = tud_vendor_read(payload + received, expected - received);
     received += n;
     if (n)
         last_rx = millis();
@@ -145,19 +145,19 @@ void app3_poll_payload(void)
         app3_receiving = 0;
         uint32_t padded = (expected + CHUNK_SIZE - 1u) & ~(CHUNK_SIZE - 1u);
         if (!encode_image(expected, padded)) {
-            usbcdc_put("error: AES encoding failed\r\n");
-            usbcdc_flush();
+            usb_put("error: AES encoding failed\r\n");
+            usb_flush();
             return;
         }
-        usbcdc_put("data ");
-        usbcdc_put_u32(padded + BLOCK_SIZE);
-        usbcdc_put("\r\n");
-        usbcdc_write(image, padded + BLOCK_SIZE);
-        usbcdc_flush();
-    } else if (millis() - last_rx >= 5000 || !tud_cdc_connected()) {
+        usb_put("data ");
+        usb_put_u32(padded + BLOCK_SIZE);
+        usb_put("\r\n");
+        usb_write(image, padded + BLOCK_SIZE);
+        usb_flush();
+    } else if (millis() - last_rx >= 5000 || !usb_connected()) {
         app3_receiving = 0;
-        usbcdc_put("error: payload timeout\r\n");
-        usbcdc_flush();
+        usb_put("error: payload timeout\r\n");
+        usb_flush();
     }
 }
 

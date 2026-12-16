@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Encode a firmware update with app-3.
+# Encode a firmware update with the combined app.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-exec "${BL_VENV:-$here/.venv}/bin/python" "$here/encode-firmware-update.py" "$@"
+source "$here/usb-venv.sh"
+exec "$venv/bin/python" "$here/encode-firmware-update.py" "$@"

@@ -3,7 +3,7 @@
 #include "tusb.h"
 #include "boot_common.h"
 #include "clock.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 #include "../bootloader-app/flash.h"
 #include "slots.h"
 
@@ -17,10 +17,10 @@ static struct {
 
 static int error(const char *message)
 {
-    usbcdc_put("error: ");
-    usbcdc_put(message);
-    usbcdc_put("\r\n");
-    usbcdc_flush();
+    usb_put("error: ");
+    usb_put(message);
+    usb_put("\r\n");
+    usb_flush();
     return 0;
 }
 
@@ -60,23 +60,23 @@ int slot_command(const char *cmd)
     bool allow_boot = unlocked && millis() - unlock_ms < 5000u;
     unlocked = false;
     if (strcmp(cmd, "flash-map") == 0) {
-        usbcdc_put("active ");
-        usbcdc_put_hex32(APP11_BASE);
-        usbcdc_put(" boot ");
-        usbcdc_put_hex32(SPIFI_BASE);
-        usbcdc_put(" ");
-        usbcdc_put_hex32(BLMAIN_BASE);
-        usbcdc_put(" ");
-        usbcdc_put_hex32(BLAPP_BASE);
-        usbcdc_put("\r\n");
-        usbcdc_flush();
+        usb_put("active ");
+        usb_put_hex32(APP11_BASE);
+        usb_put(" boot ");
+        usb_put_hex32(SPIFI_BASE);
+        usb_put(" ");
+        usb_put_hex32(BLMAIN_BASE);
+        usb_put(" ");
+        usb_put_hex32(BLAPP_BASE);
+        usb_put("\r\n");
+        usb_flush();
         return 0;
     }
     if (strcmp(cmd, "unlock") == 0) {
         unlocked = true;
         unlock_ms = millis();
-        usbcdc_put("ok: unlocked: the next command may program a boot block\r\n");
-        usbcdc_flush();
+        usb_put("ok: unlocked: the next command may program a boot block\r\n");
+        usb_flush();
         return 0;
     }
     const char *args;
@@ -94,11 +94,11 @@ int slot_command(const char *cmd)
     if (read || checksum) {
         if (*args) return error("expected one slot");
         const void *data = (const void *)addr;
-        usbcdc_put(read ? "data 65536 " : "crc ");
-        usbcdc_put_hex32(crc32(data, FLASH_BLOCK));
-        usbcdc_put("\r\n");
-        if (read) usbcdc_write(data, FLASH_BLOCK);
-        usbcdc_flush();
+        usb_put(read ? "data 65536 " : "crc ");
+        usb_put_hex32(crc32(data, FLASH_BLOCK));
+        usb_put("\r\n");
+        if (read) usb_write(data, FLASH_BLOCK);
+        usb_flush();
         return 0;
     }
     if (addr == APP11_BASE) return error("app-11 is read-only");
@@ -116,8 +116,8 @@ int slot_command(const char *cmd)
     upload.received = 0;
     upload.last_ms = millis();
     upload.raw = raw;
-    usbcdc_put("ready\r\n");
-    usbcdc_flush();
+    usb_put("ready\r\n");
+    usb_flush();
     return 1;
 }
 
@@ -142,29 +142,35 @@ static void finish_upload(void)
         error(failure);
         return;
     }
-    usbcdc_put("ok: wrote ");
-    usbcdc_put_u32(upload.length);
-    usbcdc_put(" bytes at 0x");
-    usbcdc_put_hex32(upload.addr);
-    usbcdc_put(", crc ");
-    usbcdc_put_hex32(upload.crc);
-    usbcdc_put("\r\n");
-    usbcdc_flush();
+    usb_put("ok: wrote ");
+    usb_put_u32(upload.length);
+    usb_put(" bytes at 0x");
+    usb_put_hex32(upload.addr);
+    usb_put(", crc ");
+    usb_put_hex32(upload.crc);
+    usb_put("\r\n");
+    usb_flush();
+}
+
+void slot_cancel(void)
+{
+    unlocked = false;
+    upload.addr = 0;
 }
 
 int slot_poll(void)
 {
-    if (unlocked && (!tud_cdc_connected() || millis() - unlock_ms >= 5000u))
+    if (unlocked && (!usb_connected() || millis() - unlock_ms >= 5000u))
         unlocked = false;
     if (!upload.addr) return 0;
-    if (!tud_cdc_connected() || millis() - upload.last_ms >= 5000u) {
+    if (!usb_connected() || millis() - upload.last_ms >= 5000u) {
         upload.addr = 0;
-        if (tud_cdc_connected()) error("slot upload timeout");
+        if (usb_connected()) error("slot upload timeout");
         return 1;
     }
     uint32_t count = upload.length - upload.received;
-    if (count > CFG_TUD_CDC_RX_BUFSIZE) count = CFG_TUD_CDC_RX_BUFSIZE;
-    count = tud_cdc_read(block + upload.received, count);
+    if (count > CFG_TUD_VENDOR_RX_BUFSIZE) count = CFG_TUD_VENDOR_RX_BUFSIZE;
+    count = tud_vendor_read(block + upload.received, count);
     if (count) {
         upload.received += count;
         upload.last_ms = millis();

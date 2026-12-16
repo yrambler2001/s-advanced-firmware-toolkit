@@ -1,4 +1,4 @@
-/* TinyUSB configuration: one CDC (virtual serial port) on USB0, high speed. */
+/* TinyUSB configuration: USB0, high speed. */
 #ifndef TUSB_CONFIG_H_
 #define TUSB_CONFIG_H_
 
@@ -15,10 +15,16 @@
 
 #define CFG_TUD_ENDPOINT0_SIZE  64
 
-#define CFG_TUD_CDC             1
 #define CFG_TUD_MSC             0
 #define CFG_TUD_HID             0
 #define CFG_TUD_MIDI            0
+#ifdef USB_VENDOR_BULK
+#define CFG_TUD_CDC             0
+#define CFG_TUD_VENDOR          1
+#define CFG_TUD_VENDOR_RX_BUFSIZE 512
+#define CFG_TUD_VENDOR_TX_BUFSIZE 1024
+#else
+#define CFG_TUD_CDC             1
 #define CFG_TUD_VENDOR          0
 
 #define CFG_TUD_CDC_NOTIFY      1
@@ -26,5 +32,6 @@
 #define CFG_TUD_CDC_TX_BUFSIZE  512
 #define CFG_TUD_CDC_RX_EPSIZE   (TUD_OPT_HIGH_SPEED ? 512 : 64)
 #define CFG_TUD_CDC_TX_EPSIZE   (TUD_OPT_HIGH_SPEED ? 512 : 64)
+#endif
 
 #endif

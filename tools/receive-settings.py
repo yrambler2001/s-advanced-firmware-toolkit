@@ -1,30 +1,22 @@
 #!/usr/bin/env python3
-"""Receive raw decoded and firmware-processed settings from app-8."""
+"""Receive raw decoded and firmware-processed settings from the combined app."""
 import argparse
 from datetime import datetime
 import hashlib
 from pathlib import Path
-import time
 
-import serial
-from serial.tools import list_ports
+from usb_bulk import APP, BulkDevice
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("variant", type=int, choices=(1, 2), help="firmware settings variant")
     parser.add_argument("output", nargs="?", type=Path, help="output filename prefix (without suffix)")
-    parser.add_argument("--port", help="app-11 serial port")
+    parser.add_argument("--device", metavar="BUS:ADDRESS", help="select an app from usb.sh --list")
     parser.add_argument("--timeout", type=float, default=30, help="transfer timeout in seconds")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
-    port = args.port
-    if not port:
-        ports = [p.device for p in list_ports.comports() if (p.vid, p.pid) == (0xcafe, 0x4011)]
-        if len(ports) != 1:
-            parser.exit(1, f"Expected one app-11 serial port, found {len(ports)}\n")
-        port = ports[0]
     output = args.output
     if output is None:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -34,26 +26,16 @@ def main():
     length = 128 if args.variant == 1 else 64
     transfer_length = length * 2
     try:
-        with serial.Serial(port, timeout=args.timeout, write_timeout=args.timeout) as device:
-            device.reset_input_buffer()
+        with BulkDevice(args.device, args.timeout, [APP]) as device:
             device.write(f"dump-settings {args.variant}\n".encode())
             reply = device.readline()
             if reply != f"data {transfer_length}\r\n".encode():
                 raise ValueError(f"Unexpected response: {reply!r}")
-            device.timeout = min(1, args.timeout)
-            data = bytearray()
-            deadline = time.monotonic() + args.timeout
-            while len(data) < transfer_length:
-                chunk = device.read(transfer_length - len(data))
-                if chunk:
-                    data.extend(chunk)
-                    deadline = time.monotonic() + args.timeout
-                elif time.monotonic() >= deadline:
-                    raise TimeoutError(f"Incomplete transfer: {len(data)}/{transfer_length} bytes")
+            data = device.read(transfer_length)
         output.parent.mkdir(parents=True, exist_ok=True)
         decoded_path.write_bytes(data[:length])
         processed_path.write_bytes(data[length:])
-    except (OSError, ValueError, TimeoutError, serial.SerialException) as exc:
+    except (OSError, ValueError) as exc:
         parser.exit(1, f"Error: {exc}\n")
     for label, path, content in (("decoded", decoded_path, data[:length]),
                                  ("processed", processed_path, data[length:])):

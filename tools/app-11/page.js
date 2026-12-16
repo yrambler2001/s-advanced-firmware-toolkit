@@ -5,14 +5,11 @@ const connect = byId("connect");
 const promptInput = byId("command");
 const logView = byId("log");
 const statusLabel = byId("status");
+const connectBootloader = byId("connect-bootloader");
+const startApp = byId("start-app");
+byId("app-address").textContent = appAddress;
 const counters = { rx: 0, tx: 0 };
-const transport = byId("transport");
-const hasSerial = window.isSecureContext && !!navigator.serial?.requestPort;
-const hasUSB = window.isSecureContext && !!navigator.usb?.requestDevice;
-const supported = hasSerial || hasUSB;
-const android = navigator.userAgentData?.platform === "Android" || /Android/i.test(navigator.userAgent);
-transport.value = hasUSB && (android || !hasSerial) ? "usb" : "serial";
-transport.hidden = !(hasSerial && hasUSB);
+const supported = window.isSecureContext && !!navigator.usb?.requestDevice;
 const commands = ["ping", "version", "uptime", "help", "jtag-status", "status", "echo", "flash-map"];
 const blockSelect = byId("block");
 const settingsResult = byId("settings-result");
@@ -26,7 +23,7 @@ for (const button of document.querySelectorAll(".image-reads button")) {
     button.querySelector("code").textContent = `0x${imageTargets[button.dataset.dump].addr}`;
 }
 byId("image-read-detail").textContent =
-    `Main bootloader reads require app 0.3+. Firmware scans from 0x${imageTargets.firmware.addr}, then falls back to 0x${imageTargets["main-bootloader"].addr}. ` +
+    `Firmware scans from 0x${imageTargets.firmware.addr}, then falls back to 0x${imageTargets["main-bootloader"].addr}. ` +
     `Use Flash for raw blocks, including plaintext bootloaders and firmware 2 (0x${imageTargets["firmware-2"].addr}) and 3 (0x${imageTargets["firmware-3"].addr}).`;
 byId("backup-detail").textContent =
     `Copy the full 64 KiB block from 0x${imageTargets["main-bootloader"].addr} to 0x${imageTargets.bootloader.addr} without decoding. This replaces the existing backup.`;
@@ -74,9 +71,16 @@ function notice(message = "") {
     byId("notice").textContent = message;
 }
 
+let trafficFrame;
 function traffic(direction, length) {
     counters[direction] += length;
-    byId(direction).textContent = counters[direction].toLocaleString() + " B";
+    if (trafficFrame) return;
+    trafficFrame = requestAnimationFrame(() => {
+        trafficFrame = null;
+        for (const [name, count] of Object.entries(counters)) {
+            byId(name).textContent = count.toLocaleString() + " B";
+        }
+    });
 }
 
 function setBusy(activity) {
@@ -84,15 +88,21 @@ function setBusy(activity) {
     busy = !!activity;
     byId("activity").textContent = activity || "Idle";
     statusLabel.classList.toggle("online", !!device);
-    statusLabel.textContent = device ? "Connected" : activity === "Connecting" ? "Connecting…" : "Disconnected";
+    const bootloader = device instanceof Bootloader;
+    statusLabel.textContent = bootloader ? "Bootloader connected" : device ? "Connected" : activity === "Connecting" ? "Connecting…" : "Disconnected";
+    byId("pid").textContent = device ? device.transport.productId.toString(16) : "4111 / 4101";
     connect.querySelector("span").textContent = device ? "Disconnect" : "Connect device";
     connect.disabled = busy || !supported;
     byId("forget").disabled = busy;
-    transport.disabled = busy || !!device;
     for (const control of document.querySelectorAll(".pane button, .pane input, .pane select, #prompt button")) {
-        control.disabled = busy || !supported || (!device && control.closest(".actions") !== null);
+        control.disabled = busy || !supported || bootloader || (!device && control.closest(".actions") !== null);
     }
-    promptInput.disabled = !supported;
+    promptInput.disabled = !supported || bootloader;
+    connectBootloader.hidden = !!device;
+    startApp.disabled = busy || !bootloader;
+    byId("boot-status").textContent = bootloader ? "Bootloader detected. Start the installed app to use the other tools."
+        : device ? "The app is running. Use Commands → Reset to return to the bootloader."
+        : "After a reset, select LPC4330 bootloader in the device picker.";
 }
 
 async function disconnect(message) {
@@ -108,18 +118,19 @@ async function disconnect(message) {
     log("sys", message);
 }
 
-async function openDevice() {
+async function openDevice(products) {
     setBusy("Connecting");
-    const method = transport.value === "usb" ? WebUSBTransport : WebSerialTransport;
     let connection;
     try {
-        connection = await method.request();
+        connection = await WebUSBTransport.request(products);
     } catch (error) {
         if (error.name !== "NotFoundError") throw error;
         log("sys", "No device selected.");
         return;
     }
-    const candidate = new App11(connection, log, traffic);
+    const bootloader = connection.productId === bootloaderProductId;
+    const Session = bootloader ? Bootloader : App11;
+    const candidate = new Session(connection, log, traffic);
     try {
         await candidate.open();
     } catch (error) {
@@ -127,7 +138,9 @@ async function openDevice() {
         throw error;
     }
     device = candidate;
-    log("sys", `Connected to the app via ${transport.selectedOptions[0].text}.`);
+    if (bootloader) showPane("bootloader");
+    else if (!byId("bootloader").hidden) showPane("commands");
+    log("sys", `Connected to the ${bootloader ? "bootloader" : "app"} via WebUSB.`);
 }
 
 function timestamp(date = new Date()) {
@@ -155,12 +168,12 @@ function addDownload(filename, blob) {
     return link;
 }
 
-async function run(activity, operation) {
+async function run(activity, operation, mode = App11) {
     if (busy || !supported) return;
     notice();
     try {
-        if (!device) await openDevice();
-        if (!device || !operation) return;
+        if (!device) await openDevice(mode === Bootloader ? [bootloaderProductId] : undefined);
+        if (!(device instanceof mode) || !operation) return;
         setBusy(activity);
         const result = await operation(device);
         if (Array.isArray(result)) {
@@ -171,7 +184,7 @@ async function run(activity, operation) {
         log("err", error.message);
         notice(error.message);
         if (!(error instanceof DeviceError)) {
-            await disconnect("Connection closed. Reconnect to resume.");
+            await disconnect("Connection closed. Reconnect and verify any interrupted write before retrying.");
         }
     } finally {
         if (device?.detached) await disconnect("USB device disconnected.");
@@ -236,7 +249,7 @@ function execute(command) {
             run("Sending", async active => {
                 try {
                     await active.command(command);
-                    await disconnect("Serial session ended.");
+                    await disconnect("USB session ended.");
                 } catch (error) {
                     if (error instanceof DeviceError || !active.detached) throw error;
                     await disconnect("USB disconnected before the device confirmed the command.");
@@ -283,6 +296,26 @@ connect.onclick = async () => {
     await disconnect("Disconnected.");
     setBusy();
 };
+connectBootloader.onclick = () => run("Connecting", null, Bootloader);
+startApp.onclick = () => {
+    if (!(device instanceof Bootloader)) return;
+    return run("Reviewing", async active => {
+        if (!await ask("Start app", `Run the image installed at ${appAddress}? USB will disconnect. No flash will be written.`)) return;
+        if (active.detached) return;
+        setBusy("Starting app");
+        let message = "Bootloader accepted the start command.";
+        try {
+            await active.startApp();
+        } catch (error) {
+            if (error instanceof DeviceError || !active.detached) throw error;
+            message = "USB disconnected before startup was confirmed.";
+        }
+        const next = message + " Wait for USB to reconnect, then choose Connect device and select the app (cafe:4111).";
+        await disconnect(next);
+        showPane("commands");
+        notice(next);
+    }, Bootloader);
+};
 async function onDisconnect(event) {
     if (!device || (event.device ?? event.target) !== device.transport.port) return;
     device.unplugged = true;
@@ -290,8 +323,7 @@ async function onDisconnect(event) {
     await disconnect("USB device disconnected.");
     setBusy();
 }
-if (hasSerial) navigator.serial.addEventListener("disconnect", onDisconnect);
-if (hasUSB) navigator.usb.addEventListener("disconnect", onDisconnect);
+if (supported) navigator.usb.addEventListener("disconnect", onDisconnect);
 byId("guide").onclick = () => byId("instructions").showModal();
 for (const button of document.querySelectorAll("nav button")) {
     button.onclick = () => showPane(button.getAttribute("aria-controls"));
@@ -431,11 +463,11 @@ byId("copy").onclick = async () => {
 
 setBusy();
 if (supported) {
-    log("sys", `${transport.selectedOptions[0].text} ready.`);
-    log("sys", "Waiting for the app. Connect a device to begin.");
+    log("sys", `WebUSB ready.`);
+    log("sys", "Connect the app or USB bootloader to begin.");
 } else {
     const message = window.isSecureContext
-        ? "Web Serial and WebUSB are unavailable. Try Chrome on Android or Chrome or Edge on desktop."
+        ? "WebUSB is unavailable. Try Chrome on Android or Chrome or Edge on desktop."
         : "USB access requires HTTPS or localhost. On Android, open the HTTPS page in Chrome.";
     notice(message);
     log("err", message);

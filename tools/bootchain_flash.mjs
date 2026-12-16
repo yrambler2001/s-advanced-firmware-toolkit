@@ -388,7 +388,7 @@ function powerCycle() {
   log("waiting for the device to enumerate ...");
   return poll(deviceEnumerated, 30000).then((ok) => {
     if (!ok) {
-      if (blappEnumerated()) die("the device now enumerates as 'LPC4330 bootloader' (cafe:4001) — it is ALREADY converted; refusing.");
+      if (blappEnumerated()) die("the device now enumerates as 'LPC4330 bootloader' (cafe:4101) — it is ALREADY converted; refusing.");
       die("device did not re-enumerate within 30 s");
     }
     return sleep(1500);                 // USB stack settle before the child opens it
@@ -427,7 +427,7 @@ for (const d of DESTS) pinnedFile(d.rel, d.pin);
 if (TRANSPORT === "rpc") {
   const devs = ioreg().match(/PIR\d+/g) || [];
   if (devs.length === 0 && blappEnumerated())
-    die("a 'LPC4330 bootloader' (cafe:4001) is enumerated and no PIR device — the attached unit looks ALREADY converted.");
+    die("a 'LPC4330 bootloader' (cafe:4101) is enumerated and no PIR device — the attached unit looks ALREADY converted.");
   if (devs.length !== 1) die(`expected exactly one PIR device on USB, found ${devs.length} (${devs.join(", ") || "none"})`);
   log(`device: ${devs[0]}`);
 } else {
@@ -519,7 +519,7 @@ if (TRANSPORT === "rpc")
   log(`  every write runs as a fresh process on its own fresh power-cycled boot` +
       (WRITE && !SKIP_SELFTEST ? `, preceded by a self-test at 0x142D0000 (region 47)` : ``));
 log(`  consequence: after the STAGE1 commit + next reset the unit boots the bl-jmp chain`);
-log(`               (cafe:4001 'LPC4330 bootloader'); the factory app stays in slot A but no`);
+log(`               (cafe:4101 'LPC4330 bootloader'); the factory app stays in slot A but no`);
 log(`               longer runs. Restore = rewrite block 0 from the unit's factory dump.`);
 log(`  run artifacts: ${RUNDIR}`);
 if (!WRITE) {
@@ -628,23 +628,23 @@ if (TRANSPORT === "rpc" && !NO_CYCLE) {
 }
 const ok = await poll(blappEnumerated, 30000, "LPC4330 bootloader");
 if (!ok) {
-  log(`WARN: 'LPC4330 bootloader' (cafe:4001) did not enumerate within 30 s.`);
+  log(`WARN: 'LPC4330 bootloader' (cafe:4101) did not enumerate within 30 s.`);
   log(`  if the device re-enumerates as PIRxxx: the boot ROM still boots the factory chain —`);
   log(`  re-run this tool; the stage-1 readback had verified, so inspect before writing again.`);
 } else {
-  log(`'LPC4330 bootloader' (cafe:4001) enumerated ✓`);
+  log(`'LPC4330 bootloader' (cafe:4101) enumerated ✓`);
 }
 if (blappEnumerated()) {
   const t0 = targets.find((t) => t.role === "STAGE1");
   const want = crc32(t0.target).toString(16).padStart(8, "0");
   log(`final verify: bootloader-app CRC-32 of block 0 (expected ${want}) ...`);
   let crcOk = false;
-  for (let a = 1; a <= 6 && !crcOk; a++) {   // the cafe:4001 CDC port registers a beat after the USB product string
+  for (let a = 1; a <= 6 && !crcOk; a++) {   // the cafe:4101 bulk interface registers a beat after the USB product string
     try {
       execFileSync("python3", [path.join(LIB, "blapp_crc.py"), want], { stdio: "inherit" });
       crcOk = true;
     } catch (e) {
-      if (a < 6) { log(`  (attempt ${a}: serial port not ready yet — retrying)`); await sleep(2000); }
+      if (a < 6) { log(`  (attempt ${a}: USB interface not ready yet — retrying)`); await sleep(2000); }
     }
   }
   log(crcOk ? `CONVERSION VERIFIED: unit boots bootloader-app; block-0 CRC matches` : `WARN: CRC check did not complete — run tools/lib/blapp_crc.py manually`);

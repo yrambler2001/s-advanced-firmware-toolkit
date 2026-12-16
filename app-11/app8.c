@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "tusb.h"
-#include "usbcdc.h"
+#include "usb_command.h"
 
 #define MMIO(a) (*(volatile uint32_t *)(uintptr_t)(a))
 #define SETTINGS_ADDRESS 0x141c0000u
@@ -57,30 +57,30 @@ int app8_handle(char *cmd)
     if (strcmp(cmd, "dump-settings 1") == 0) variant = 1;
     else if (strcmp(cmd, "dump-settings 2") == 0) variant = 2;
     else {
-        if (!usbcdc_common_command(cmd)) usbcdc_unknown(cmd);
+        if (!usb_common_command(cmd)) usb_unknown(cmd);
         return 0;
     }
     _Alignas(4) uint8_t page[128];
     uint32_t rc = decode(variant, page);
     if (rc) {
-        usbcdc_put("error: AES 0x");
-        usbcdc_put_hex32(rc);
-        usbcdc_put("\r\n");
+        usb_put("error: AES 0x");
+        usb_put_hex32(rc);
+        usb_put("\r\n");
     } else {
         unsigned length = variant == 1 ? 128u : 64u;
-        usbcdc_put("data ");
-        usbcdc_put_u32(length * 2u);
-        usbcdc_put("\r\n");
-        usbcdc_write(page, length);
+        usb_put("data ");
+        usb_put_u32(length * 2u);
+        usb_put("\r\n");
+        usb_write(page, length);
         for (unsigned off = 0; off < length; off += 64) {
             page[off + 0x18] = variant == 1 ? 76 : 0;
             page[off + 0x19] = 0;
             page[off + 0x1a] = 0;
             page[off + 0x1b] = 0;
         }
-        usbcdc_write(page, length);
+        usb_write(page, length);
     }
-    usbcdc_flush();
+    usb_flush();
     return 0;
 }
 
