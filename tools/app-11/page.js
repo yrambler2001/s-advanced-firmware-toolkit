@@ -93,7 +93,6 @@ function setBusy(activity) {
     byId("pid").textContent = device ? device.transport.productId.toString(16) : "4111 / 4101";
     connect.querySelector("span").textContent = device ? "Disconnect" : "Connect device";
     connect.disabled = busy || !supported;
-    byId("forget").disabled = busy;
     for (const control of document.querySelectorAll(".pane button, .pane input, .pane select, #prompt button")) {
         control.disabled = busy || !supported || bootloader || (!device && control.closest(".actions") !== null);
     }
@@ -147,25 +146,31 @@ function timestamp(date = new Date()) {
     return date.toISOString().replace(/[:.]/g, "-");
 }
 
-function addFile([name, data], stamp = timestamp()) {
-    return addDownload(`${name}-${stamp}.bin`, new Blob([data], { type: "application/octet-stream" }));
+function downloadFile([name, data], stamp = timestamp()) {
+    const filename = `${name}-${stamp}.bin`;
+    download(filename, new Blob([data], { type: "application/octet-stream" }));
+    return filename;
 }
 
-function addDownload(filename, blob) {
-    const row = document.createElement("div");
-    row.className = "row";
-    const size = document.createElement("span");
-    size.textContent = blob.size.toLocaleString() + " B";
+function download(filename, blob) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = filename;
-    link.innerHTML = '<svg><use href="#download"/></svg>Download';
-    row.append(filename, size, link);
-    byId("results").prepend(row);
-    byId("empty").hidden = true;
-    byId("forget").hidden = false;
-    log("sys", `${filename} · ${size.textContent} ready in Session files.`);
-    return link;
+    try {
+        link.click();
+    } finally {
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    }
+    log("sys", `Download requested: ${filename} · ${blob.size.toLocaleString()} B`);
+}
+
+async function downloadBackup(backup) {
+    const filename = downloadFile(backup);
+    setBusy("Reviewing");
+    if (!await ask("Continue writing", `Check that “${filename}” finished downloading. Cancel if the backup was blocked or not saved.`)) {
+        throw new DeviceError("Cancelled. No blocks written.");
+    }
+    setBusy("Writing");
 }
 
 async function run(activity, operation, mode = App11) {
@@ -178,7 +183,7 @@ async function run(activity, operation, mode = App11) {
         const result = await operation(device);
         if (Array.isArray(result)) {
             const stamp = timestamp();
-            result.forEach(file => addFile(file, stamp));
+            result.forEach(file => downloadFile(file, stamp));
         }
     } catch (error) {
         log("err", error.message);
@@ -225,8 +230,8 @@ async function downloadSnapshot(active) {
         if (variant) showSettingsVariant(variant);
         const prefix = errors.length ? "read-partial" : "read";
         const archive = createZip(files, date);
-        addDownload(`${prefix}-${timestamp(date)}.zip`, archive).click();
-        status.textContent = errors.length ? "Partial ZIP ready. See errors.txt." : "ZIP ready in Session files.";
+        download(`${prefix}-${timestamp(date)}.zip`, archive);
+        status.textContent = errors.length ? "Partial ZIP download requested. See errors.txt." : "ZIP download requested.";
         if (errors.length) {
             notice(`Partial ZIP: ${errors.join("; ")}`);
             for (const error of errors) log("err", error);
@@ -359,11 +364,8 @@ byId("backup-bootloader").onclick = () => run("Comparing", active => active.back
     ({ source, addr, crc }) => ask("Back up bootloader",
         `Copy all 64 KiB from 0x${source} to 0x${addr} (CRC ${crc})? ` +
         "This may replace the original factory bootloader backup with a jump stub. " +
-        "The previous backup will be kept in Session files. Download it before closing the page. Keep power connected."),
-    backup => {
-        addFile(backup);
-        setBusy("Writing");
-    }
+        "The previous backup will download before writing. Keep power connected."),
+    downloadBackup
 ));
 for (const form of document.querySelectorAll("#image-form, #settings-form")) {
     form.onsubmit = event => {
@@ -384,15 +386,12 @@ for (const form of document.querySelectorAll("#write-image-form, #write-settings
             const source = format === "plaintext" ? "Device-encoded" : "Pre-encoded";
             const detail = `${source} file: “${file.name}”. Replace the entire 64 KiB block at 0x${addr} (CRC ${crc}). ` +
                 (trailer ? `The ${trailer} trailer uses reference metadata. ` : "") +
-                "The current block will be backed up in Session files before writing. Keep power connected.";
+                "A backup of the current block will download before writing. Keep power connected.";
             if (!await ask(`Write ${name.toLowerCase()}`, detail)) return false;
             if (boot && !await confirmBootWrite(addr)) return false;
             setBusy("Backing up");
             return true;
-        }, backup => {
-            addFile(backup);
-            setBusy("Writing");
-        }));
+        }, downloadBackup));
     };
 }
 byId("write-flash-form").onsubmit = event => {
@@ -407,15 +406,12 @@ byId("write-flash-form").onsubmit = event => {
                 status.textContent = "Comparison complete. Waiting for confirmation.";
                 const detail = `Replace ${count} changed 64 KiB blocks with “${file.name}”? ` +
                     `The running app at 0x${active} will be preserved. Even blank blocks in the file will replace existing data. ` +
-                    "A full backup will be saved in Session files before writing. Keep power connected. Changes cannot be rolled back automatically.";
+                    "A full backup will download before writing. Keep power connected. Changes cannot be rolled back automatically.";
                 if (!await ask("Write all flash", detail)) return false;
                 if (boot.length && !await ask("Unlock boot blocks",
                     `This will also replace ${boot.map(addr => "0x" + addr).join(", ")}. A bad image or interrupted write can disable USB recovery and require J-Link.`)) return false;
                 return true;
-            }, backup => {
-                addFile(backup);
-                setBusy("Writing");
-            }, message => { status.textContent = message; });
+            }, downloadBackup, message => { status.textContent = message; });
             status.textContent = result;
             log("sys", result);
         } catch (error) {
@@ -442,12 +438,6 @@ byId("block-form").onsubmit = event => {
         setBusy("Writing");
         return true;
     }));
-};
-byId("forget").onclick = () => {
-    for (const link of byId("results").querySelectorAll("a")) URL.revokeObjectURL(link.href);
-    byId("results").replaceChildren();
-    byId("empty").hidden = false;
-    byId("forget").hidden = true;
 };
 byId("clear").onclick = () => logView.replaceChildren();
 byId("copy").onclick = async () => {

@@ -76,7 +76,7 @@ async function clickRead() {
     document.querySelector("[data-command=read]").click();
     while (busy) await new Promise(resolve => setTimeout(resolve, 100));
     const status = byId("read-progress").textContent;
-    if (status !== "ZIP ready in Session files.") throw new Error(status + " " + byId("notice").textContent);
+    if (status !== "ZIP download requested.") throw new Error(status + " " + byId("notice").textContent);
     return window.retries.splice(0);
 }
 

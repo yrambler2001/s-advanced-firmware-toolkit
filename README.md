@@ -514,11 +514,12 @@ To restore a raw 4 MiB backup from the same device, select **Flash → Write
 all flash (4 MiB)**. The browser reads and CRC-checks the current flash,
 skips the running app block reported by `flash-map` and compares all other
 blocks byte for byte. It asks for confirmation of the changed block count
-and separately confirms any boot changes before writing anything. It saves
-the full backup in **Session files**, then writes and verifies each changed
+and separately confirms any boot changes before writing anything. It starts
+a full backup download and waits for you to confirm the file was saved.
+It then writes and verifies each changed
 block, including erased data. Boot blocks go last, with `0x14000000` last of
 all. The first error stops the restore without undoing earlier writes.
-Keep power connected and download the backup before closing the page.
+Keep power connected until verification finishes.
 
 The CLI's `write ADDR INPUT --yes` (alias `program`) sends the raw
 `program` command. Single-block writes in the CLI and the **Flash** tab require an
@@ -553,10 +554,12 @@ claim the interface.
 
 Use **Commands** or the console prompt for text commands. Boot and reset
 require confirmation and end the session. **Read** and **Encode** in
-**Images** and **Settings** return files without changing flash.
+**Images** and **Settings** download files immediately without changing flash.
+Allow multiple downloads if prompted: **Read settings** saves the decoded
+and processed files separately.
 
 - **Commands → Read** (browser prompt: `read`) downloads a UTC-timestamped
-  ZIP and keeps a link in **Session files**. It contains the unchanged,
+  ZIP containing the unchanged,
   CRC-checked 4 MiB `flash.bin`, decoded `firmware.bin` and `main-bootloader.bin`,
   and both decoded and firmware-processed settings for the variant
   identified from that flash copy. If identification or a device decoder
@@ -573,9 +576,9 @@ require confirmation and end the session. **Read** and **Encode** in
   `0x14000000` to `0x143f0000`, preserving padding and metadata. **This can
   replace the original factory backup with the installed jump stub.**
   The browser checks both CRCs, skips identical blocks and asks before
-  writing. It keeps the previous backup in **Session files** and verifies
-  the new copy after writing. Download the previous backup before closing
-  or reloading the page. The main block is never written by this action.
+  writing. It downloads the previous backup, waits for you to confirm it
+  was saved and verifies the new copy after writing. The main block is
+  never written by this action.
 - **Images → Write image** targets firmware slots 1, 2 and 3
   (`0x14030000`, `0x14050000` and `0x14070000` respectively), the
   backed-up bootloader (`0x143f0000`), or the **main bootloader**
@@ -600,11 +603,11 @@ require confirmation and end the session. **Read** and **Encode** in
   block padded with `0xff`. The processed file from **Read settings** has
   modified fields and won't necessarily reproduce the original settings.
 
-Review the destination and CRC before confirming. The browser skips matching blocks. Otherwise it saves a
-CRC-checked backup in **Session files** before replacing the entire 64 KiB
-block, then verifies the written CRC. Keep power connected until verification
-finishes. **Download backups before closing or reloading the page.** Restore
-a raw backup through **Flash** at the address in its filename.
+Review the destination and CRC before confirming. For image and settings
+writes, the browser skips matching blocks. Otherwise it downloads a
+CRC-checked backup and waits for you to confirm it was saved before
+replacing the entire 64 KiB block. Keep power connected until verification
+finishes. Restore a raw backup through **Flash** at the address in its filename.
 
 Run `node --test test/app-11-*.test.cjs` and
 `tools/.venv/bin/python test/test_usb_bulk.py` (after `tools/usb.sh --list`)

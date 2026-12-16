@@ -132,7 +132,7 @@
             <button data-dump="settings"><svg><use href="#download"/></svg>Read settings</button>
           </div>
           <small id="settings-result" role="status"></small>
-          <small>Identify selects the variant from flash. Read settings returns separate raw and firmware-processed files.</small>
+          <small>Identify selects the variant from flash. Read settings downloads raw and firmware-processed files separately. Allow multiple downloads if prompted.</small>
           <hr>
           <form id="settings-form">
             <label for="settings-file">Encode settings</label>
@@ -209,14 +209,6 @@
         </div>
       </section>
     </div>
-    <section class="files panel">
-      <div class="row">
-        <svg><use href="#folder"/></svg><h2>Session files</h2>
-        <button id="forget" class="plain" hidden>Clear files</button>
-        <span id="empty">Files you read or encode will appear here.</span>
-      </div>
-      <div id="results"></div>
-    </section>
     <footer class="row"><svg><use href="#lock"/></svg>Local session · No files sent to a server</footer>
   </main>
   <dialog id="instructions">
@@ -227,7 +219,7 @@
       <li>Choose <b>Connect device</b> and select the board. After a reset, it appears as the USB bootloader (<code>cafe:4101</code>). The console checks the version and opens <b>Bootloader(Dev)</b> automatically.</li>
       <li>If the bootloader is connected, choose <b>Start app</b> and confirm. Wait for USB to reconnect, then use <b>Connect device</b> to select the app (<code>cafe:4111</code>).</li>
     </ol>
-    <p>Images and Settings can encode files or write them to fixed destinations. Flash handles raw 64 KiB blocks. Download session files, including backups, before reloading or closing this page.</p>
+    <p>Reads, encodes and backups download automatically. Check that each backup was saved before continuing. For raw block writes, use Read block to make a backup first.</p>
     <p>Reads and encodes get up to three attempts. If a write acknowledgement is lost, the console checks the block CRC instead of writing again. If it cannot verify the block, check it before confirming another write.</p>
     <form method="dialog"><button class="primary">Got it</button></form>
   </dialog>
