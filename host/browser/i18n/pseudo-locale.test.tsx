@@ -51,6 +51,13 @@ type FakeBoard = { productId: number; flash: Uint8Array; commands: string[] };
  * the check; keep them narrow, and give every one its reason. */
 
 /** Text matched exactly, longest first, so a name inside a longer one does not split it. */
+/** The line under Read: the read's sentence, then the plain-LPC4330 images' one, as `commands:read.withPlain` joins them. */
+function withPlain(read: 'read.done' | 'read.partial', plain: 'read.plainUnknown' | 'read.plainFailed'): string {
+  return pseudoText(en.commands['read.withPlain'])
+    .replace('{result}', pseudoText(en.commands[read]))
+    .replace('{plain}', pseudoText(en.core[plain]));
+}
+
 function exactly(names: readonly string[]): RegExp {
   const escaped = [...names]
     .sort((a, b) => b.length - a.length)
@@ -429,7 +436,8 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
       'progress.readingBlock',
     ]);
     audit('after the read');
-    expect(element('#read-progress').textContent).toBe(pseudoText(en.commands['read.done']));
+    /* The mock board's firmware is not a known version: the line says so after the read's own sentence. */
+    expect(element('#read-progress').textContent).toBe(withPlain('read.done', 'read.plainUnknown'));
     await openTab('settings');
     expect(element('#settings-result').textContent).not.toBe('');
     audit('settings detected');
@@ -456,11 +464,12 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
         errors: [failed.text, settings.text],
         errorMessages: [failed, settings],
         variant: undefined,
+        plain: shared.RESULT_WORDS.plainFailed(),
       }),
     );
     await command('read');
     await idle();
-    expect(element('#read-progress').textContent).toBe(pseudoText(en.commands['read.partial']));
+    expect(element('#read-progress').textContent).toBe(withPlain('read.partial', 'read.plainFailed'));
     audit('partial read');
     expectNone();
   });

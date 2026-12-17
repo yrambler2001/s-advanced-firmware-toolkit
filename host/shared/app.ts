@@ -5,6 +5,7 @@ import type { BinaryFile, Bytes, Confirm, Progress, SaveBackup } from "./files.t
 import { flashAddress, type BlockWrite, type BootloaderBackup, type FlashLayout, type FlashWrite } from "./flash.ts";
 import { imageBlock, imageTargets, trailerOffset, type ImageFormat, type ImageWrite, type SettingsVariant } from "./images.ts";
 import { editFirmware, firmwareDigest, type FirmwareIdentification, type PatchMap } from "./patches.ts";
+import { buildPlainImages, plainNotes, type PlainBuilder } from "./plain4330.ts";
 import { UsbSession } from "./session.ts";
 import { ERROR_WORDS, PROGRESS_WORDS, RESULT_WORDS } from "./words.ts";
 import type { CoreMessage, TargetId } from "./message.ts";
@@ -281,7 +282,8 @@ export class App11 extends UsbSession {
         return erased(second) ? "2" : "1";
     }
 
-    async readSnapshot(progress: Progress = () => {}) {
+    // `plain` builds the plain-LPC4330 images (host/shared/plain4330.ts); tests pass their own.
+    async readSnapshot(progress: Progress = () => {}, plain: PlainBuilder = buildPlainImages) {
         const flash = await this.readFlash(progress);
         const files: BinaryFile[] = [["flash.bin", flash]];
         const errors: string[] = [];
@@ -308,8 +310,31 @@ export class App11 extends UsbSession {
                 errorMessages.push(failed);
             }
         }
+        const plainMessage = await this.#plainImages(files, flash, variant, plain);
         if (errors.length) files.push(["errors.txt", this.encoder.encode(errors.join("\n") + "\n")]);
-        return { files, errors, errorMessages, variant };
+        return { files, errors, errorMessages, variant, plain: plainMessage };
+    }
+
+    // Known firmware adds plain-lpc4330/; unknown firmware adds nothing. A failure never fails the read: notes.txt says why.
+    async #plainImages(files: BinaryFile[], flash: Bytes, variant: SettingsVariant | undefined, plain: PlainBuilder) {
+        const file = (name: string) => files.find(([filename]) => filename === name)?.[1];
+        let reason;
+        try {
+            const result = await plain({
+                flash, firmware: file("firmware.bin"), variant,
+                settings: variant && file(`settings-${variant}-decoded.bin`),
+            });
+            if (result.status === "unknown") return RESULT_WORDS.plainUnknown();
+            if (result.status === "built") {
+                files.push(...result.files);
+                return RESULT_WORDS.plainAdded(result.version);
+            }
+            reason = `firmware ${result.version}: ${result.reason}`;
+        } catch (error) {
+            reason = errorMessage(error);
+        }
+        files.push([plainNotes, this.encoder.encode(`Plain-LPC4330 images were not built: ${reason}\n`)]);
+        return RESULT_WORDS.plainFailed();
     }
 
     settingsSize(variant: string) {

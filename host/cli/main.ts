@@ -134,7 +134,7 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
             const paths = flags.output ? outputs(directory, flags.output) : undefined;
             await app(async session => {
                 const date = new Date();
-                const { files, errors, variant } = await session.readSnapshot(progress);
+                const { files, errors, variant, plain } = await session.readSnapshot(progress);
                 const zip = createZip(files, date);
                 const prefix = errors.length ? "read-partial" : "read";
                 const result = save(directory, [[prefix, new Uint8Array(await zip.arrayBuffer())]],
@@ -143,7 +143,7 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
                     exitCode = 2;
                     diagnostic("Partial ZIP: " + errors.join("; "));
                 }
-                output(`${result.path} (${result.bytes} bytes)`, { ...result, variant, errors });
+                output(`${result.path} (${result.bytes} bytes)\n${plain.text}`, { ...result, variant, errors, plain: plain.text });
             });
         });
 

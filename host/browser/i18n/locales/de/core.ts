@@ -187,4 +187,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Einstellungen: {error}',
+  'read.plainAdded': 'Images für einen einfachen LPC4330 mit Firmware {version} hinzugefügt (plain-lpc4330/ in der ZIP).',
+  'read.plainUnknown': 'Keine Images für einen einfachen LPC4330: unbekannte Firmware.',
+  'read.plainFailed': 'Images für einen einfachen LPC4330 nicht erstellt. Siehe notes.txt in der ZIP.',
 } as const satisfies Translation<'core', 'de'>;

@@ -46,11 +46,13 @@ export function useConsole() {
     async function snapshot(active: App11) {
         const date = new Date();
         try {
-            const { files, errors, errorMessages, variant } = await active.readSnapshot(progressLine(setProgress));
+            const { files, errors, errorMessages, variant, plain } = await active.readSnapshot(progressLine(setProgress));
             if (variant) showSettings(variant, true);
             const prefix = errors.length ? "read-partial" : "read";
             session.download(`${prefix}-${timestamp(date)}.zip`, createZip(files, date));
-            setProgress(() => t(errors.length ? "commands:read.partial" : "commands:read.done"));
+            const result = () => t(errors.length ? "commands:read.partial" : "commands:read.done");
+            if (plain) log("sys", plain.text);
+            setProgress(plain ? () => t("commands:read.withPlain", { result: result(), plain: coreText(plain) }) : result);
             if (errors.length) {
                 setNotice(() => t("commands:read.partialNotice", { errors: listSemicolon(coreTexts(errorMessages, errors)) }));
                 for (const error of errors) log("err", error);

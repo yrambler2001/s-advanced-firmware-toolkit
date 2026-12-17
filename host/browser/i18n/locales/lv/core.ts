@@ -184,4 +184,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Iestatījumi: {error}',
+  'read.plainAdded': 'Pievienoti attēli parastam LPC4330 ar aparātprogrammatūru {version} (ZIP failā: plain-lpc4330/).',
+  'read.plainUnknown': 'Nav attēlu parastam LPC4330: nezināma aparātprogrammatūra.',
+  'read.plainFailed': 'Attēli parastam LPC4330 netika izveidoti. Skatiet notes.txt ZIP failā.',
 } as const satisfies Translation<'core', 'lv'>;

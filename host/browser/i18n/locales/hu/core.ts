@@ -182,4 +182,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Beállítások: {error}',
+  'read.plainAdded': 'Sima LPC4330-hoz való lemezképek hozzáadva a(z) {version} firmware-hez (a ZIP-ben: plain-lpc4330/).',
+  'read.plainUnknown': 'Nincsenek sima LPC4330-hoz való lemezképek: ismeretlen firmware.',
+  'read.plainFailed': 'A sima LPC4330-hoz való lemezképek nem készültek el. Lásd a ZIP-ben a notes.txt fájlt.',
 } as const satisfies Translation<'core', 'hu'>;

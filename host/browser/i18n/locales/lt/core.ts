@@ -185,4 +185,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Nustatymai: {error}',
+  'read.plainAdded': 'Pridėti atvaizdai paprastam LPC4330 su mikroprograma {version} (ZIP faile: plain-lpc4330/).',
+  'read.plainUnknown': 'Atvaizdų paprastam LPC4330 nėra: nežinoma mikroprograma.',
+  'read.plainFailed': 'Atvaizdai paprastam LPC4330 nesukurti. Žr. notes.txt ZIP faile.',
 } as const satisfies Translation<'core', 'lt'>;
