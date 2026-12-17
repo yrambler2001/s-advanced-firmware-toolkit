@@ -30,6 +30,16 @@ The device has 4 such line buffers and frees one only when the host has read its
   --in-flight N  N bulk INs kept queued (python-libusb1, asynchronous)
 A frame read that times out (--timeout-ms) is logged as a stall; the credit is then re-sent
 (--no-recover to stop instead) so a stalled stream shows up and the run goes on.
+
+--early-credit MODE (with --in-flight N > 1): the host credits ahead instead of after each frame.
+  first-chunk  the next frame's credit goes out when the current frame's first chunk arrives
+               (FW-V1 sec. 19.6's 'early' host: before the frame's last chunk is read)
+  spare        two credits outstanding at all times: one spare beyond the frame in flight
+  Each credit time is queued and a frame takes the oldest one, so credit_ns stays the credit
+  that frame consumed (it then precedes the previous frame's last byte). Stock 3.10.1.25 cancels
+  on a credit that finds its latch at 1, so an early credit misaligns the stream there; the
+  transfer fix (code_patch.py) counts it (latch 1 -> 2). Without the fix, use it only as a short
+  check, then power-cycle.
 """
 from __future__ import annotations
 
@@ -41,6 +51,7 @@ import struct
 import sys
 import time
 import zlib
+from collections import deque
 from pathlib import Path
 
 import usb.core
@@ -110,6 +121,7 @@ class FrameSink:
         self.raw_n = 0
         self.buf = bytearray(FRAME_BYTES)
         self.n = 0
+        self.credit_q: deque = deque()  # early-credit mode: credit times, oldest first
         self.new_frame(0)
 
     def new_frame(self, credit_ns: int) -> None:
@@ -122,6 +134,8 @@ class FrameSink:
         self.buf[self.pos:self.pos + k] = data[:k]
         if self.chunks == 0:
             self.first_ns = t
+            if self.credit_q:
+                self.credit_ns = self.credit_q.popleft()
         else:
             self.max_gap = max(self.max_gap, t - self.last_ns)
         self.last_ns = t
@@ -145,6 +159,8 @@ class FrameSink:
         self.n += 1
         if self.n % 50 == 0:
             self.f.flush()
+        credit_ns = self.credit_ns
+        self.new_frame(credit_ns)  # a chunk that follows at once starts the next frame
         return True
 
     def close(self) -> None:
@@ -239,8 +255,13 @@ def run_async(args, sink: FrameSink, info: dict) -> tuple[str, list]:
     stalls, end_reason = [], "time"
     info["stream_start_ns"] = start = sink.start_ns = time.monotonic_ns()
     deadline = start + int(args.seconds * 1e9)
+    if args.early_credit != "off":
+        try:
+            end_reason = early_loop(args, sink, state, ctx, out, stalls, deadline, info)
+        except KeyboardInterrupt:
+            end_reason = "interrupted"
     try:
-        while time.monotonic_ns() < deadline and not state["error"]:
+        while args.early_credit == "off" and time.monotonic_ns() < deadline and not state["error"]:
             if args.credit_delay_ms:
                 time.sleep(args.credit_delay_ms / 1000)
             credit_ns = time.monotonic_ns()
@@ -282,6 +303,38 @@ def run_async(args, sink: FrameSink, info: dict) -> tuple[str, list]:
     return end_reason, stalls
 
 
+def early_loop(args, sink: FrameSink, state: dict, ctx, out, stalls: list, deadline: int, info: dict) -> str:
+    """Credit ahead (--early-credit): first-chunk or spare (see the module doc)."""
+    sent = 0
+    last_credit = time.monotonic_ns()
+    info["credits_sent"] = 0
+    while time.monotonic_ns() < deadline and not state["error"]:
+        while True:
+            outstanding = sent - sink.n
+            if args.early_credit == "spare":
+                want = outstanding < 2
+            else:  # first-chunk
+                want = outstanding < 1 or (outstanding < 2 and sink.chunks > 0)
+            if not want:
+                break
+            last_credit = time.monotonic_ns()
+            sink.credit_q.append(last_credit)
+            out(REQ["IMAGE_DATA"], CREDIT)
+            sent += 1
+        ctx.handleEventsTimeout(0.01)
+        now = time.monotonic_ns()
+        if now - max(state["last_data"], last_credit) > args.timeout_ms * 1_000_000:
+            stalls.append({"t_mono_ns": now, "credit_ns": last_credit, "after_frame": sink.n, "bytes": sink.pos})
+            print(f"stream: frame read timed out ({len(stalls)}) after {sink.n} frames", file=sys.stderr)
+            if args.no_recover:
+                return "timeout"
+            sink.credit_q.clear()
+            sink.new_frame(0)
+            sent = sink.n  # credit afresh: a credit that finds the latch at 2 resyncs (the fix's cancel path)
+    info["credits_sent"] = sent
+    return state["error"] or "time"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seconds", type=float, default=120)
@@ -291,6 +344,8 @@ def main() -> int:
     ap.add_argument("--credit-delay-ms", type=float, default=0.0)
     ap.add_argument("--timeout-ms", type=int, default=2000)
     ap.add_argument("--no-recover", action="store_true", help="stop at the first frame timeout")
+    ap.add_argument("--early-credit", choices=("off", "first-chunk", "spare"), default="off",
+                    help="credit ahead (asynchronous host only; see above)")
     ap.add_argument("--wait-s", type=float, default=15, help="wait this long for the camera to enumerate")
     ap.add_argument("--raw-windows", default="",
                     help="save raw frames to DIR/frames.raw (177,840 B each, the frames.csv 'raw' column indexes "
@@ -306,6 +361,9 @@ def main() -> int:
             "init_start_ns": time.monotonic_ns()}
     windows = [tuple(float(x) for x in w.split("-")) for w in args.raw_windows.split(",") if w.strip()]
     sink = FrameSink(out / "frames.csv", out / "frames.raw" if windows else None, windows)
+    if args.early_credit != "off" and args.in_flight <= 1:
+        ap.error("--early-credit needs --in-flight > 1")
+    info["early_credit"] = args.early_credit
     run = run_sync if args.in_flight <= 1 else run_async
     end_reason, stalls = run(args, sink, info)
     sink.close()

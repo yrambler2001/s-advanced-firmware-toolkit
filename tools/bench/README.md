@@ -16,6 +16,8 @@ running firmware's RAM, never into flash, so a power cycle brings back the stock
 | `blank_rows_test.py` | A **sensor-setting TEST**, RAM only. It polls like `probe.py` and, on a schedule, sets settings word +0x18 (0x10003C3C and 0x10003C7C) to 4 or 76. No other value or word is accepted, and +0x1A is never written. A power cycle restores 76. Use it through `measure.sh --poke-schedule`. |
 | `blank_rows_analyze.py <run>` | Splits a `blank_rows_test` run at the poke times. It gives each condition's timing (through `analyze.py`) and its picture statistics from the raw frames, and writes the mean-frame and difference images to `<run>/images/`. |
 | `profile-cpro-4.18.2.0.json` | A second profile: the Seek Compact PRO FF 4.18.2.0. It holds the probe fields and the native frame program, and it boots directly (no bl-jmp chain). Select it with `measure.sh --profile cpro-4.18.2.0` or `BENCH_PROFILE=cpro-4.18.2.0`. `forms.json` stays the HT-201 default. |
+| `code_patch.py` | Puts the **transfer fix** (`transfer-fix.json`, five code edits from FW-V1) into the running firmware's RAM at the relocated runtime addresses. It halts the core and checks the relocation entry, the stock image's load copy, all five stock byte runs, and that no edited function is running or waiting to be returned to. It then writes all five, reads them back and resumes; if anything fails, it puts stock back. `--identify` reads without halting; `--dry-run` and `--revert` are also there. Use it through `measure.sh --fix`. |
+| `transfer-fix.json` | The fix's edits (image offset, runtime address, stock and patched bytes, disassembly, purpose), copied from FW-V1 `emu/data/custom_sensor_transfer_fix.json`. |
 | `regs.py` | Reads the CGU and the firmware's RAM settings pages over J-Link without halting. These two are safe while the camera streams. Other blocks are opt-in (`--only`); read one at a time. |
 
 ## Setup
@@ -283,3 +285,106 @@ previous one, grouped by the host's credit delay after the frame's last byte.
   - 4 line buffers against 4.18's 6.
 - **The comparison is not exactly matched.** The HT-201 runs also saved raw frames and polled two
   more words.
+
+## The transfer fix in RAM, 2026-12-17
+
+**What was applied.** The five edits of FW-V1's transfer fix (`docs/FPS_SCAN_CUSTOM_SENSOR.md` sec. 19)
+were written by `code_patch.py`. The camera was the HT-201 with stock `5e90e272` (`patch identify`).
+
+- **Where.** At the runtime addresses 0x10080C14, 0x1008125C, 0x100837AA, 0x100837EE and 0x100837F8,
+  that is, image offset + 0x1007C198. The startup copies image +0x4490..+0xC90C to 0x10080628:
+  `g_startup_data_table2` entry 1 at image +0x2BC is {0x10004490, 0x10080628, 0x847C}. Entry 0, at
+  +0x2B0, is {0x10000000, 0x10000000, 0x404}.
+- **The checks before the write.** After `boot-firmware`, all five runtime runs held the stock bytes. The
+  load copy at 0x10000000 + offset held them too.
+- **The write.** It took one halt of about 1 s (the same as `ram_patch.py`), with the camera enumerated
+  and before the host init. It read back right every time, and `--identify` showed `fix` while the
+  camera streamed.
+
+**The runs.** All were on the Mac host, form D, settings word +0x18 = 4 (`--poke-schedule 0:4,6:4`; the
+probe saw 4/4 in every poll) or 76. The probe fields were the same in every run (`blank_rows_test.py`
+at 20 Hz), and nothing was saved raw. Runs were 150 s; the ones marked (90 s) and (30 s) were shorter.
+D and D + fix were interleaved. "Credit" is when the host sends the ImageData credit:
+
+- after: after each frame's last byte;
+- spare: two outstanding;
+- first-chunk: when the frame's first chunk arrives.
+
+| run | fix | credit | in flight | +0x18 | median fps | mean fps, no shutter | interval ms p5 / p95 / max | missed captures (jumps) | missed % by credit delay < 0.25 / 0.25-0.5 / 0.5-1 / >= 2 ms | type 37 per s; longest gap | stalls / timeouts | cancels | misaligned frames |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D | - | after | 16 | 4 | 17.69 | 15.10 | 54.1 / 112.5 / 282 | 10.46 % (271) | 11.0 / 9.9 / 10.4 / 52.8 | 0.91; 2.20 s | 8 / 0 | 0 | 0 |
+| D | fix | after | 16 | 4 | 17.68 | 14.82 | 54.2 / 112.7 / 225 | 12.17 % (320) | 9.1 / 12.1 / 17.3 / 69.1 | 0.87; 2.37 s | 8 / 0 | 0 | 0 |
+| D | - | after | 16 | 4 | 17.66 | 14.77 | 53.8 / 112.7 / 225 | 12.37 % (324) | 12.6 / 12.0 / 17.7 / 52.4 | 0.85; 2.43 s | 7 / 0 | 0 | 0 |
+| D | fix | after | 16 | 4 | 17.70 | 14.91 | 53.9 / 112.7 / 224 | 11.57 % (304) | 9.4 / 12.3 / 16.5 / 55.6 | 0.89; 2.03 s | 10 / 0 | 0 | 0 |
+| D | - | after | 4 | 4 | 17.68 | 14.75 | 54.0 / 112.8 / 220 | 12.48 % (314) | 10.2 / 12.0 / 12.3 / 63.9 | 0.85; 2.60 s | 9 / 0 | 0 | 0 |
+| D | fix | after | 4 | 4 | 17.67 | 14.81 | 54.0 / 112.7 / 221 | 11.99 % (304) | 9.8 / 12.0 / 15.6 / 58.7 | 0.88; 2.38 s | 14 / 0 | 0 | 0 |
+| D | fix | **spare** | 16 | 4 | **17.74** | **16.78** | 50.5 / 109.6 / 128 | **0 (0)** | (every credit early) | 1.19; 0.92 s | 0 / 0 | 0 | 0 |
+| D (90 s) | fix | **first-chunk** | 16 | 4 | **17.74** | **16.80** | 50.7 / 109.6 / 128 | **0 (0)** | (every credit early) | 1.20; 0.92 s | 0 / 0 | 0 | 0 |
+| D | fix | spare | 4 | 4 | 17.74 | 16.56 | 50.4 / 112.4 / 390 | 1.18 % (14, 2-4 captures each) | (every credit early) | 1.17; 1.47 s | 10 / 0 | 0 | 0 |
+| D (30 s) | **-** | first-chunk | 16 | 4 | - | - | - | - | - | none found | 1 timeout | **2** | **all 405** |
+| stock (90 s) | fix | after | 16 | 76 | 6.97 | 6.97 | 137.7 / 149.5 / 170 | 0 | 0 / 0 / 0 / 0 | 1.74; 0.59 s | 0 / 0 | 0 | 0 |
+| D (90 s) | fix | after | 16 | 76 | 13.94 | 13.23 | 65.4 / 137.3 / 195 | 0.16 % (2) | 0.2 / 0.2 / 0 / 0 | 0.96; 1.30 s | 0 / 0 | 0 | 0 |
+| D (90 s) | fix | spare | 16 | 76 | 13.94 | 13.25 | 66.1 / 138.3 / 158 | 0 | (every credit early) | 0.96; 1.17 s | 0 / 0 | 0 | 0 |
+
+**The references.**
+
+- Compact PRO 4.18.2.0-FF: 7.2 % / 7.6 % missed at 16 / 4 in flight, median 17.67 fps, mean 16.25 / 16.17.
+- Today's HT-201 D at +0x18 = 76: 0.3-0.8 % missed, mean 13.10-13.13.
+
+Every capture ran at 56.365 ms (76 rows: 71.737 ms) by the camera clock. "Stalls" are intervals over 3x the
+median: at +0x18 = 4 those are 3-capture gaps of about 170 ms. All run directories are under
+`output/bench/20261217T13*`.
+
+**What the runs show.**
+
+- **The fix alone changes nothing for a host that credits after each frame.** Interleaved:
+  - D missed 10.5-12.5 %, and D + fix 11.6-12.2 %;
+  - the type-37 gaps stayed up to 2-2.6 s.
+
+  So the fix alone does not reach 4.18's 7.2 %.
+- **Why it changes nothing: the deadline and the host's latency.** `analyze.py` now puts each publish on the
+  camera clock (`miss_by_credit_phase_ms`):
+  - **The deadline.** Credits sent up to ~4 ms after a frame's fastest-seen last-byte time almost never
+    miss, 5-9 ms rises from about 5 % to 75-90 %, and >= 10 ms always misses.
+  - **The latency.** The Mac's last byte arrives a median 3.7-3.85 ms after that fastest time (p95 ~10 ms)
+    in every +0x18 = 4 run but the first-chunk one (2.5 ms), with or without the fix. A credit can only follow the last byte, so about 11 %
+    come too late.
+  - **The latch.** Between the last chunk's decrement and the credit, the latch is 0. With the latch at 0,
+    the relaxed arm gate has no credit to arm on.
+  - **4.18.2.0 on the same measure.** It has the same deadline shape (5-9 ms), but a tighter latency: a
+    median of 2.7 ms and a p95 of 7.6 ms. That fits its lower miss rate. Whether the extra HT-201 latency
+    comes from the device or the host is not resolved. At +0x18 = 76 the median is 2.4 ms.
+- **The fix with an early credit removes the misses.** At 16 in flight, both early modes gave:
+  - 0 missed captures in 2,542 and 1,506 steady frames;
+  - the latch at 2 in 99 % and 87 % of polls, and 0 cancels;
+  - no misaligned or odd-chunk frames;
+  - type 37 exactly every 16 captures (8 around a flat-field), with the longest gap 0.92 s;
+  - a median of 17.74 fps and a mean of 16.8 without shutter events.
+
+  That is better than 4.18.2.0 (7.2 %, 16.25).
+- **An early credit without the fix breaks the stream, as the emulator showed.** In the 30 s check:
+  - the cancel count went 0 -> 2, and every one of the 405 frames came misaligned (the header "type" read
+    pixel values around 7700);
+  - there was 1 read timeout;
+  - the camera was power-cycled straight after.
+- **Line-buffer starvation is left.** With an early credit and only 4 bulk INs queued, 1.18 % of captures
+  were missed, in 2-4-capture losses. The probe saw `pending_count` 1 or 2 in 28 polls: records with no
+  line buffer. The normal-credit runs at 4 in flight show the same (25-26 polls); 16 in flight shows none.
+  That points at the original diff's items 2 and 3 (the pending block and the 4 line buffers), which the
+  fix does not port. A host that keeps 16 reads queued avoids it.
+- **At 76 nothing got worse.** Stock + fix had 0 missed, 6.97 fps. D + fix had 0.16 % missed and a mean
+  of 13.23, against today's D at 76 with 0.3-0.8 % and 13.10-13.13.
+- **Blank rows.** With the fix and an early-credit host, +0x18 = 4 is best: a 17.74 fps median and a 16.8
+  mean, with no misses. At 76 it is 13.94 and 13.25. Without an early credit, 4 still has the higher mean
+  (14.8-15.1 against 13.2), but with 11-12 % missed and 2+ s type-37 gaps.
+
+```sh
+tools/bench/measure.sh D 150 --in-flight 16 --poke-schedule 0:4,6:4 --fix --early-credit spare --label fix-w4-if16-spare
+tools/bench/.venv/bin/python tools/bench/code_patch.py --identify   # stock / fix / mixed, no halt
+```
+
+**The end state.** The camera was power-cycled into the USB bootloader, with both switch channels on. A
+read through the app afterwards (`app read`) was byte-identical to the morning backup:
+
+- the whole flash: sha256 `a75aa0be8c739b24...`;
+- the firmware area 0x30000-0x8FFFF: `e91a8427c73d2163...`.

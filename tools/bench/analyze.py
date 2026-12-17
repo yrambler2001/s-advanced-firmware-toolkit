@@ -66,7 +66,8 @@ def load_frames(run: Path):
             rows.append({"t": int(r["t_mono_ns"]), "first": int(r.get("first_ns") or 0),
                          "credit": int(r["credit_ns"]), "type": int(r["type"]), "fc": int(r["fc"]),
                          "cam_us": int(r["cam_us"]), "crc": r["crc"],
-                         "gap_us": int(r.get("max_gap_us") or 0)})
+                         "gap_us": int(r.get("max_gap_us") or 0), "chunks": int(r.get("chunks") or 0),
+                         "nbytes": int(r.get("nbytes") or 0)})
     return rows
 
 
@@ -104,6 +105,14 @@ def analyze(run: Path, form: str) -> dict:
         # a form with no type-37 frame: the steady loop starts after the boot flat-field (type 39)
         b39 = next((i for i, f in enumerate(frames) if f["type"] == 39), None)
         first_ref = next((i for i, f in enumerate(frames) if f["type"] == PICTURE and (b39 is None or i > b39)), None)
+    # every frame, boot rows included: a stream whose frame boundaries are off (a cancel mid-frame)
+    # never shows a steady loop, so this is the only check it gets
+    S["integrity_all_frames"] = {
+        "chunks_hist": dict(sorted(Counter(f["chunks"] for f in frames).items())),
+        "types_top": dict(Counter(f["type"] for f in frames).most_common(12)),
+        "counter_steps_le0": sum(1 for a, b in zip(frames, frames[1:]) if b["fc"] - a["fc"] <= 0),
+        "counter_step_hist_top": dict(Counter(b["fc"] - a["fc"] for a, b in zip(frames, frames[1:])).most_common(8)),
+    }
     if first_ref is None:
         S["error"] = "no type-37 frame: no steady loop reached"
         return S
@@ -203,6 +212,59 @@ def analyze(run: Path, form: str) -> dict:
             j["cause"] = "late credit"
         else:
             j["cause"] = "unexplained"
+    # Publishes one capture after the previous frame, by the host's credit delay after that
+    # frame's last byte: the share that missed (the 4.18.2.0 comparison in the README).
+    bins = [(-1e9, 0, "<0 (early)"), (0, 0.25, "<0.25"), (0.25, 0.5, "0.25-0.5"), (0.5, 1, "0.5-1"), (1, 2, "1-2"),
+            (2, 1e9, ">=2")]
+    split = {name: [0, 0] for _, _, name in bins}
+    for a, b in zip(W, W[1:]):
+        if expected_step(fdef, a["type"], b["type"]) != 1:
+            continue
+        if a["type"] not in (PICTURE, REFERENCE) or b["type"] not in (PICTURE, REFERENCE):
+            continue
+        d = (b["credit"] - a["t"]) / 1e6
+        name = next(n for lo, hi, n in bins if lo <= d < hi)
+        split[name][0] += 1
+        split[name][1] += b["fc"] - a["fc"] > 1
+    S["miss_by_credit_delay_ms"] = {k: {"publishes": n, "missed": m, "pct": round(100 * m / n, 2)}
+                                    for k, (n, m) in split.items() if n}
+
+    # The same publishes on the camera clock. base = the smallest (last byte host time - capture stamp)
+    # over the run: the fastest delivery seen. A frame's last-byte latency is how much later than
+    # that its last byte reached the host program; the credit phase is when the next credit went
+    # out, in ms after the previous frame's fastest-possible last byte. The miss rate against the
+    # credit phase shows where the device's deadline sits; the latency shows how often the host
+    # (or the device's last transfer) comes too late for it.
+    PW = [f for f in W if f["type"] in (PICTURE, REFERENCE)]
+    if PW:
+        base = min(f["t"] - f["cam_us"] * 1000 for f in PW)
+        lat = [f["t"] - f["cam_us"] * 1000 - base for f in PW]
+        S["last_byte_latency_ms"] = stats_ms(lat)
+        ph, phm = Counter(), Counter()
+        for a, b in zip(W, W[1:]):
+            if a["type"] not in (PICTURE, REFERENCE) or b["type"] not in (PICTURE, REFERENCE):
+                continue
+            if expected_step(fdef, a["type"], b["type"]) != 1 or b["fc"] - a["fc"] < 1:
+                continue
+            k = max(min(int((b["credit"] - a["cam_us"] * 1000 - base) // 1_000_000), 15), -1)
+            ph[k] += 1
+            phm[k] += b["fc"] - a["fc"] > 1
+        S["miss_by_credit_phase_ms"] = {(f">={k}" if k == 15 else "<0" if k < 0 else f"{k}"): {"publishes": ph[k], "missed": phm[k],
+                                         "pct": round(100 * phm[k] / ph[k], 1)} for k in sorted(ph)}
+
+    # Frame integrity: a cancel mid-frame leaves the host's frame boundaries off (a frame of two
+    # captures' pieces): odd chunk counts, header types outside the known set, counter steps <= 0.
+    # Over the steady window (the boot rows publish a few other types once each).
+    known = {1, 3, 4, 6, 37, 38, 39, 40}
+    fsteps = [b["fc"] - a["fc"] for a, b in zip(W, W[1:])]
+    S["integrity"] = {
+        "chunks_hist": dict(sorted(Counter(f["chunks"] for f in W).items())),
+        "short_frames": sum(1 for f in W if f["nbytes"] and f["nbytes"] != 177_840),
+        "unknown_types": dict(Counter(f["type"] for f in W if f["type"] not in known)),
+        "counter_steps_le0": sum(1 for d in fsteps if d <= 0),
+        "counter_steps_over_64": sum(1 for d in fsteps if d > 64),
+    }
+
     steps = Counter(b["fc"] - a["fc"] for a, b in zip(W, W[1:]))
     missed = sum(j["excess"] for j in jumps)
     S["counter"] = {
@@ -270,13 +332,16 @@ def analyze(run: Path, form: str) -> dict:
             "ffc_interval_index_first_last": [P[0]["interval_index"], P[-1]["interval_index"]],
             "sgpio_fc_rate_hz": round((P[-1]["sgpio_fc"] - P[0]["sgpio_fc"]) / ((P[-1]["t_mono_ns"] - P[0]["t_mono_ns"]) / 1e9), 3) if len(P) > 1 else None,
             "ip_mode": sorted({p["ip_mode"] for p in P}),
+            "pending_values": dict(sorted(Counter(p["pending"] for p in P).items())),
         }
+        if "w18_p0" in P[0]:
+            S["probe"]["w18_values"] = dict(sorted(Counter(f"{p['w18_p0']}/{p['w18_p1']}" for p in P).items()))
     return S
 
 
 def text(S: dict) -> str:
     if "error" in S:
-        return f"{S['run']} form {S['form']}: {S['error']}\n"
+        return f"{S['run']} form {S['form']}: {S['error']}\nall frames: {S.get('integrity_all_frames')}\n"
     p, ns, c, t37, ctr = S["pictures"], S["pictures_no_shutter"], S["capture"], S["type37"], S["counter"]
     iv = p["intervals_ms"]
     L = [f"run {S['run']}  form {S['form']}  in flight {S['in_flight']}  {S['stream_seconds']} s, steady from {S['steady']['start_s']} s ({S['steady']['seconds']} s)",
@@ -295,12 +360,20 @@ def text(S: dict) -> str:
          f"stalls (>3x median, not shutter) {len(S['stalls'])}: " + "; ".join(f"{s['start_s']}s {s['length_ms']}ms cancel {s['probe_cancel_count']}" for s in S["stalls"][:10]),
          f"read timeouts {len(S['read_timeouts'])}; end {S['end_reason']}",
          f"host: credit after last byte ms median {S['host']['credit_after_last_byte_ms'].get('median')} max {S['host']['credit_after_last_byte_ms'].get('max')}; transfer ms median {S['host']['frame_transfer_ms'].get('median')}; longest chunk gap per frame ms median {S['host']['max_chunk_gap_per_frame_ms'].get('median')} p99 {S['host']['max_chunk_gap_per_frame_ms'].get('p99')} max {S['host']['max_chunk_gap_per_frame_ms'].get('max')}, frames with a gap > {GAP_MS} ms {S['host'][f'frames_with_chunk_gap_over_{GAP_MS}ms']}",
+         "miss by credit delay after the previous frame's last byte (1-capture publishes): "
+         + "; ".join(f"{k} ms {v['missed']}/{v['publishes']} ({v['pct']} %)" for k, v in S["miss_by_credit_delay_ms"].items()),
+         (f"last-byte latency over the fastest (camera clock) ms: median {S['last_byte_latency_ms'].get('median')} p95 {S['last_byte_latency_ms'].get('p95')}; "
+          "miss by credit phase (ms after the fastest last byte): "
+          + " ".join(f"{k}:{v['missed']}/{v['publishes']}" for k, v in S["miss_by_credit_phase_ms"].items()) if "last_byte_latency_ms" in S else "no phase data"),
+         f"integrity: chunks per frame {S['integrity']['chunks_hist']}, short frames {S['integrity']['short_frames']}, "
+         f"unknown types {S['integrity']['unknown_types']}, counter steps <= 0: {S['integrity']['counter_steps_le0']}, > 64: {S['integrity']['counter_steps_over_64']}",
          f"per-second pictures (secondary): median {S['per_second_pictures']['median']} min {S['per_second_pictures']['min']} max {S['per_second_pictures']['max']}"]
     if "probe" in S:
         pr = S["probe"]
         L.append(f"probe: {pr['polls']} polls {pr['hz']} Hz, read {pr['read_us_median']} us (max {pr['read_us_max']}), halted {pr['halted_polls']}, "
                  f"cancel count {pr['cancel_count_first_last']}, latch {pr['latch_values']}, row restarts seen {pr['row_restarts_seen']}, "
-                 f"capture rate {pr['sgpio_fc_rate_hz']} Hz, FFC index {pr['ffc_interval_index_first_last']}")
+                 f"capture rate {pr['sgpio_fc_rate_hz']} Hz, FFC index {pr['ffc_interval_index_first_last']}, "
+                 f"pending {pr.get('pending_values')}, +0x18 {pr.get('w18_values', '-')}")
     return "\n".join(L) + "\n"
 
 

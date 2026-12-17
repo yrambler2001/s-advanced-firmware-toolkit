@@ -10,6 +10,9 @@
 # --profile NAME: another build's profile, tools/bench/profile-NAME.json (default: forms.json, the HT-201).
 # --poke-schedule 't:v,...': SENSOR-SETTING TEST, runs blank_rows_test.py in place of the
 # probe: settings word +0x18 (RAM only) set to v (4 or 76) at t s after the probe starts.
+# --fix: also put the transfer fix (code_patch.py, transfer-fix.json) into RAM after the form.
+# --early-credit first-chunk|spare: the host credits ahead (stream.py); without --fix only as a
+# short check (stock 3.10.1.25 cancels on it).
 #
 # Power-cycles the camera (USB switch), starts the bl-jmp app, boot-firmware,
 # writes the form into the running table in RAM (ram_patch.py; never flash),
@@ -28,9 +31,9 @@ switch_dir=${SWITCH_DIR:-$root/../../usb-port-switch-rp2040}
 cam_ch=${CAM_CH:-2}
 
 form=${1:-}; seconds=${2:-}
-[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift 2
-probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=
+probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off
 while [ $# -gt 0 ]; do
     case $1 in
         --no-probe) probe=0 ;;
@@ -39,6 +42,8 @@ while [ $# -gt 0 ]; do
         --in-flight) inflight=$2; shift ;;
         --poke-schedule) poke=$2; shift ;;
         --raw-windows) rawwin=$2; shift ;;
+        --fix) fix=1 ;;
+        --early-credit) early=$2; shift ;;
         --profile) export BENCH_PROFILE=$2; shift ;;
         --leave-running) leave=1 ;;
         --label) label=-$2; shift ;;
@@ -94,7 +99,7 @@ EOF
 cycle() { (cd "$switch_dir" && node switch.js cycle "$cam_ch" 2000) >> "$out/measure.log"; sleep 3; }
 
 cat > "$out/run.json" <<EOF
-{"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "profile": "${BENCH_PROFILE:-ht201}", "poke_schedule": "$poke", "raw_windows": "$rawwin",
+{"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "fix": $fix, "early_credit": "$early", "profile": "${BENCH_PROFILE:-ht201}", "poke_schedule": "$poke", "raw_windows": "$rawwin",
  "started_utc": "$ts", "bl_jmp_rev": "$(git -C "$root" rev-parse --short HEAD)"}
 EOF
 
@@ -127,6 +132,15 @@ else
     fi
 fi
 
+if [ "$fix" = 1 ]; then
+    if ! "$py" "$here/code_patch.py" --log "$out/code_patch.json" 2>&1 | tee -a "$out/measure.log" >&2; then
+        log "transfer fix refused or failed; power-cycling the camera and stopping"
+        cycle
+        exit 1
+    fi
+fi
+"$py" "$here/code_patch.py" --identify 2>&1 | tee -a "$out/measure.log" >&2 || true
+
 probe_pid=
 if [ -n "$poke" ]; then
     log "SENSOR-SETTING TEST: +0x18 schedule $poke (RAM only)"
@@ -139,9 +153,9 @@ elif [ "$probe" = 1 ]; then
     probe_pid=$!
     sleep 1.5
 fi
-log "streaming $seconds s (in flight $inflight, credit delay $delay ms, probe $probe)"
+log "streaming $seconds s (in flight $inflight, credit delay $delay ms, early credit $early, fix $fix, probe $probe)"
 rc=0
-"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" ${rawwin:+--raw-windows "$rawwin"} 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
+"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" --early-credit "$early" ${rawwin:+--raw-windows "$rawwin"} 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
 if [ -n "$probe_pid" ]; then sleep 1; kill -TERM "$probe_pid" 2>/dev/null || true; wait "$probe_pid" 2>/dev/null || true; fi
 
 if [ "$leave" = 0 ]; then
