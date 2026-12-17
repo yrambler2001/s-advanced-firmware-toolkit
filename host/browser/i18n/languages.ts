@@ -80,7 +80,7 @@ export const LANGUAGES: readonly LanguageEntry[] = [
   // { code: 'lv', name: 'Latviešu', load: () => import('./locales/lv').then((m) => m.default) },
   // { code: 'lt', name: 'Lietuvių', load: () => import('./locales/lt').then((m) => m.default) },
   // { code: 'hu', name: 'Magyar', load: () => import('./locales/hu').then((m) => m.default) },
-  // { code: 'pl', name: 'Polski', load: () => import('./locales/pl').then((m) => m.default) },
+  { code: 'pl', name: 'Polski', load: () => import('./locales/pl').then((m) => m.default) },
   /* European Portuguese (pt-PT spelling). */
   // {
   //   code: 'pt',
