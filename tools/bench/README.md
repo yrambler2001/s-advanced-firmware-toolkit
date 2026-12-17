@@ -13,6 +13,7 @@ running firmware's RAM, never into flash, so a power cycle brings back the stock
 | `stream.py` | The host. It sends the Pro init that the website's seek-fps checker sends, in IP mode 8, then one ImageData credit per frame. It logs every frame to `frames.csv`. |
 | `analyze.py <run>` | Per-frame interval statistics: `summary.json` and `summary.txt`. |
 | `table.py <run>...` | A Markdown table over several runs. |
+| `regs.py` | Reads the CGU and the firmware's RAM settings pages over J-Link without halting. These two are safe while the camera streams. Other blocks are opt-in (`--only`); read one at a time. |
 
 ## Setup
 
@@ -32,6 +33,7 @@ tools/bench/measure.sh stock 120                # stock, 4 bulk INs in flight, p
 tools/bench/measure.sh D 120                    # form D in RAM
 tools/bench/measure.sh D 120 --in-flight 1      # one read at a time, as the seek-fps checker reads
 tools/bench/measure.sh stock 120 --no-probe     # to check what the probe costs
+tools/bench/measure.sh D-no37 120               # TEST form only (no type-37 frame), see below
 python3 tools/bench/table.py output/bench/*/
 ```
 
@@ -141,3 +143,42 @@ time and processes each frame in JavaScript before it sends the next credit. Ove
   about 80 %.
 - D: per-second medians 11.0 to 13.7 fps. It received 48 frames, where a capture rate of 13.94
   gives 69.7: about 69 %.
+
+## Follow-up, 2026-12-17: what sets the 71.74 ms capture period
+
+**Does the type-37 capture take longer? No.** Every capture lasts 71.736 to 71.737 ms by the camera's
+own clock, in every run. That holds at type-37 rates from 0.87 to 2.63 per second, and it includes the
+captures into and out of the type-37 frame.
+
+`D-no37` in `forms.json` is a TEST form, never a patch candidate. It turns row 20 into a picture
+capture (class 0xFFFF, step `100301`), so no type-37 frame is published, and it removes the frame
+that the SDK's mode 5 needs. Over 120 s, with 16 bulk INs in flight:
+
+- the capture period stayed 71.737 ms;
+- the median picture interval was 71.74 ms (13.94 fps), and the mean was 13.88 fps without shutter
+  events;
+- the picture gaps were 1 capture x 1477, 2 x 6, and 8 to 9 x 19 (the flat-fields).
+
+So 9 / 18 fps cannot come from the frame program. The capture period is the limit.
+
+**What sets the period: the sensor, through settings word +0x18.**
+
+- **The sensor clocks the capture.** SGPIO is clocked from sensor pin SGPIO10, and pin interrupts
+  mark the frame start and the rows. No MCU timer paces capture. The sensor's master clock CLK0 comes
+  from PLL0AUDIO through BASE_OUT_CLK. Read live: CTRL `0x06002814`, MDIV `0x0F`, NP_DIV `0x01`. This
+  is the same CLK0 code as in 4.9.2.0 (FW-V1 `clocks.c`, `gpio.c`).
+- **The settings page.** Each frame, the firmware shifts the 64-byte settings page out to the
+  sensor. 3.10.1.25's `load_settings_or_default` (FW-V1 `targets/compact_pro_3_10_1_25/src/helpers.c:355-358`)
+  forces word +0x18 to **76** on both pages. 4.9.2.0 forces it to **4** (`compact_pro_9hz_4_9_2_0/src/helpers.c:336`).
+  The live RAM pages (0x10003C24) hold 76.
+- **The arithmetic.** The row time is 213.5 µs: the emulator's `SENSOR_ROW_US`, and 240 rows took
+  51.2 ms here from first chunk to last. (260 + 76) rows x 213.5 µs = 71.74 ms, the measured period.
+  (260 + 4) x 213.5 µs = 56.4 ms, against the Compact PRO's 56.56 ms.
+- **INFERRED:** +0x18 is a count of blank rows that the sensor adds to each frame. That it alone sets
+  the difference is not tested: writing it would change a sensor setting.
+- **The pages themselves.** The real decrypted pages equal flash region 10 (0x80000), which the
+  emulator's WHAT-IF stand-in also uses. The one exception: the real page 1 has word 6 = `0x10C6`
+  where page 0 has `0x0422`.
+- **PLL1.** Live PLL1_CTRL is `0x06070000` (XTAL, M=8, N=1, P=1, not direct, FBSEL=0). By UM10503's
+  non-integer formula that is a 48 MHz core, while the source targets 96 MHz. This is not resolved,
+  and it does not affect the period.

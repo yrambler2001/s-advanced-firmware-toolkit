@@ -97,6 +97,10 @@ def analyze(run: Path, form: str) -> dict:
          "end_reason": stream.get("end_reason"), "read_timeouts": stream.get("stalls", [])}
     S["types_all"] = dict(sorted(Counter(f["type"] for f in frames).items()))
     first_ref = next((i for i, f in enumerate(frames) if f["type"] == REFERENCE), None)
+    if first_ref is None and fdef.get("type37PerLoop", 1) == 0:
+        # a form with no type-37 frame: the steady loop starts after the boot flat-field (type 39)
+        b39 = next((i for i, f in enumerate(frames) if f["type"] == 39), None)
+        first_ref = next((i for i, f in enumerate(frames) if f["type"] == PICTURE and (b39 is None or i > b39)), None)
     if first_ref is None:
         S["error"] = "no type-37 frame: no steady loop reached"
         return S
@@ -209,7 +213,7 @@ def analyze(run: Path, form: str) -> dict:
         "jumps_within_2s_of_shutter": sum(1 for j in jumps if j["s_after_shutter"] is not None and j["s_after_shutter"] <= 2),
         "jump_list": jumps[:200],
         "frames_per_capture": round(len(W) / fc_span, 4) if fc_span else None,
-        "expected_frames_per_capture_steady": (round(fdef["picturesPerLoop"] / loop + 1 / loop, 4) if loop and form != "stock" else (0.625 if form == "stock" else None)),
+        "expected_frames_per_capture_steady": (round((fdef["picturesPerLoop"] + fdef.get("type37PerLoop", 1)) / loop, 4) if loop and form != "stock" else (0.625 if form == "stock" else None)),
     }
 
     # host timing

@@ -61,6 +61,8 @@ def main() -> int:
         try:
             guard_bad = []
             for off, hx in GUARDS:
+                if any(off + i in sites for i in range(len(hx) // 2)):
+                    continue  # a form edits this byte (the D-no37 test form edits row 20)
                 got = s.read8(base + off, len(hx) // 2).hex()
                 if got != hx:
                     guard_bad.append(f"+{off:#x}: {got} != {hx}")

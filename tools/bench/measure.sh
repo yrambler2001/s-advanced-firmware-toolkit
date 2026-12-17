@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One frame-rate measurement of the HT-201 (firmware 3.10.1.25), end to end.
 #
-#   tools/bench/measure.sh <stock|A|B|D> <seconds> [--in-flight N] [--no-probe]
+#   tools/bench/measure.sh <stock|A|B|D|D-no37> <seconds> [--in-flight N] [--no-probe]
 #                          [--credit-delay-ms N] [--probe-hz N] [--leave-running] [--label TEXT]
 #
 # --in-flight N: bulk INs the host keeps queued (default 4: the host never makes the
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-case $form in stock|A|B|D) ;; *) echo "form must be stock, A, B or D" >&2; exit 2 ;; esac
+case $form in stock|A|B|D|D-no37) ;; *) echo "form must be stock, A, B, D or D-no37 (a test form)" >&2; exit 2 ;; esac
 [ -x "$py" ] || { echo "no $py: python3 -m venv tools/bench/.venv && tools/bench/.venv/bin/pip install pylink-square pyusb" >&2; exit 2; }
 
 # The bench is shared: stop if another J-Link, switch or camera client runs.
