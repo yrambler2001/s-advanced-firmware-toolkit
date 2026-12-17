@@ -1,6 +1,6 @@
 include layout.mk
 
-BOOTLOADERS := bootloader/jmp bootloader/main bootloader/usb
+BOOTLOADERS := bootloader/jmp bootloader/main bootloader/usb bootloader/plain
 STANDALONE := $(wildcard standalone/app-*)
 FLASH_IMAGE := ../build/flash-4mb.bin
 
