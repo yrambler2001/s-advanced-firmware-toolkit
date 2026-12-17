@@ -32,7 +32,7 @@ export default {
   /** A patch row's state after Identify: this patch does not match the installed firmware. A label. */
   'row.noMatch': 'Nessuna corrispondenza',
   /** A patch row's state: the patch is applied. A label (an adjective). */
-  'row.patched': 'Applicata',
+  'row.patched': 'Con patch',
   /** A patch row's state: the installed firmware is the original. A label (an adjective). */
   'row.stock': 'Originale',
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
@@ -47,14 +47,14 @@ export default {
 
   /* ---- the confirm dialogs ---- */
   /** The patch question's heading (with a question mark) and confirm button. Length-sensitive. */
-  'patch.title': 'Applica patch',
+  'patch.title': 'Applica patch al firmware',
   /**
    * The confirm dialog's text. `{patch}` is the patch name: keep it. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
    */
   'patch.confirm':
     'Applicare {patch} a 0x{addr} (CRC {crc})? Cambierà solo {target:acc}. Prima della scrittura verrà scaricato un backup. Non scollegare l’alimentazione.',
   /** The unpatch question's heading and confirm button. Length-sensitive. */
-  'unpatch.title': 'Rimuovi patch',
+  'unpatch.title': 'Rimuovi patch dal firmware',
   /** The confirm dialog's text; same params as `patch.confirm`. */
   'unpatch.confirm':
     'Rimuovere {patch} da 0x{addr} (CRC {crc})? Cambierà solo {target:acc}. Prima della scrittura verrà scaricato un backup. Non scollegare l’alimentazione.',

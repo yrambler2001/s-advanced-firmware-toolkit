@@ -15,7 +15,7 @@ export default {
   /**
    * Label of the variant choice. "Key B (slot 2)": the settings are encoded with Key B, kept in key slot 2 (a KEY slot, not a firmware slot). Keep "B" and "2".
    */
-  'variant.label': 'Variante impostazioni · chiave B (alloggiamento 2)',
+  'variant.label': 'Variante delle impostazioni · chiave B (alloggiamento 2)',
   /** An option. `{variant}` is 1 or 2; `{size}` the size in bytes (the unit follows your language: README, Units). */
   'variant.option': 'Variante {variant} · {size} B',
   /** A line under the choice. `{offset}` is a hex flash offset and `{addr}` the CPU address of the same place: keep both. */

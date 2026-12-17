@@ -139,11 +139,11 @@ export default {
   'restore.incomplete': 'Immagine flash incompleta.',
   'restore.bootLayout': 'Struttura inattesa della catena di avvio.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */
-  'restore.stopped': 'Fermato a 0x{addr} dopo {index} blocchi verificati su {total}. {error}',
+  'restore.stopped': 'Interrotto a 0x{addr} dopo {index} blocchi verificati su {total}. {error}',
 
   /* ---- backup: the main bootloader's copy ---- */
-  'backup.bootLayout': 'Struttura inattesa della catena di avvio. Copia annullata.',
-  'backup.headerBlank': 'L’intestazione del bootloader principale è vuota. Copia annullata.',
+  'backup.bootLayout': 'Struttura inattesa della catena di avvio. Backup annullato.',
+  'backup.headerBlank': 'L’intestazione del bootloader principale è vuota. Backup annullato.',
 
   /* ---- patch: firmware patches (patches.ts, app.ts) ---- */
   'patch.bytes': 'Byte della patch non validi.',

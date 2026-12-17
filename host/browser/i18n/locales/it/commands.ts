@@ -25,7 +25,7 @@ export default {
   /** Button: does not send anything; it types `echo ` in the console's input so you add text to be echoed back. */
   'quick.echo': 'Eco',
   /** Button: sends `help` (lists the commands of the app). */
-  'quick.help': 'Guida',
+  'quick.help': 'Aiuto',
   /** Button: reads the whole device (flash and decoded images) into one ZIP file; `quick.readDetail` says what it holds. One word: a verb ("Read"). */
   'quick.read': 'Leggi',
   /**

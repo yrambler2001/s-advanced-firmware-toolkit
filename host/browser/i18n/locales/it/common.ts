@@ -80,7 +80,7 @@ export default {
   'target.firmware:loc': 'nel firmware {number}',
   'target.firmware:ins': 'Il firmware {number}',
   /** `{number}` is 1 or 2. The device's settings block has two layouts; "variant" is one of them. NOT a key slot and NOT a firmware slot. */
-  'target.settings': 'Variante impostazioni {number}',
+  'target.settings': 'Variante delle impostazioni {number}',
   'target.settings:acc': 'la variante delle impostazioni {number}',
   'target.settings:gen': 'della variante delle impostazioni {number}',
   'target.settings:dat': 'alla variante delle impostazioni {number}',
