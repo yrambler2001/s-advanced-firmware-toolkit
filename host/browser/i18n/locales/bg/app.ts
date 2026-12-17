@@ -43,12 +43,12 @@ export default {
    * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
    */
   'guide.step3':
-    'Изберете **{connect}** и след това платката. След рестартиране тя се показва като USB буутлоудър (`{id}`). Конзолата проверява версията и автоматично отваря раздела **{bootloaderTab}**.',
+    'Натиснете **{connect}** и изберете платката. След рестартиране тя се показва като USB буутлоудър (`{id}`). Конзолата проверява версията и автоматично отваря раздела **{bootloaderTab}**.',
   /**
    * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
    */
   'guide.step4':
-    'Ако буутлоудърът е свързан, изберете **{startApp}** и потвърдете. Изчакайте USB да се свърже отново, след това изберете приложението (`{id}`) с бутона **{connect}**.',
+    'Ако буутлоудърът е свързан, натиснете **{startApp}** и потвърдете. Изчакайте USB да се свърже отново, след това изберете приложението (`{id}`) с бутона **{connect}**.',
   /**
    * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
    */
@@ -58,7 +58,7 @@ export default {
    * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
    */
   'guide.retries':
-    'Четенето и кодирането получават до три опита. Ако потвърждението за запис се загуби, конзолата проверява CRC на блока, вместо да записва отново. Ако не може да провери блока, проверете го сами, преди да потвърдите нов запис.',
+    'При четене и кодиране се правят до три опита. Ако потвърждението за запис се загуби, конзолата проверява CRC на блока, вместо да записва отново. Ако не може да провери блока, проверете го сами, преди да потвърдите нов запис.',
   /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
   'guide.close': 'Разбрах',
 

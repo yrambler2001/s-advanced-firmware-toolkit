@@ -34,7 +34,7 @@ export default {
    * The text under Start app. "This slot" is the address of the installed app shown in the heading above it (an app slot in flash, NOT a key slot). `**{connect}**` is the button's own word, in your language.
    */
   'app.detail':
-    'Стартира образа на този адрес без запис във флаш паметта. След като USB се свърже отново, изберете **{connect}** и след това приложението (`{id}`).',
+    'Стартира образа на този адрес без запис във флаш паметта. След като USB се свърже отново, натиснете **{connect}** и изберете приложението (`{id}`).',
 
   /* ---- Start app (the confirm dialog's heading and button are common:startApp) ---- */
   /** The confirm dialog's text for Start app (its heading and button are `common:startApp`). `{address}` is a hex address (no 0x). */
@@ -44,8 +44,8 @@ export default {
    * The notice after the start command (it is also logged in English). `{connect}` is the connect button's label, word for word; `{id}` is the app's USB id: keep it.
    */
   'startApp.accepted':
-    'Буутлоудърът прие командата за стартиране. Изчакайте USB да се свърже отново, след това изберете „{connect}“ и приложението ({id}).',
+    'Буутлоудърът прие командата за стартиране. Изчакайте USB да се свърже отново, след това натиснете „{connect}“ и изберете приложението ({id}).',
   /** The notice when USB disconnected before the bootloader confirmed the start. Same params as `startApp.accepted`. */
   'startApp.disconnected':
-    'USB се изключи, преди стартирането да бъде потвърдено. Изчакайте USB да се свърже отново, след това изберете „{connect}“ и приложението ({id}).',
+    'USB се изключи, преди стартирането да бъде потвърдено. Изчакайте USB да се свърже отново, след това натиснете „{connect}“ и изберете приложението ({id}).',
 } as const satisfies Translation<'bootloader', 'bg'>;

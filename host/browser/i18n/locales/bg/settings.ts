@@ -33,7 +33,7 @@ export default {
   /** Label of the file input: the file to encode into a settings block. */
   'encode.label': 'Кодиране на настройките',
   /** A hint: the "raw file" is the decoded settings file saved by Read settings; encoding it gives the original block. */
-  'encode.detail': 'От необработения файл се получава оригиналният блок с настройки.',
+  'encode.detail': 'Използвайте необработения файл, за да получите оригиналния блок с настройки.',
   /** Button. A verb. Length-sensitive. */
   'encode.submit': 'Кодиране на настройките',
 
