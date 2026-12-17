@@ -54,7 +54,7 @@ export default {
   /** Not visible: the screen-reader name of the file input. A plaintext image is a readable, not yet encoded, image file. */
   'encode.file': 'Imagine necodificată',
   /** Text under the file input: the allowed file size, 1 to 65,024 bytes (the comma is the English thousands separator: use your language's). */
-  'encode.detail': 'Alegeți un fișier necodificat de 1–65.024 de octeți.',
+  'encode.detail': 'Alegeți un fișier necodificat de 1–65.024 de octeți.',
   /** Button. A verb: turns the chosen plaintext file into an encoded image and downloads it. */
   'encode.submit': 'Codificare imagine',
 

@@ -78,10 +78,10 @@ export default {
   'image.encodedExpected': 'Očakával sa zakódovaný obraz alebo celý blok 64 KB.',
   'image.destination': 'Vyberte cieľ zápisu.',
   'image.backupRequired': 'Zápis obrazu vyžaduje zálohu.',
-  'image.fileSize': 'Vyberte súbor s veľkosťou 1 až 65 536 bajtov.',
+  'image.fileSize': 'Vyberte súbor s veľkosťou 1 až 65 536 bajtov.',
   'image.format': 'Vyberte vstupný formát.',
   'image.type': 'Vyberte typ obrazu.',
-  'image.encodeSize': 'Vyberte obraz s veľkosťou 1 až 65 024 bajtov.',
+  'image.encodeSize': 'Vyberte obraz s veľkosťou 1 až 65 024 bajtov.',
   'image.variantSize': 'Variant {variant} vyžaduje presne {size} B.',
 
   /* ---- usb: the USB stack and the shape of a reply (transport.ts, session.ts) ---- */
@@ -102,7 +102,7 @@ export default {
   'usb.readTimeout': '{command}: vypršal čas po {received} z {size} B.',
 
   /* ---- command and download (session.ts) ---- */
-  'command.singleLine': 'Použite jediný riadok s najviac 127 bajtmi UTF-8.',
+  'command.singleLine': 'Použite jediný riadok s najviac 127 bajtmi UTF-8.',
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
     'Chýba CRC32 prenosu. Aktualizujte aplikáciu zariadenia na verziu 0.5 alebo novšiu.',
@@ -114,7 +114,7 @@ export default {
   'upload.size': 'Neočakávaná veľkosť odosielania.',
 
   /* ---- write: one 64 KiB block (app.ts) ---- */
-  'write.fileSize': 'Vyberte súbor s veľkosťou presne 65 536 bajtov.',
+  'write.fileSize': 'Vyberte súbor s veľkosťou presne 65 536 bajtov.',
   /** The block the app is running from is never written. */
   'write.activeReadOnly': 'Blok bežiacej aplikácie je len na čítanie.',
   'write.incomplete': 'Neúplný blok flash.',
@@ -136,7 +136,7 @@ export default {
 
   /* ---- restore: the whole flash (app.ts) ---- */
   'restore.fileSize':
-    'Vyberte nespracovaný obraz flash s veľkosťou presne 4 MB (4 194 304 bajtov).',
+    'Vyberte nespracovaný obraz flash s veľkosťou presne 4 MB (4 194 304 bajtov).',
   'restore.incomplete': 'Neúplný obraz flash.',
   'restore.bootLayout': 'Neočakávané usporiadanie štartovacieho reťazca.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */

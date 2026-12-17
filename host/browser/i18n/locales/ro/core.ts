@@ -78,10 +78,10 @@ export default {
   'image.encodedExpected': 'Se aștepta o imagine codificată sau un bloc complet de 64 KB.',
   'image.destination': 'Selectați o destinație de scriere.',
   'image.backupRequired': 'Scrierea unei imagini necesită o copie de rezervă.',
-  'image.fileSize': 'Selectați un fișier de 1 până la 65.536 de octeți.',
+  'image.fileSize': 'Selectați un fișier de 1 până la 65.536 de octeți.',
   'image.format': 'Selectați un format de intrare.',
   'image.type': 'Selectați un tip de imagine.',
-  'image.encodeSize': 'Alegeți o imagine de 1 până la 65.024 de octeți.',
+  'image.encodeSize': 'Alegeți o imagine de 1 până la 65.024 de octeți.',
   'image.variantSize': 'Varianta {variant} necesită exact {size} B.',
 
   /* ---- usb: the USB stack and the shape of a reply (transport.ts, session.ts) ---- */
@@ -102,7 +102,7 @@ export default {
   'usb.readTimeout': '{command}: a expirat după {received} din {size} B.',
 
   /* ---- command and download (session.ts) ---- */
-  'command.singleLine': 'Folosiți o singură linie de cel mult 127 de octeți UTF-8.',
+  'command.singleLine': 'Folosiți o singură linie de cel mult 127 de octeți UTF-8.',
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
     'Lipsește CRC32 al transferului. Actualizați aplicația dispozitivului la 0.5 sau mai nouă.',
@@ -114,7 +114,7 @@ export default {
   'upload.size': 'Dimensiune neașteptată pentru încărcare.',
 
   /* ---- write: one 64 KiB block (app.ts) ---- */
-  'write.fileSize': 'Alegeți un fișier de exact 65.536 de octeți.',
+  'write.fileSize': 'Alegeți un fișier de exact 65.536 de octeți.',
   /** The block the app is running from is never written. */
   'write.activeReadOnly': 'Blocul aplicației în execuție este numai pentru citire.',
   'write.incomplete': 'Bloc flash incomplet.',
@@ -135,7 +135,7 @@ export default {
   'write.bootLayout': 'Structură neașteptată a lanțului de pornire. Scrierea a fost anulată.',
 
   /* ---- restore: the whole flash (app.ts) ---- */
-  'restore.fileSize': 'Alegeți o imagine brută de flash de exact 4 MB (4.194.304 de octeți).',
+  'restore.fileSize': 'Alegeți o imagine brută de flash de exact 4 MB (4.194.304 de octeți).',
   'restore.incomplete': 'Imagine flash incompletă.',
   'restore.bootLayout': 'Structură neașteptată a lanțului de pornire.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */

@@ -54,7 +54,7 @@ export default {
   /** Not visible: the screen-reader name of the file input. A plaintext image is a readable, not yet encoded, image file. */
   'encode.file': 'Obraz v otevřené podobě',
   /** Text under the file input: the allowed file size, 1 to 65,024 bytes (the comma is the English thousands separator: use your language's). */
-  'encode.detail': 'Vyberte soubor v otevřené podobě o velikosti 1–65 024 bajtů.',
+  'encode.detail': 'Vyberte soubor v otevřené podobě o velikosti 1–65 024 bajtů.',
   /** Button. A verb: turns the chosen plaintext file into an encoded image and downloads it. */
   'encode.submit': 'Zakódovat obraz',
 
@@ -83,7 +83,7 @@ export default {
    * `{main}` and `{backedUp}` are the two bootloader targets' labels, already in your language; each starts its sentence in English, so give them the nominative. "USB recovery" is the way back into the bootloader over USB.
    */
   'write.detail':
-    'Zápis do {main:gen} nahradí aktivní spouštěcí blok. Chybný zápis může vypnout obnovu přes USB. Zápis do {backedUp:gen} nahradí jen zálohu. Používejte soubory určené pro toto zařízení a tento cíl, ne aktualizace firmwaru.',
+    'Zápis do {main:gen} nahradí aktivní spouštěcí blok. Chybný zápis může znemožnit záchranu přes USB. Zápis do {backedUp:gen} nahradí jen zálohu. Používejte soubory určené pro toto zařízení a tento cíl, ne aktualizace firmwaru.',
   /** Button: reviews the write (it opens the confirm dialog; nothing is written yet). Length-sensitive. */
   'write.submit': 'Zkontrolovat zápis obrazu',
   /**
@@ -112,5 +112,5 @@ export default {
    * `{addr}` is a hex address. "The active boot chain" is the blocks the device starts through; "USB recovery" the way back over USB; "J-Link" a hardware programmer: keep the name.
    */
   'boot.detail':
-    '0x{addr} je součástí aktivního spouštěcího řetězce. Chybný zápis může vypnout obnovu přes USB a vyžadovat J-Link.',
+    '0x{addr} je součástí aktivního spouštěcího řetězce. Chybný zápis může znemožnit záchranu přes USB a vyžadovat J-Link.',
 } as const satisfies Translation<'images', 'cs'>;

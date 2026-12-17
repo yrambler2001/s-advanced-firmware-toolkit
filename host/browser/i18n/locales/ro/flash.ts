@@ -75,7 +75,7 @@ export default {
   'replace.label': 'Înlocuirea întregului bloc',
   /** The comma in "65,536" is the English thousands separator: use your language's. */
   'replace.detail':
-    'Necesită exact 65.536 de octeți. Nu întrerupeți alimentarea până se termină verificarea.',
+    'Necesită exact 65.536 de octeți. Nu întrerupeți alimentarea până se termină verificarea.',
   /** Button: reviews the write (opens the confirm dialog; nothing is written yet). Length-sensitive. */
   'replace.submit': 'Revizuire scriere',
   /** The confirm dialog's heading and confirm button. Length-sensitive. */
@@ -84,5 +84,5 @@ export default {
    * The confirm dialog's text. `{block}` is the chosen option's text as the block list shows it (hex offset and address, perhaps with a name): keep it as it is. `{file}` the file's name, `{crc}` a checksum.
    */
   'replace.confirm':
-    'Va fi șters: {block}. Toți cei 65.536 de octeți vor fi înlocuiți cu „{file}” (CRC {crc}). Înainte de scriere se va descărca o copie de rezervă a blocului curent. Nu întrerupeți alimentarea.',
+    'Va fi șters: {block}. Toți cei 65.536 de octeți vor fi înlocuiți cu „{file}” (CRC {crc}). Înainte de scriere se va descărca o copie de rezervă a blocului curent. Nu întrerupeți alimentarea.',
 } as const satisfies Translation<'flash', 'ro'>;

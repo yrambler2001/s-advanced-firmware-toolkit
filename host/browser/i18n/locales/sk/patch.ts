@@ -52,10 +52,10 @@ export default {
    * The confirm dialog's text. `{patch}` is the patch name: keep it. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
    */
   'patch.confirm':
-    'Použiť {patch} na 0x{addr} (CRC {crc})? Zmení sa iba {target}. Pred zápisom sa stiahne záloha. Neodpájajte napájanie.',
+    'Použiť {patch} na 0x{addr} (CRC {crc})? Zmení sa iba {target:nom}. Pred zápisom sa stiahne záloha. Neodpájajte napájanie.',
   /** The unpatch question's heading and confirm button. Length-sensitive. */
   'unpatch.title': 'Odobrať záplatu z firmvéru',
   /** The confirm dialog's text; same params as `patch.confirm`. */
   'unpatch.confirm':
-    'Odobrať {patch} z 0x{addr} (CRC {crc})? Zmení sa iba {target}. Pred zápisom sa stiahne záloha. Neodpájajte napájanie.',
+    'Odobrať {patch} z 0x{addr} (CRC {crc})? Zmení sa iba {target:nom}. Pred zápisom sa stiahne záloha. Neodpájajte napájanie.',
 } as const satisfies Translation<'patch', 'sk'>;

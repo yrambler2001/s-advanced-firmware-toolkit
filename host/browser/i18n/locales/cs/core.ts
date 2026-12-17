@@ -78,10 +78,10 @@ export default {
   'image.encodedExpected': 'Očekával se zakódovaný obraz nebo celý blok 64 KB.',
   'image.destination': 'Vyberte cíl zápisu.',
   'image.backupRequired': 'Zápis obrazu vyžaduje zálohu.',
-  'image.fileSize': 'Vyberte soubor o velikosti 1 až 65 536 bajtů.',
+  'image.fileSize': 'Vyberte soubor o velikosti 1 až 65 536 bajtů.',
   'image.format': 'Vyberte vstupní formát.',
   'image.type': 'Vyberte typ obrazu.',
-  'image.encodeSize': 'Vyberte obraz o velikosti 1 až 65 024 bajtů.',
+  'image.encodeSize': 'Vyberte obraz o velikosti 1 až 65 024 bajtů.',
   'image.variantSize': 'Varianta {variant} vyžaduje přesně {size} B.',
 
   /* ---- usb: the USB stack and the shape of a reply (transport.ts, session.ts) ---- */
@@ -102,7 +102,7 @@ export default {
   'usb.readTimeout': '{command}: vypršel čas po {received} z {size} B.',
 
   /* ---- command and download (session.ts) ---- */
-  'command.singleLine': 'Použijte jediný řádek o nejvýše 127 bajtech UTF-8.',
+  'command.singleLine': 'Použijte jediný řádek o nejvýše 127 bajtech UTF-8.',
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
     'Chybí CRC32 přenosu. Aktualizujte aplikaci zařízení na verzi 0.5 nebo novější.',
@@ -114,7 +114,7 @@ export default {
   'upload.size': 'Neočekávaná velikost odesílání.',
 
   /* ---- write: one 64 KiB block (app.ts) ---- */
-  'write.fileSize': 'Vyberte soubor o velikosti přesně 65 536 bajtů.',
+  'write.fileSize': 'Vyberte soubor o velikosti přesně 65 536 bajtů.',
   /** The block the app is running from is never written. */
   'write.activeReadOnly': 'Blok běžící aplikace je jen pro čtení.',
   'write.incomplete': 'Neúplný blok flash.',
@@ -135,7 +135,7 @@ export default {
   'write.bootLayout': 'Neočekávané uspořádání spouštěcího řetězce. Zápis byl zrušen.',
 
   /* ---- restore: the whole flash (app.ts) ---- */
-  'restore.fileSize': 'Vyberte nezpracovaný obraz flash o velikosti přesně 4 MB (4 194 304 bajtů).',
+  'restore.fileSize': 'Vyberte nezpracovaný obraz flash o velikosti přesně 4 MB (4 194 304 bajtů).',
   'restore.incomplete': 'Neúplný obraz flash.',
   'restore.bootLayout': 'Neočekávané uspořádání spouštěcího řetězce.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */

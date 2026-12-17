@@ -50,7 +50,7 @@ export default {
    * `{addresses}` is a list of hex addresses, already joined in your language. "USB recovery" is the way back over USB; "J-Link" a hardware programmer: keep the name.
    */
   'restore.bootConfirm':
-    'Nahradí se také {addresses}. Chybný obraz nebo přerušený zápis může vypnout obnovu přes USB a vyžadovat J-Link.',
+    'Nahradí se také {addresses}. Chybný obraz nebo přerušený zápis může znemožnit záchranu přes USB a vyžadovat J-Link.',
 
   /* ---- one block ---- */
   /**
@@ -75,7 +75,7 @@ export default {
   'replace.label': 'Nahradit celý blok',
   /** The comma in "65,536" is the English thousands separator: use your language's. */
   'replace.detail':
-    'Vyžaduje přesně 65 536 bajtů. Napájení nechte připojené, dokud neskončí ověření.',
+    'Vyžaduje přesně 65 536 bajtů. Napájení nechte připojené, dokud neskončí ověření.',
   /** Button: reviews the write (opens the confirm dialog; nothing is written yet). Length-sensitive. */
   'replace.submit': 'Zkontrolovat zápis',
   /** The confirm dialog's heading and confirm button. Length-sensitive. */
@@ -84,5 +84,5 @@ export default {
    * The confirm dialog's text. `{block}` is the chosen option's text as the block list shows it (hex offset and address, perhaps with a name): keep it as it is. `{file}` the file's name, `{crc}` a checksum.
    */
   'replace.confirm':
-    'Bude smazáno: {block}. Všech 65 536 bajtů bude nahrazeno souborem „{file}“ (CRC {crc}). Před zápisem se stáhne záloha aktuálního bloku. Neodpojujte napájení.',
+    'Bude smazáno: {block}. Všech 65 536 bajtů bude nahrazeno souborem „{file}“ (CRC {crc}). Před zápisem se stáhne záloha aktuálního bloku. Neodpojujte napájení.',
 } as const satisfies Translation<'flash', 'cs'>;

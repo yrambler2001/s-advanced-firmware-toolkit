@@ -54,7 +54,7 @@ export default {
   /** Not visible: the screen-reader name of the file input. A plaintext image is a readable, not yet encoded, image file. */
   'encode.file': 'Obraz v otvorenej podobe',
   /** Text under the file input: the allowed file size, 1 to 65,024 bytes (the comma is the English thousands separator: use your language's). */
-  'encode.detail': 'Vyberte súbor v otvorenej podobe s veľkosťou 1–65 024 bajtov.',
+  'encode.detail': 'Vyberte súbor v otvorenej podobe s veľkosťou 1–65 024 bajtov.',
   /** Button. A verb: turns the chosen plaintext file into an encoded image and downloads it. */
   'encode.submit': 'Zakódovať obraz',
 
@@ -83,7 +83,7 @@ export default {
    * `{main}` and `{backedUp}` are the two bootloader targets' labels, already in your language; each starts its sentence in English, so give them the nominative. "USB recovery" is the way back into the bootloader over USB.
    */
   'write.detail':
-    'Zápis do {main:gen} nahradí aktívny štartovací blok. Chybný zápis môže vypnúť obnovu cez USB. Zápis do {backedUp:gen} nahradí iba zálohu. Používajte súbory určené pre toto zariadenie a tento cieľ, nie aktualizácie firmvéru.',
+    'Zápis do {main:gen} nahradí aktívny štartovací blok. Chybný zápis môže znemožniť záchranu cez USB. Zápis do {backedUp:gen} nahradí iba zálohu. Používajte súbory určené pre toto zariadenie a tento cieľ, nie aktualizácie firmvéru.',
   /** Button: reviews the write (it opens the confirm dialog; nothing is written yet). Length-sensitive. */
   'write.submit': 'Skontrolovať zápis obrazu',
   /**
@@ -112,5 +112,5 @@ export default {
    * `{addr}` is a hex address. "The active boot chain" is the blocks the device starts through; "USB recovery" the way back over USB; "J-Link" a hardware programmer: keep the name.
    */
   'boot.detail':
-    '0x{addr} je súčasťou aktívneho štartovacieho reťazca. Chybný zápis môže vypnúť obnovu cez USB a vyžadovať J-Link.',
+    '0x{addr} je súčasťou aktívneho štartovacieho reťazca. Chybný zápis môže znemožniť záchranu cez USB a vyžadovať J-Link.',
 } as const satisfies Translation<'images', 'sk'>;
