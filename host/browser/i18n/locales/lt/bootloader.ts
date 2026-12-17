@@ -33,12 +33,12 @@ export default {
    * The text under Start app. "This slot" is the address of the installed app shown in the heading above it (an app slot in flash, NOT a key slot). `**{connect}**` is the button's own word, in your language.
    */
   'app.detail':
-    'Paleidžia atvaizdą šiuo adresu neįrašant į flash. Kai USB vėl prisijungs, pasirinkite **{connect}** ir parinkite programėlę (`{id}`).',
+    'Paleidžia atvaizdą šiuo adresu neįrašant į flash atmintį. Kai USB vėl prisijungs, pasirinkite **{connect}** ir parinkite programėlę (`{id}`).',
 
   /* ---- Start app (the confirm dialog's heading and button are common:startApp) ---- */
   /** The confirm dialog's text for Start app (its heading and button are `common:startApp`). `{address}` is a hex address (no 0x). */
   'startApp.detail':
-    'Paleisti adresu {address} įdiegtą atvaizdą? USB bus atjungtas. Į flash nieko nebus įrašyta.',
+    'Paleisti adresu {address} įdiegtą atvaizdą? USB bus atjungtas. Į flash atmintį nieko nebus įrašyta.',
   /**
    * The notice after the start command (it is also logged in English). `{connect}` is the connect button's label, word for word; `{id}` is the app's USB id: keep it.
    */

@@ -19,7 +19,7 @@ export default {
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
   'result.checking': 'Tikrinama: {target:nom}…',
   /** The result line before Identify was pressed. "Both patches" are the two patch rows below. */
-  'result.identify': 'Nustatykite įdiegtą mikroprogramą, kad būtų patikrintos abi pataisos.',
+  'result.identify': 'Atpažinkite įdiegtą mikroprogramą, kad būtų patikrintos abi pataisos.',
   /** The result line: `{patch}` is the matched patch's name ("3.8.1.24 8->32"): keep it. "Patched" = the patch is applied. */
   'result.patched': '{patch} · Pataisyta mikroprograma patikrinta.',
   /** The result line: `{patch}` is a patch name. "Stock" = the original firmware, no patch applied. */

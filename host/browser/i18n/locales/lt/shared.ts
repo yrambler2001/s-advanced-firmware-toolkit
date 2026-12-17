@@ -30,7 +30,7 @@ export default {
   'activity.connecting': 'Jungimasis',
   'activity.closing': 'Uždarymas',
   'activity.writing': 'Įrašymas',
-  'activity.identifying': 'Nustatymas',
+  'activity.identifying': 'Atpažinimas',
   'activity.checkingFirmware': 'Mikroprogramos tikrinimas',
   'activity.receiving': 'Gavimas',
   'activity.encoding': 'Kodavimas',

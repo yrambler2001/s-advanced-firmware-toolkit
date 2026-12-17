@@ -51,15 +51,15 @@ import type { Translation } from '../../types';
 
 export default {
   /* ---- flash: offsets and addresses (flash.ts), the flash map and CRC replies ---- */
-  'flash.address.invalid': 'Įveskite šešioliktainį flash poslinkį arba adresą.',
+  'flash.address.invalid': 'Įveskite šešioliktainį flash atminties poslinkį arba adresą.',
   /**
    * The user typed an address into the console (`read`, `crc`, `write`): flash is 4 MiB in 64 KiB blocks, so only multiples of 0x10000 are valid. Keep the hex values and "KiB" follows the units rule (KB).
    */
   'flash.address.range':
-    'Naudokite 64 KB išlygiuotą poslinkį nuo 0x000000 iki 0x3f0000 arba atitinkamą flash adresą.',
-  'flash.crcReply': 'Netikėtas flash CRC atsakas.',
-  'flash.mapUnexpected': 'Netikėtas flash žemėlapis.',
-  'flash.mapInvalid': 'Netinkamas flash žemėlapis.',
+    'Naudokite 64 KB išlygiuotą poslinkį nuo 0x000000 iki 0x3f0000 arba atitinkamą flash atminties adresą.',
+  'flash.crcReply': 'Netikėtas flash atminties CRC atsakas.',
+  'flash.mapUnexpected': 'Netikėtas flash atminties žemėlapis.',
+  'flash.mapInvalid': 'Netinkamas flash atminties žemėlapis.',
 
   /* ---- bootloader ---- */
   'bootloader.versionReply': 'Tikėtasi paleidyklės versijos atsako.',
@@ -117,11 +117,11 @@ export default {
   'write.fileSize': 'Pasirinkite lygiai 65 536 baitų failą.',
   /** The block the app is running from is never written. */
   'write.activeReadOnly': 'Veikiančios programėlės blokas skirtas tik skaitymui.',
-  'write.incomplete': 'Nepilnas flash blokas.',
+  'write.incomplete': 'Nepilnas flash atminties blokas.',
   'write.disconnected': 'Įrenginys atjungtas prieš įrašymą.',
   /** The extra unlock a boot block needs did not work. */
   'write.unlockFailed': 'Nepavyko atrakinti paleidimo bloko.',
-  'write.notReady': 'Prieš įkeliant į flash tikėtasi parengties.',
+  'write.notReady': 'Prieš įkeliant į flash atmintį tikėtasi parengties.',
   'write.notAcknowledged': 'Netikėtas įrašymo patvirtinimas.',
   'write.uploadCrc':
     '0x{addr}: įkėlimo CRC nesutampa prieš ištrinant. Norėdami bandyti dar kartą, patvirtinkite iš naujo.',
@@ -131,13 +131,13 @@ export default {
   'write.unconfirmed':
     'Įrašymas adresu 0x{addr} nepatvirtintas. Prieš bandydami dar kartą patikrinkite CRC {crc}. {error}',
   'write.verifyFailed':
-    'Flash įrašymo patikra adresu 0x{addr} nepavyko: tikėtasi {crc}, gauta {actual}. Patikrinkite bloką ir prieš bandydami dar kartą patvirtinkite.',
+    'Flash atminties įrašymo patikra adresu 0x{addr} nepavyko: tikėtasi {crc}, gauta {actual}. Patikrinkite bloką ir prieš bandydami dar kartą patvirtinkite.',
   'write.bootLayout': 'Netikėta paleidimo grandinės struktūra. Įrašymas atšauktas.',
 
   /* ---- restore: the whole flash (app.ts) ---- */
   'restore.fileSize':
-    'Pasirinkite neapdorotą flash atvaizdą, kurio dydis lygiai 4 MB (4 194 304 baitai).',
-  'restore.incomplete': 'Nepilnas flash atvaizdas.',
+    'Pasirinkite neapdorotą flash atminties atvaizdą, kurio dydis lygiai 4 MB (4 194 304 baitai).',
+  'restore.incomplete': 'Nepilnas flash atminties atvaizdas.',
   'restore.bootLayout': 'Netikėta paleidimo grandinės struktūra.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */
   'restore.stopped': 'Sustota adresu 0x{addr}; patikrinta blokų: {index} iš {total}. {error}',
@@ -154,12 +154,12 @@ export default {
   'patch.editMismatch': 'Mikroprogramos pakeitimas adresu {offset} nesutampa. Įrašymas nebandytas.',
   'patch.decodedMismatch':
     'Dekoduota mikroprograma neatitinka atvaizdo adresu 0x{addr}. Pataisymas išjungtas.',
-  'patch.changed': 'Mikroprograma pasikeitė arba neatitinka. Nustatykite ją iš naujo.',
+  'patch.changed': 'Mikroprograma pasikeitė arba neatitinka. Atpažinkite ją iš naujo.',
   'patch.shaFailed': 'Pataisos rezultatas neišlaikė SHA-256 patikros. Įrašymas nebandytas.',
   'patch.changedBeforeBackup':
-    'Mikroprograma pasikeitė prieš kuriant atsarginę kopiją. Nustatykite ją iš naujo.',
+    'Mikroprograma pasikeitė prieš kuriant atsarginę kopiją. Atpažinkite ją iš naujo.',
   'patch.changedDuringConfirm':
-    'Mikroprograma pasikeitė patvirtinimo metu. Nustatykite ją iš naujo.',
+    'Mikroprograma pasikeitė patvirtinimo metu. Atpažinkite ją iš naujo.',
   'patch.verifyFailed':
     'Mikroprogramos patikra adresu 0x{addr} nepavyko. Prieš bandydami dar kartą patikrinkite bloką.',
 

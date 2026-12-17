@@ -37,7 +37,7 @@ export default {
   /**
    * Button (Settings and Patch tabs): asks the device which settings variant or which firmware it holds. Also named inside sentences, word for word. Length-sensitive.
    */
-  identify: 'Nustatyti',
+  identify: 'Atpažinti',
   /**
    * Button (Bootloader tab) and the confirm dialog's heading and confirm button: starts the installed app from the bootloader. Also named inside sentences, word for word. Length-sensitive.
    */

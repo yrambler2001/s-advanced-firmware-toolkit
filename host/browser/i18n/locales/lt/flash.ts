@@ -13,7 +13,7 @@ import type { Translation } from '../../types';
 export default {
   /* ---- read all ---- */
   /** Button: reads the whole flash into one file. Length-sensitive. */
-  'readAll.button': 'Nuskaityti visą flash (4 MB)',
+  'readAll.button': 'Nuskaityti visą flash atmintį (4 MB)',
   /** The text under the button. "CRC-checked": each block is verified with its checksum. */
   'readAll.detail':
     'Išsaugo visus 64 blokus, įskaitant veikiančią programėlę, viename CRC patikrintame faile.',
@@ -27,13 +27,13 @@ export default {
   'restore.detail':
     'Praleidžia veikiančią programėlę ir sutampančius blokus. Viską kita, įskaitant nustatymus ir paleidimo blokus, galima pakeisti. Naudokite šio įrenginio atsarginę kopiją.',
   /** Button: starts the restore (it compares first, then asks). Length-sensitive. */
-  'restore.submit': 'Įrašyti visą flash (4 MB)',
+  'restore.submit': 'Įrašyti visą flash atmintį (4 MB)',
   /** A status line while the comparison is finished and the confirm dialog is waiting. */
   'restore.compared': 'Palyginimas baigtas. Laukiama patvirtinimo.',
   /** A status line after the restore stopped on an error shown in the notice. */
   'restore.stopped': 'Atkūrimas sustabdytas. Išsamiau žr. klaidos pranešime.',
   /** The confirm dialog's heading (with a question mark) and confirm button for the restore. Length-sensitive. */
-  'restore.title': 'Įrašyti visą flash',
+  'restore.title': 'Įrašyti visą flash atmintį',
   /**
    * The confirm dialog's text. `{count}` is how many blocks change; the English reads "1 changed 64 KiB blocks" for one block too, give each count its form. `{file}` is the file name in quotes, `{active}` a hex address (the part after "0x" stays as it is).
    */
@@ -58,7 +58,7 @@ export default {
    */
   'block.label': '64 KB blokas · poslinkis / CPU adresas',
   /** The first option of the block choice (a prompt, not selectable). */
-  'block.choose': 'Pasirinkite flash bloką',
+  'block.choose': 'Pasirinkite flash atminties bloką',
   /** The label of the block that holds the main bootloader, in the block list (the other labelled blocks use the image targets' names). One word. */
   'block.bootloader': 'Paleidyklė',
   /** An option: `{location}` is the hex offset and address, `{label}` what the block holds (an image target's name or `block.bootloader`). */
