@@ -431,16 +431,20 @@ samples, host load), `stream.py --chunk-log` (`measure.sh --chunk-log`: chunks.c
      (61 %), 16.5 % and 18.9 %.
    - Same camera and form, four minutes apart: D at a load average of ~80 missed 19.5 % of captures
      (`20261217T140356Z`); `20261217T140828Z` missed 11.8 %.
-5. **The two 4.18 runs were taken while the host was faster (CONFIRMED for the host; INFERRED as the
-   main cause of the gap).**
-   - The credit turnaround is pure host code (callback, crc32, the next submit, the loop), which the
-     camera cannot change. In the two 4.18 runs its p25 / p50 were 108-113 / 204-219 µs. In the 23
-     HT-201 runs with the asynchronous host (10:13 to 14:16 UTC), they were 114-221 / 251-374 µs.
-   - The one HT-201 run whose turnaround came near 4.18's also had 4.18's lateness. That was B at 76
-     rows, 10:22 UTC (`20261217T102236Z`): p25 114 µs, and 8.1 % of last bytes > 4 ms late. 4.18
-     had 8.1-8.7 %, and the other 22 HT-201 runs 10.1-21.1 %.
-   - In 15 s windows, the HT-201 median is 12.1 % and 4.18's is 8.1 %. 10 of 141 HT-201 windows are
-     at or below 8.1 %.
+5. **Why the 4.18 runs show less of that delay (INFERRED, not settled).**
+   - Nothing on the host path depends on the camera. The two firmwares have the same USB
+     descriptors (FW-V1 `usb_descriptors.c`, the same interfaces and endpoints), and the transfers
+     and the host program are the same.
+   - The 4.18 lateness sits at the low end of what the HT-201 showed. 4.18 had 8.1-8.7 % of last
+     bytes > 4 ms late. One HT-201 run reached 8.1 % (B at 76 rows, 10:22 UTC, `20261217T102236Z`),
+     and the other 22 asynchronous runs had 10.1-21.1 %. 10 of 141 HT-201 15 s windows were at or
+     below 8.1 %, against a 4.18 window median of 8.1 %.
+   - Both 4.18 runs fall within 6 minutes (11:53-11:59 UTC), and there is no host-load record for
+     them. The pure host turnaround (callback to credit) was shorter then: p25 108-113 µs, against
+     114-221 µs in the HT-201 runs. But across the HT-201 runs the turnaround does not predict the
+     lateness (Spearman -0.24), so it does not show a quieter host either.
+   - So the likeliest reason, by elimination, is a quieter host during the 4.18 runs. It is not
+     proven; the interleaved session below settles it.
 6. **The deadline comes 0.3 ms earlier on the HT-201 (CONFIRMED; its source INFERRED).**
    - The 4.18 capture is 56.561 ms, the HT-201's 56.365 ms. The 12-batch span from the first chunk
      to the last is the same, 51.2 ms (the batch 4.27 ms, the same row time), so 4.18's extra
@@ -448,7 +452,7 @@ samples, host load), `stream.py --chunk-log` (`measure.sh --chunk-log`: chunks.c
    - INFERRED: it comes from another sensor setting. 4.18's page has +0x1A = 336, the HT-201's 0.
    - What it is worth: with 4.18's deadline (4.9 ms), the HT-201's credits would miss 12.4 % instead
      of 13.6 %; with the HT-201's (4.6 ms), 4.18's would miss 9.9 % instead of 8.7 %. So the deadline
-     is 1.2 of the 4.9 points. The other 3.7 points are the later host delivery in the HT-201 runs (5).
+     is 1.2 of the 4.9 points. The other 3.7 points are the later host delivery in the HT-201 runs (4, 5).
 
 **What it is not.**
 
