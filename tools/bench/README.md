@@ -596,3 +596,55 @@ host load, by 0.3-0.4 points per point of CPU.
 PORT_418=2-1.1.2.4 PORT_HT=1-1.4 tools/bench/interleave.sh 150
 tools/bench/.venv/bin/python tools/bench/gap_analyze.py output/bench/20261217T15{1840,2112,2400,2632,2920,3152,3441,3712}Z-* --windows-csv windows.csv
 ```
+
+## Patch 3, 2026-12-17: D + the transfer fix + 4 blank rows, in flash
+
+The owner chose "D + the fix + 4 blank rows, normal app". It is bl-jmp patch `"3"` (`host/shared/patch-map.json`). It
+starts from the same stock image as `"2"` (5e90e272) and gives `eb56dab4...` (FW-V1 `emu/fps_patch.py --transfer-fix
+--blank-rows-4`, docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 20). It holds 14 edits on the decrypted image:
+
+- form D's 8 table edits;
+- the transfer fix's 5 code edits;
+- the blank-rows edit: image +0x865E (runtime 0x100847F6), `movs r2,#76` -> `movs r2,#4`. The settings load then stores
+  4, not 76, into both pages' +0x18. +0x1A stays 0.
+
+**Flashing.** A whole-flash `app read` came first. It was the morning image: sha256 `a75aa0be8c739b24...`. Then `app
+patch apply 3 --yes` saved the slot's 64 KiB, wrote and verified it, and `patch identify` named "3" patched. A second
+`app read` differed from the first only inside the slot 0x30000-0x3FFFF: 1,883 bytes in 0x30000-0x3880F.
+
+```sh
+npm run --silent app -- patch apply 3 --yes --backup-dir output/backup/<dir>    # from stock (the app running)
+npm run --silent app -- patch revert 3 --yes --backup-dir output/backup/<dir>   # back to stock 5e90e272
+tools/bench/measure.sh D 150 --in-flash --fix --in-flight 16 --chunk-log --hostlog --usb-port <HT-201 port> --no-probe
+```
+
+`--in-flash` writes nothing to RAM. It stops the run unless `ram_patch.py --identify` names the form; `code_patch.py
+--identify` logs the fix. A read-only J-Link check ran after a stream (`--leave-running`). It found:
+
+- both pages' +0x18 = 4 and +0x1A = 0;
+- all 14 edit sites patched, and the whole relocated payload equal to the image;
+- the cancel counter at 0.
+
+**Measured from flash.** Normal host (credit after each frame), no J-Link while streaming, the Mac 28-30 % busy:
+
+| run | in flight | capture period | median fps | mean fps (steady / no shutter) | missed | type-37 longest gap | shutter events | stalls | timeouts |
+|---|---|---|---|---|---|---|---|---|---|
+| 162948Z, 150 s | 16 | 56.365 ms | 17.724 | 14.32 / 15.51 | 7.8 % | 1.92 s | 22 | 7 | 0 |
+| 163239Z, 150 s | 16 | 56.365 ms | 17.705 | 13.91 / 15.14 | 10.2 % | 1.92 s | 22 | 8 | 0 |
+| 163525Z, 150 s | 4 | 56.365 ms | 17.703 | 13.79 / 14.89 | 11.4 % | 2.37 s | 21 | 14 | 1 |
+| 163944Z, 60 s | 16 | 56.365 ms | 17.708 | 13.66 / - | 10.3 % | - | - | 3 | 0 |
+
+Notes on the table:
+
+- **Missed** is the counter jumps beyond the program, as a share of captures. `gap_analyze.py`'s publish-miss figures
+  for the same runs are 9.2, 12.3, 12.8 and 12.4 %.
+- **No frozen pictures.** Every frame but one had 13 chunks.
+- **For comparison, the same edits in RAM** (131124Z, 131705Z and 132733Z, with a J-Link poll running and no hostlog)
+  missed 12.2, 11.6 and 12.0 %, at a median of 17.68-17.70 fps.
+- **The one timeout** (4 in flight, 2,049 frames in):
+  1. The host stalled for 33 ms in the middle of a frame.
+  2. Two frame starts then arrived 0.16 ms apart.
+  3. The next frame stopped after 12 chunks.
+  4. stream.py timed out after 1 s and credited again, and the stream went on aligned.
+
+  This gave a 1.17 s picture gap and a 21-capture counter step. The Mac's CPU was 70 % idle at the time.

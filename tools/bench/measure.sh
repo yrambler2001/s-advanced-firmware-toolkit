@@ -19,6 +19,8 @@
 # --hostlog: hostlog.py logs the host's CPU load into hostlog.csv during the stream.
 # --w18-once V: SENSOR-SETTING TEST (RAM only): set +0x18 to V (4) before streaming
 # (blank_rows_test.py for 2 s), then close the J-Link: no probe while the camera streams.
+# --in-flash: the form (and with --fix the transfer fix) is in the flashed image (bl-jmp patch
+# "3"): no RAM write; ram_patch.py --identify must name the form, or the run stops.
 #
 # Power-cycles the camera (USB switch), starts the bl-jmp app, boot-firmware,
 # writes the form into the running table in RAM (ram_patch.py; never flash),
@@ -39,7 +41,7 @@ cam_ch=${CAM_CH:-2}
 form=${1:-}; seconds=${2:-}
 [ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift 2
-probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off; chunklog=; usbport=; nopower=0; hostlog=0; w18once=
+probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off; chunklog=; usbport=; nopower=0; hostlog=0; w18once=; inflash=0
 while [ $# -gt 0 ]; do
     case $1 in
         --no-probe) probe=0 ;;
@@ -55,6 +57,7 @@ while [ $# -gt 0 ]; do
         --no-power) nopower=1 ;;
         --hostlog) hostlog=1 ;;
         --w18-once) w18once=$2; shift ;;
+        --in-flash) inflash=1 ;;
         --profile) export BENCH_PROFILE=$2; shift ;;
         --leave-running) leave=1 ;;
         --label) label=-$2; shift ;;
@@ -116,7 +119,7 @@ cycle() {
 
 cat > "$out/run.json" <<EOF
 {"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "fix": $fix, "early_credit": "$early", "profile": "${BENCH_PROFILE:-ht201}", "poke_schedule": "$poke", "raw_windows": "$rawwin",
- "usb_port": "$usbport", "no_power": $nopower, "hostlog": $hostlog, "w18_once": "$w18once",
+ "usb_port": "$usbport", "no_power": $nopower, "hostlog": $hostlog, "w18_once": "$w18once", "in_flash": $inflash,
  "started_utc": "$ts", "bl_jmp_rev": "$(git -C "$root" rev-parse --short HEAD)"}
 EOF
 
@@ -146,6 +149,11 @@ if [ "$nopower" = 1 ]; then
     log "--no-power: no J-Link step (the J-Link is wired to the other camera)"
 elif [ "$form" = stock ]; then
     "$py" "$here/ram_patch.py" --identify 2>&1 | tee -a "$out/measure.log" >&2
+elif [ "$inflash" = 1 ]; then
+    live=$("$py" "$here/ram_patch.py" --identify 2>&1 || true)
+    echo "$live" | tee -a "$out/measure.log" >&2
+    case $live in *"live form: $form "*) log "--in-flash: RAM holds form $form from flash (no RAM write)" ;;
+        *) log "--in-flash: RAM does not hold form $form; power-cycling, stopping"; cycle; exit 1 ;; esac
 else
     if ! "$py" "$here/ram_patch.py" "$form" --log "$out/ram_patch.json" 2>&1 | tee -a "$out/measure.log" >&2; then
         log "RAM patch refused or failed; stopping (camera left running the stock flash image)"
@@ -153,7 +161,7 @@ else
     fi
 fi
 
-if [ "$fix" = 1 ]; then
+if [ "$fix" = 1 ] && [ "$inflash" = 0 ]; then
     if ! "$py" "$here/code_patch.py" --log "$out/code_patch.json" 2>&1 | tee -a "$out/measure.log" >&2; then
         log "transfer fix refused or failed; power-cycling the camera and stopping"
         cycle
