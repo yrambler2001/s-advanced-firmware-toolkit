@@ -6,6 +6,9 @@
 #
 # --in-flight N: bulk INs the host keeps queued (default 4: the host never makes the
 # camera wait; 1: one read at a time, as the website's seek-fps checker reads).
+# --raw-windows 'a-b,...': also save raw frames (all non-pictures, pictures in the windows).
+# --poke-schedule 't:v,...': SENSOR-SETTING TEST, runs blank_rows_test.py in place of the
+# probe: settings word +0x18 (RAM only) set to v (4 or 76) at t s after the probe starts.
 #
 # Power-cycles the camera (USB switch), starts the bl-jmp app, boot-firmware,
 # writes the form into the running table in RAM (ram_patch.py; never flash),
@@ -24,15 +27,17 @@ switch_dir=${SWITCH_DIR:-$root/../../usb-port-switch-rp2040}
 cam_ch=${CAM_CH:-2}
 
 form=${1:-}; seconds=${2:-}
-[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift 2
-probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4
+probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=
 while [ $# -gt 0 ]; do
     case $1 in
         --no-probe) probe=0 ;;
         --credit-delay-ms) delay=$2; shift ;;
         --probe-hz) probe_hz=$2; shift ;;
         --in-flight) inflight=$2; shift ;;
+        --poke-schedule) poke=$2; shift ;;
+        --raw-windows) rawwin=$2; shift ;;
         --leave-running) leave=1 ;;
         --label) label=-$2; shift ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
@@ -81,7 +86,7 @@ EOF
 cycle() { (cd "$switch_dir" && node switch.js cycle "$cam_ch" 2000) >> "$out/measure.log"; sleep 3; }
 
 cat > "$out/run.json" <<EOF
-{"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight,
+{"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "poke_schedule": "$poke", "raw_windows": "$rawwin",
  "started_utc": "$ts", "bl_jmp_rev": "$(git -C "$root" rev-parse --short HEAD)"}
 EOF
 
@@ -107,14 +112,20 @@ else
 fi
 
 probe_pid=
-if [ "$probe" = 1 ]; then
+if [ -n "$poke" ]; then
+    log "SENSOR-SETTING TEST: +0x18 schedule $poke (RAM only)"
+    "$py" "$here/blank_rows_test.py" --schedule "$poke" --hz "$probe_hz" --out "$out/probe.csv" \
+        --pokes "$out/pokes.json" 2>> "$out/measure.log" &
+    probe_pid=$!
+    sleep 1.5
+elif [ "$probe" = 1 ]; then
     "$py" "$here/probe.py" --hz "$probe_hz" --out "$out/probe.csv" 2>> "$out/measure.log" &
     probe_pid=$!
     sleep 1.5
 fi
 log "streaming $seconds s (in flight $inflight, credit delay $delay ms, probe $probe)"
 rc=0
-"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
+"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" ${rawwin:+--raw-windows "$rawwin"} 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
 if [ -n "$probe_pid" ]; then sleep 1; kill -TERM "$probe_pid" 2>/dev/null || true; wait "$probe_pid" 2>/dev/null || true; fi
 
 if [ "$leave" = 0 ]; then

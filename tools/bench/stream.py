@@ -98,11 +98,16 @@ def wait_enumerated(wait_s: float) -> None:
 class FrameSink:
     """Assembles chunks into frames and writes one CSV row per frame."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, raw_path: Path | None = None, raw_windows=(), start_ns: int = 0):
         self.f = open(path, "w", newline="")
         self.w = csv.writer(self.f)
         self.w.writerow(["t_mono_ns", "first_ns", "credit_ns", "type", "fc", "cam_us", "line_mean",
-                         "nbytes", "chunks", "max_gap_us", "crc"])
+                         "nbytes", "chunks", "max_gap_us", "crc", "raw"])
+        # Raw frames: every non-picture frame, and pictures inside the windows (s from start).
+        self.raw = open(raw_path, "wb") if raw_path else None
+        self.raw_windows = raw_windows
+        self.start_ns = start_ns
+        self.raw_n = 0
         self.buf = bytearray(FRAME_BYTES)
         self.n = 0
         self.new_frame(0)
@@ -128,8 +133,15 @@ class FrameSink:
         fc = (h[3] << 16) | h[4]
         cam_us = (h[12] << 48) | (h[13] << 32) | (h[14] << 16) | h[15]
         crc = zlib.crc32(memoryview(self.buf)[2 * LINE_BYTES:])
+        raw = -1
+        if self.raw is not None:
+            ts = (t - self.start_ns) / 1e9
+            if h[2] != 3 or any(a <= ts < b for a, b in self.raw_windows):
+                self.raw.write(self.buf)
+                raw = self.raw_n
+                self.raw_n += 1
         self.w.writerow([t, self.first_ns, self.credit_ns, h[2], fc, cam_us, h[5], self.pos, self.chunks,
-                         self.max_gap // 1000, f"{crc:08x}"])
+                         self.max_gap // 1000, f"{crc:08x}", raw])
         self.n += 1
         if self.n % 50 == 0:
             self.f.flush()
@@ -137,6 +149,8 @@ class FrameSink:
 
     def close(self) -> None:
         self.f.close()
+        if self.raw is not None:
+            self.raw.close()
 
 
 def run_sync(args, sink: FrameSink, info: dict) -> tuple[str, list]:
@@ -153,7 +167,7 @@ def run_sync(args, sink: FrameSink, info: dict) -> tuple[str, list]:
     info["init_end_ns"] = time.monotonic_ns()
     chunk = array.array("B", bytes(32768))
     stalls, end_reason = [], "time"
-    info["stream_start_ns"] = start = time.monotonic_ns()
+    info["stream_start_ns"] = start = sink.start_ns = time.monotonic_ns()
     deadline = start + int(args.seconds * 1e9)
     try:
         while time.monotonic_ns() < deadline:
@@ -223,7 +237,7 @@ def run_async(args, sink: FrameSink, info: dict) -> tuple[str, list]:
         tr.submit()
         transfers.append(tr)
     stalls, end_reason = [], "time"
-    info["stream_start_ns"] = start = time.monotonic_ns()
+    info["stream_start_ns"] = start = sink.start_ns = time.monotonic_ns()
     deadline = start + int(args.seconds * 1e9)
     try:
         while time.monotonic_ns() < deadline and not state["error"]:
@@ -278,6 +292,10 @@ def main() -> int:
     ap.add_argument("--timeout-ms", type=int, default=2000)
     ap.add_argument("--no-recover", action="store_true", help="stop at the first frame timeout")
     ap.add_argument("--wait-s", type=float, default=15, help="wait this long for the camera to enumerate")
+    ap.add_argument("--raw-windows", default="",
+                    help="save raw frames to DIR/frames.raw (177,840 B each, the frames.csv 'raw' column indexes "
+                         "them): every non-picture frame, and pictures in these windows, e.g. '30-45,120-135' "
+                         "(seconds from the stream start)")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -286,7 +304,8 @@ def main() -> int:
     info = {"vid_pid": f"{SEEK_VID:04x}:{PRO_PID:04x}", "mode": args.mode, "in_flight": args.in_flight,
             "credit_delay_ms": args.credit_delay_ms, "timeout_ms": args.timeout_ms,
             "init_start_ns": time.monotonic_ns()}
-    sink = FrameSink(out / "frames.csv")
+    windows = [tuple(float(x) for x in w.split("-")) for w in args.raw_windows.split(",") if w.strip()]
+    sink = FrameSink(out / "frames.csv", out / "frames.raw" if windows else None, windows)
     run = run_sync if args.in_flight <= 1 else run_async
     end_reason, stalls = run(args, sink, info)
     sink.close()

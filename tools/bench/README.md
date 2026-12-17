@@ -13,6 +13,8 @@ running firmware's RAM, never into flash, so a power cycle brings back the stock
 | `stream.py` | The host. It sends the Pro init that the website's seek-fps checker sends, in IP mode 8, then one ImageData credit per frame. It logs every frame to `frames.csv`. |
 | `analyze.py <run>` | Per-frame interval statistics: `summary.json` and `summary.txt`. |
 | `table.py <run>...` | A Markdown table over several runs. |
+| `blank_rows_test.py` | A **sensor-setting TEST**, RAM only. It polls like `probe.py` and, on a schedule, sets settings word +0x18 (0x10003C3C and 0x10003C7C) to 4 or 76. No other value or word is accepted, and +0x1A is never written. A power cycle restores 76. Use it through `measure.sh --poke-schedule`. |
+| `blank_rows_analyze.py <run>` | Splits a `blank_rows_test` run at the poke times. It gives each condition's timing (through `analyze.py`) and its picture statistics from the raw frames, and writes the mean-frame and difference images to `<run>/images/`. |
 | `regs.py` | Reads the CGU and the firmware's RAM settings pages over J-Link without halting. These two are safe while the camera streams. Other blocks are opt-in (`--only`); read one at a time. |
 
 ## Setup
@@ -182,3 +184,54 @@ So 9 / 18 fps cannot come from the frame program. The capture period is the limi
 - **PLL1.** Live PLL1_CTRL is `0x06070000` (XTAL, M=8, N=1, P=1, not direct, FBSEL=0). By UM10503's
   non-integer formula that is a 48 MHz core, while the source targets 96 MHz. This is not resolved,
   and it does not affect the period.
+
+## Follow-up 2, 2026-12-17: settings word +0x18 = 4 in RAM (the owner's OK)
+
+**The runs.** Each run streamed 360 s with 16 bulk INs in flight. The word was switched live:
+76 → 4 → 76 → 4, 90 s each.
+
+```sh
+tools/bench/measure.sh stock 360 --in-flight 16 --poke-schedule 90:4,180:76,270:4 --raw-windows 40-60,130-150,220-240,310-330
+tools/bench/.venv/bin/python tools/bench/blank_rows_analyze.py output/bench/<run>
+```
+
+**How the value reaches the sensor.** At every capture the worker copies the RAM page to the
+outgoing page at 0x10009AA0 (`target_sensor_capture.c` RELOAD). `sgpio_frame_start` shifts that page
+out to the sensor at every frame start (`isr_sgpio_start.c:105-121`). `load_settings_or_default`
+runs only at boot, at mode-2 entry, after a memory upgrade and after MFi authentication. So a live
+write takes effect within a capture or two, and nothing puts 76 back while the camera streams.
+
+**What the frame shows.** Row 1 echoes the page. Its word 12 read `0x004C` under 76 and `0x0004`
+under 4.
+
+| run | +0x18 | capture (camera clock) | median picture interval | mean fps, no shutter | missed captures |
+| --- | --- | --- | --- | --- | --- |
+| stock | 76 | 71.737 ms | 143.49 ms = 6.97 fps | 6.96 | 0.08 / 0.17 % |
+| stock | 4 | **56.364 ms** | 112.76 ms = **8.87 fps** | 8.43 / 8.59 | 5.2 / 3.2 % |
+| D | 76 | 71.737 ms | 71.75 ms = 13.94 fps | 13.10 / 13.13 | 0.8 / 0.3 % |
+| D | 4 | **56.365 ms** | 56.45-56.53 ms = **17.7 fps** | 14.86 / 15.04 | 11.8 / 10.7 % |
+
+- **The period.** (260 + 4) rows x 213.5 µs = 56.364 ms. That is the Compact PRO 4.9.2.0 rate.
+- **The blank rows carry no data.** The frame stays 260 lines (0x2B6B0 B). Nothing captures,
+  counts, processes or sends the blank rows. The only other uses of the word are the echo check and
+  the page shift.
+- **Everything else stays the same.** The drift-centred difference, (window 1 + window 3) / 2 -
+  window 2, gave the following.
+  - Image mean: -0.4 counts (stock) and -13.9 (D), on a level of ~8100. The setting doesn't move it.
+  - Temporal noise: 3.8-4.7 counts under both values.
+  - Dark columns 326-341: within 1.5 counts.
+  - hw5 (line 2's mean): 7277-7297 under both.
+  - Type-37 and flat-field frame levels: they follow the same slow drift.
+  - The flat-field schedule: it is set in milliseconds, so it doesn't change.
+  - Per-pixel differences between windows track time, not the setting. For example, the same-setting
+    pair 76 vs 76 differs by an s.d. of 1111, while the adjacent pair 76 vs 4 differs by 128.
+- **One non-image change.** Row 3 is mostly zeros. Under 76 a few of its columns are nonzero in most
+  frames; under 4 only the tag column 325 is.
+- **What 76 buys: time for the host.** With 4, the blanking between frames is ~0.85 ms instead of
+  ~16 ms. A publish 1 capture after the previous one needs the host's credit inside that gap.
+  - In stock, every missed capture at 4 is a 37→3 or 3→37 step. None is a 2-capture step, and the
+    probe never showed a buffer starving.
+  - In D, which publishes every capture, 11-12 % of captures are missed. D's 16-capture type-37 loop
+    stretched to as many as 37 captures, and the longest gap without type 37 was 2.1 s.
+- **The images.** Each run's `<run>/images/` holds `mean_w18_76.png`, `mean_w18_4.png`,
+  `diff_4_minus_76.png` and `diff_centred_4_minus_76.png`, plus 16-bit PGMs.
