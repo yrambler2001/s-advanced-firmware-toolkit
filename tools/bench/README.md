@@ -19,6 +19,10 @@ running firmware's RAM, never into flash, so a power cycle brings back the stock
 | `code_patch.py` | Puts the **transfer fix** (`transfer-fix.json`, five code edits from FW-V1) into the running firmware's RAM at the relocated runtime addresses. It halts the core and checks the relocation entry, the stock image's load copy, all five stock byte runs, and that no edited function is running or waiting to be returned to. It then writes all five, reads them back and resumes; if anything fails, it puts stock back. `--identify` reads without halting; `--dry-run` and `--revert` are also there. Use it through `measure.sh --fix`. |
 | `transfer-fix.json` | The fix's edits (image offset, runtime address, stock and patched bytes, disassembly, purpose), copied from FW-V1 `emu/data/custom_sensor_transfer_fix.json`. |
 | `regs.py` | Reads the CGU and the firmware's RAM settings pages over J-Link without halting. These two are safe while the camera streams. Other blocks are opt-in (`--only`); read one at a time. |
+| `gap_analyze.py <run>...` | Drift-free lateness (the camera clock against the Mac's, fitted), each camera's credit deadline, chunk lateness (with `chunks.csv`), what the camera did while a chunk was late (with `devsample.csv`) and host load against misses (with `hostlog.csv`). See Follow-up 3. |
+| `devsample.py` | Reads the HT-201's line-buffer states and the stream endpoint's queue head (dQH[3]) over J-Link, about every 4 ms, without halting (RAM only). `--w18 4` first does the +0x18 = 4 test write. |
+| `cpuclk.py` | The core clock measured live from SysTick against the host clock; the CGU clock words and the NVIC priorities. Reads only, except that it switches on DWT CYCCNT if it is off. |
+| `hostlog.py <out> <s>` | The Mac's CPU busy share once a second, on the frames.csv clock. |
 
 ## Setup
 
@@ -388,3 +392,111 @@ read through the app afterwards (`app read`) was byte-identical to the morning b
 
 - the whole flash: sha256 `a75aa0be8c739b24...`;
 - the firmware area 0x30000-0x8FFFF: `e91a8427c73d2163...`.
+
+## Follow-up 3, 2026-12-17: why the HT-201 misses more captures than 4.18.2.0 at 4 blank rows
+
+The question: same Mac, same host (16 reads in flight, credit after each frame), same +0x18 = 4. The
+4.18.2.0 board missed 7.2-7.6 % of captures, the HT-201 (form D) 10.5-12.5 %, with or without the
+transfer fix. Tools: `gap_analyze.py` (drift-free lateness, the deadline, chunk lateness, camera
+samples, host load), `stream.py --chunk-log` (`measure.sh --chunk-log`: chunks.csv, credits.csv),
+`devsample.py`, `cpuclk.py`, `hostlog.py`.
+
+**The answer, top to bottom.**
+
+1. **The deadline (CONFIRMED).** A capture one after the previous frame is published only if the
+   host's credit reaches the camera in time for the next capture's first record. On the camera clock,
+   with the drift taken out, the deadline is sharp. 50 % are missed at a credit 4.6 ms after the
+   previous frame's fastest last byte on the HT-201, in every run, and at 4.9 ms on 4.18. Credits
+   0.2 ms before it almost never miss, and 0.2 ms after it nearly all do. The missed share equals
+   the share of credits at or past the deadline: 4.18 8.9 / 8.5 %, HT-201 12.6 / 11.7 %
+   (`20261217T115337Z`, `20261217T130834Z`).
+2. **A missed capture is a late last chunk (CONFIRMED).** The host credits 0.2-0.3 ms (median) after
+   the program sees the previous frame's last chunk. So a frame whose last chunk reaches the program
+   about 4.3 ms or more after the fastest delivery loses the next capture.
+3. **The HT-201 sends on time; the Mac hands the chunk over late (CONFIRMED for the HT-201).**
+   - `devsample.py` read the capture's line buffers and the stream endpoint's queue head (dQH[3]
+     at 0x100800C0) 34,376 times, about every 4 ms (`20261217T140828Z-D-devsample`).
+   - While a chunk was more than 2 ms late at the host, the camera had already sent that batch and
+     freed its buffer in 84.9 % of the samples. The rest were the next batch: sending (7.7 %), or
+     done but not yet freed (7.3 %). A filled buffer was never waiting for submission (0.0 %), and a
+     primed transfer was never left unread by the host (0 samples in the whole run).
+   - Each batch keeps its buffer only ~0.5 ms of its 4.27 ms; there is a single dTD (0x10080360).
+   - The Python thread was idle inside the libusb wait: a late last chunk came a median 9.5 ms after
+     the wait began (`chunks.csv` loop_ns). The delay is in macOS between the USB controller and the
+     callback.
+4. **That host delay grows with host load (CONFIRMED on the HT-201).**
+   - Over 300 s (`20261217T141620Z-D-w4-if16-hostlog`, 15 s windows), the host's CPU busy share
+     correlates with lateness (Spearman 0.54) and with misses (0.47). In the quieter half (50 %
+     busy), 11.9 % of last bytes were > 4 ms late and 14.7 % of publishes missed. In the busier half
+     (61 %), 16.5 % and 18.9 %.
+   - Same camera and form, four minutes apart: D at a load average of ~80 missed 19.5 % of captures
+     (`20261217T140356Z`); `20261217T140828Z` missed 11.8 %.
+5. **The two 4.18 runs were taken while the host was faster (CONFIRMED for the host; INFERRED as the
+   main cause of the gap).**
+   - The credit turnaround is pure host code (callback, crc32, the next submit, the loop), which the
+     camera cannot change. In the two 4.18 runs its p25 / p50 were 108-113 / 204-219 µs. In the 23
+     HT-201 runs with the asynchronous host (10:13 to 14:16 UTC), they were 114-221 / 251-374 µs.
+   - The one HT-201 run whose turnaround came near 4.18's also had 4.18's lateness. That was B at 76
+     rows, 10:22 UTC (`20261217T102236Z`): p25 114 µs, and 8.1 % of last bytes > 4 ms late. 4.18
+     had 8.1-8.7 %, and the other 22 HT-201 runs 10.1-21.1 %.
+   - In 15 s windows, the HT-201 median is 12.1 % and 4.18's is 8.1 %. 10 of 141 HT-201 windows are
+     at or below 8.1 %.
+6. **The deadline comes 0.3 ms earlier on the HT-201 (CONFIRMED; its source INFERRED).**
+   - The 4.18 capture is 56.561 ms, the HT-201's 56.365 ms. The 12-batch span from the first chunk
+     to the last is the same, 51.2 ms (the batch 4.27 ms, the same row time), so 4.18's extra
+     0.196 ms lies outside the data rows: more blanking before the next capture.
+   - INFERRED: it comes from another sensor setting. 4.18's page has +0x1A = 336, the HT-201's 0.
+   - What it is worth: with 4.18's deadline (4.9 ms), the HT-201's credits would miss 12.4 % instead
+     of 13.6 %; with the HT-201's (4.6 ms), 4.18's would miss 9.9 % instead of 8.7 %. So the deadline
+     is 1.2 of the 4.9 points. The other 3.7 points are the later host delivery in the HT-201 runs (5).
+
+**What it is not.**
+
+- **The "latency gap" (3.7-3.85 ms against 2.7 ms median).** It is clock drift:
+  - analyze.py measures each frame against the run's single fastest frame. The HT-201's crystal
+    runs +37.5 ppm against the Mac and 4.18's -27.5 ppm, so over 147 s that floor ramps by 5.5 and
+    4.0 ms;
+  - with a fitted floor, the medians are 0.2-0.35 ms (HT-201) and 0.10 ms (4.18);
+  - the "2.5 ms" first-chunk run and the "2.4 ms" runs at 76 rows were simply shorter (87-90 s).
+- **Type 37 (CONFIRMED not the cause).**
+  - D-no37 at 4 rows (`20261217T135855Z-D-no37-w4-if16-chunks`, 150 s, every capture a picture)
+    missed 13.5 % of captures. The D runs right before and after missed 10.5-12.5 % (13:08-13:27)
+    and 19.5 / 11.8 % (14:04 / 14:08).
+  - D's miss share by loop position is flat, at 12-17 % for every position.
+  - A type-37 frame's own last byte comes 0.4-0.6 ms later (median; handler 7 runs over its lines),
+    but that touches 1 publish in 16.
+- **The CPU clock (CONFIRMED 96 MHz).**
+  - SysTick, which runs on the core clock (CSR = 7), counted 94.8 MHz against the Mac over 8 s of
+    back-to-back reads (`cpuclk.py`; the error is from timing each read).
+  - RVR + 1 = 960,000 = SystemCoreClock / 100, so the firmware also sets 96 MHz.
+  - PLL1_CTRL 0x06070000 with BASE_M4_CLK 0x09000800 (PLL1) therefore runs at 96 MHz. The 48 MHz
+    reading of UM10503's formula above is wrong for this chip.
+  - DWT CYCCNT does not count on this board: it stayed at 0xED092E9A with CYCCNTENA set.
+- **The HT-201's transfer path (CONFIRMED at 16 in flight).**
+  - There is no backlog to remove (3 above), and the fix moved nothing.
+  - The 4 against 6 line buffers, the retry count and the arm gate are not on the critical path
+    here. At 4 in flight the README's buffer starvation still applies.
+- **Where in the frame (CONFIRMED).**
+  - Every chunk position is equally late: 10-15 % of each of the 13 chunks are > 4 ms late, and the
+    fastest chunks are 4.27 ms apart.
+  - A late last chunk is usually late on its own: the lateness started at chunk 12 in 218 of 331
+    cases and at chunk 11 in 82.
+  - Lateness is not locked to the camera's 10 ms SysTick or to 1 ms (flat over the phase), and it
+    does not depend on whether the previous capture was missed.
+- **The NVIC, read live (idle, after a stream).**
+  - Priorities: TIMER2 0, PIN_INT0-3 1, USB0 3, TIMER1 and PendSV 5, SysTick 6, TIMER0 7.
+  - Enabled at idle: USB0 and TIMER0-2.
+  - The capture runs PIN_INT (1) → `pinint_ring_process` → PendSV (5) `sensor_capture_worker` →
+    `usb_ep_submit_td`.
+
+**Not settled without the 4.18 board.** It is not settled whether, under the same host load,
+4.18's last chunks reach the program as late as the HT-201's. One session with both boards would
+settle it:
+
+1. 4.18 and HT-201 runs interleaved (A, B, A, B, A, B), 150 s each, all with `--chunk-log` and
+   `hostlog.py`, and the same probe rate. Judge them with `gap_analyze.py`. If the lateness matches
+   window for window, the gap is the host plus the 0.3 ms deadline.
+2. A `devsample.py`-style run on 4.18. Its capture-state and dQH addresses must be taken from
+   `targets/compact_pro_ff_18hz_4_18_2_0` first. It shows whether 4.18 also sends on time.
+3. `cpuclk.py` on 4.18: its live CPU clock (SysTick).
+4. 4.18's settings page words (+0x1A and the rest, RAM read only): which one adds the 0.196 ms.

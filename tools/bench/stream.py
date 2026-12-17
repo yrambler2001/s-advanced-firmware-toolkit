@@ -40,6 +40,13 @@ A frame read that times out (--timeout-ms) is logged as a stall; the credit is t
   on a credit that finds its latch at 1, so an early credit misaligns the stream there; the
   transfer fix (code_patch.py) counts it (latch 1 -> 2). Without the fix, use it only as a short
   check, then power-cycle.
+
+--chunk-log (asynchronous host only): also write DIR/chunks.csv, one row per bulk transfer:
+  frame (the frames.csv row it belongs to, 0-based), k (its index in the frame), t_ns (callback time,
+  as t_mono_ns), nbytes, loop_ns (when the libusb event wait that delivered it was entered: a
+  t_ns far after the chunk's due time with an early loop_ns means the host program was waiting, not busy)
+  and DIR/credits.csv: frame (the frames.csv row the credit is for), start_ns (= credit_ns), end_ns (when
+  the ImageData control transfer returned). Off by default; the other files do not change.
 """
 from __future__ import annotations
 
@@ -109,8 +116,19 @@ def wait_enumerated(wait_s: float) -> None:
 class FrameSink:
     """Assembles chunks into frames and writes one CSV row per frame."""
 
-    def __init__(self, path: Path, raw_path: Path | None = None, raw_windows=(), start_ns: int = 0):
+    def __init__(self, path: Path, raw_path: Path | None = None, raw_windows=(), start_ns: int = 0,
+                 chunk_dir: Path | None = None):
         self.f = open(path, "w", newline="")
+        # --chunk-log: per-transfer and per-credit timing (chunks.csv, credits.csv)
+        self.cf = self.cw = self.kf = self.kw = None
+        self.loop_ns = 0
+        if chunk_dir is not None:
+            self.cf = open(chunk_dir / "chunks.csv", "w", newline="")
+            self.cw = csv.writer(self.cf)
+            self.cw.writerow(["frame", "k", "t_ns", "nbytes", "loop_ns"])
+            self.kf = open(chunk_dir / "credits.csv", "w", newline="")
+            self.kw = csv.writer(self.kf)
+            self.kw.writerow(["frame", "start_ns", "end_ns"])
         self.w = csv.writer(self.f)
         self.w.writerow(["t_mono_ns", "first_ns", "credit_ns", "type", "fc", "cam_us", "line_mean",
                          "nbytes", "chunks", "max_gap_us", "crc", "raw"])
@@ -131,6 +149,8 @@ class FrameSink:
     def add(self, data, t: int) -> bool:
         """Add one chunk; True when the frame is complete (and written)."""
         k = min(len(data), FRAME_BYTES - self.pos)
+        if self.cw is not None:
+            self.cw.writerow([self.n, self.chunks, t, len(data), self.loop_ns])
         self.buf[self.pos:self.pos + k] = data[:k]
         if self.chunks == 0:
             self.first_ns = t
@@ -163,8 +183,15 @@ class FrameSink:
         self.new_frame(credit_ns)  # a chunk that follows at once starts the next frame
         return True
 
+    def log_credit(self, start_ns: int, end_ns: int) -> None:
+        if self.kw is not None:
+            self.kw.writerow([self.n, start_ns, end_ns])
+
     def close(self) -> None:
         self.f.close()
+        for f in (self.cf, self.kf):
+            if f is not None:
+                f.close()
         if self.raw is not None:
             self.raw.close()
 
@@ -268,8 +295,10 @@ def run_async(args, sink: FrameSink, info: dict) -> tuple[str, list]:
             sink.new_frame(credit_ns)
             state["done"] = False
             out(REQ["IMAGE_DATA"], CREDIT)
+            sink.log_credit(credit_ns, time.monotonic_ns())
             limit = time.monotonic_ns() + args.timeout_ms * 1_000_000
             while not state["done"]:
+                sink.loop_ns = time.monotonic_ns()
                 ctx.handleEventsTimeout(0.05)
                 now = time.monotonic_ns()
                 if now > limit and sink.chunks == 0 or sink.chunks and now - sink.last_ns > 1e9:
@@ -346,6 +375,8 @@ def main() -> int:
     ap.add_argument("--no-recover", action="store_true", help="stop at the first frame timeout")
     ap.add_argument("--early-credit", choices=("off", "first-chunk", "spare"), default="off",
                     help="credit ahead (asynchronous host only; see above)")
+    ap.add_argument("--chunk-log", action="store_true",
+                    help="also write DIR/chunks.csv and DIR/credits.csv (asynchronous host, credit after frame)")
     ap.add_argument("--wait-s", type=float, default=15, help="wait this long for the camera to enumerate")
     ap.add_argument("--raw-windows", default="",
                     help="save raw frames to DIR/frames.raw (177,840 B each, the frames.csv 'raw' column indexes "
@@ -360,10 +391,14 @@ def main() -> int:
             "credit_delay_ms": args.credit_delay_ms, "timeout_ms": args.timeout_ms,
             "init_start_ns": time.monotonic_ns()}
     windows = [tuple(float(x) for x in w.split("-")) for w in args.raw_windows.split(",") if w.strip()]
-    sink = FrameSink(out / "frames.csv", out / "frames.raw" if windows else None, windows)
+    if args.chunk_log and (args.in_flight <= 1 or args.early_credit != "off"):
+        ap.error("--chunk-log needs --in-flight > 1 and --early-credit off")
+    sink = FrameSink(out / "frames.csv", out / "frames.raw" if windows else None, windows,
+                     chunk_dir=out if args.chunk_log else None)
     if args.early_credit != "off" and args.in_flight <= 1:
         ap.error("--early-credit needs --in-flight > 1")
     info["early_credit"] = args.early_credit
+    info["chunk_log"] = args.chunk_log
     run = run_sync if args.in_flight <= 1 else run_async
     end_reason, stalls = run(args, sink, info)
     sink.close()

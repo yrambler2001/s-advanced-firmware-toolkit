@@ -13,6 +13,7 @@
 # --fix: also put the transfer fix (code_patch.py, transfer-fix.json) into RAM after the form.
 # --early-credit first-chunk|spare: the host credits ahead (stream.py); without --fix only as a
 # short check (stock 3.10.1.25 cancels on it).
+# --chunk-log: stream.py also writes chunks.csv (every bulk transfer's arrival) and credits.csv.
 #
 # Power-cycles the camera (USB switch), starts the bl-jmp app, boot-firmware,
 # writes the form into the running table in RAM (ram_patch.py; never flash),
@@ -31,9 +32,9 @@ switch_dir=${SWITCH_DIR:-$root/../../usb-port-switch-rp2040}
 cam_ch=${CAM_CH:-2}
 
 form=${1:-}; seconds=${2:-}
-[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift 2
-probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off
+probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off; chunklog=
 while [ $# -gt 0 ]; do
     case $1 in
         --no-probe) probe=0 ;;
@@ -44,6 +45,7 @@ while [ $# -gt 0 ]; do
         --raw-windows) rawwin=$2; shift ;;
         --fix) fix=1 ;;
         --early-credit) early=$2; shift ;;
+        --chunk-log) chunklog=--chunk-log ;;
         --profile) export BENCH_PROFILE=$2; shift ;;
         --leave-running) leave=1 ;;
         --label) label=-$2; shift ;;
@@ -155,7 +157,7 @@ elif [ "$probe" = 1 ]; then
 fi
 log "streaming $seconds s (in flight $inflight, credit delay $delay ms, early credit $early, fix $fix, probe $probe)"
 rc=0
-"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" --early-credit "$early" ${rawwin:+--raw-windows "$rawwin"} 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
+"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" --early-credit "$early" $chunklog ${rawwin:+--raw-windows "$rawwin"} 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
 if [ -n "$probe_pid" ]; then sleep 1; kill -TERM "$probe_pid" 2>/dev/null || true; wait "$probe_pid" 2>/dev/null || true; fi
 
 if [ "$leave" = 0 ]; then
