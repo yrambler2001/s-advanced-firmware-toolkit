@@ -5,15 +5,30 @@ import definitions from "./patch-map.json" with { type: "json" };
 
 // Each edit's `comment` says what it changes and why (one line); editFirmware ignores it.
 export type PatchEdit = { offset: string; before: string; after: string; comment?: string };
-export type Patch = Omit<typeof definitions["1"], "edits"> & { edits: PatchEdit[] };
+// The custom firmware's patches also say how often a type-0x25 (temperature reference) frame comes, patched and stock.
+export type Patch = Omit<typeof definitions["1"], "edits"> & {
+    edits: PatchEdit[];
+    temperatureFrameEvery?: number;
+    temperatureFrameSeconds?: number;
+    stockTemperatureFrameEvery?: number;
+    stockTemperatureFrameSeconds?: number;
+};
 export type PatchMap = Record<string, Patch>;
 
 export const patchMap: PatchMap = definitions;
 export const patchNames: Record<string, string> = {
     "1": "3.8.1.24 8->32",
-    "2": "3.10.1.25 9->18",
-    "3": "3.10.1.25 9->18 D + transfer fix + 4 blank rows",
+    "2": "3.10.1.25 7->18 (temperature frame every 10th, 0.56 s)",
+    "3": "3.10.1.25 7->18 (temperature frame every 16th, 0.90 s)",
 };
+
+/** The temperature-frame line in English (the CLI), or "" for a patch without one. */
+export function temperatureText(patch: Patch) {
+    if (!patch.temperatureFrameEvery || !patch.temperatureFrameSeconds) return "";
+    const stock = patch.stockTemperatureFrameEvery && patch.stockTemperatureFrameSeconds
+        ? `; stock: 1 in ${patch.stockTemperatureFrameEvery} (${patch.stockTemperatureFrameSeconds.toFixed(2)} s)` : "";
+    return `1 frame in ${patch.temperatureFrameEvery} (${patch.temperatureFrameSeconds.toFixed(2)} s apart) is used to measure temperature${stock}.`;
+}
 
 export type FirmwareIdentification = { digest: string; length: number } & (
     | { id: string; patched: boolean; data: Bytes; block: Bytes }

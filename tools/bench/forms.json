@@ -1,5 +1,5 @@
 {
-  "comment": "Frame-rate table forms for the HT-201 custom sensor firmware 3.10.1.25 (Firmware 1, patch-map entry 2's stock image). Offsets are decrypted-image offsets; the image runs as a flat copy, so runtime = base + offset. Edits use host/shared/patch-map.json's {offset, before, after} form, always against stock. Rows: 54 bytes, byte 0 = count; row 20 (+0x1AF0) publishes the type-0x25 frame, rows 21-24 (+0x1B26, +0x1B5C, +0x1B92, +0x1BC8) the type-3 pictures. Source: FW-V1 docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 12.2, 12.3, 18.3.",
+  "comment": "Frame-rate table forms for the HT-201 custom sensor firmware 3.10.1.25 (Firmware 1, the stock image of bl-jmp patch-map entries 2 and 3). Offsets are decrypted-image offsets; the image runs as a flat copy, so runtime = base + offset. Edits use host/shared/patch-map.json's {offset, before, after} form, always against stock. Rows: 54 bytes, byte 0 = count; row 20 (+0x1AF0) publishes the type-0x25 frame, rows 21-24 (+0x1B26, +0x1B5C, +0x1B92, +0x1BC8) the type-3 pictures. Source: FW-V1 docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 12.2, 12.3, 18.3.",
   "firmware": "3.10.1.25",
   "length": 51712,
   "base": "0x10000000",
@@ -20,7 +20,7 @@
       "pictureStep": 2
     },
     "A": {
-      "description": "Form A (patch-map entry 2): rows 22-24 count 1, loop 5 captures, pictures 1,1,1,2 captures apart",
+      "description": "Form A (formerly bl-jmp patch-map entry 2, removed 2026-12-17): rows 22-24 count 1, loop 5 captures, pictures 1,1,1,2 captures apart",
       "sha256": "77016921203d45e5c01e987790453759f278f7f9750d853cf5e850513c19518e",
       "capturesPerLoop": 5,
       "picturesPerLoop": 4,
@@ -60,6 +60,20 @@
         { "offset": "0x1B98", "before": "000001100301000000000000", "after": "100301100301100301100301" },
         { "offset": "0x1BC8", "before": "02", "after": "04" },
         { "offset": "0x1BCE", "before": "000001100301000000000000", "after": "100301100301100301100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D10": {
+      "description": "Form D10 (bl-jmp patch-map entry 2, there with the transfer fix and 4 blank rows): row 21 count 3 as D, rows 22-24 count 2 as B, every capture a picture; loop 10 captures, 9 pictures, type 0x25 once per loop (0.564 s at 56.365 ms)",
+      "sha256": "1d74ffaf59b900ff14cebbfa3d1a5f07f8d2894afc6430cdf134e0419af1ed24",
+      "capturesPerLoop": 10,
+      "picturesPerLoop": 9,
+      "edits": [
+        { "offset": "0x1B26", "before": "01", "after": "03" },
+        { "offset": "0x1B2F", "before": "000000000000", "after": "100301100301" },
+        { "offset": "0x1B62", "before": "000001", "after": "100301" },
+        { "offset": "0x1B98", "before": "000001", "after": "100301" },
+        { "offset": "0x1BCE", "before": "000001", "after": "100301" }
       ],
       "type37PerLoop": 1
     },

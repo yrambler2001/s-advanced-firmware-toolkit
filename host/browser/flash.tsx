@@ -95,6 +95,8 @@ export function Flash({ model }: ConsoleProps) {
     </div>;
 }
 
+const seconds = (value: number) => value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function Patch({ model }: ConsoleProps) {
     const { tab, disabled, activity, device, match, showMatch, run, ask, backup } = model;
     const { t, rich } = useT();
@@ -137,7 +139,12 @@ export function Patch({ model }: ConsoleProps) {
                 : !matches ? t("patch:row.noMatch") : match.patched ? t("patch:row.patched") : t("patch:row.stock");
             const locked = disabled || !device || !matches;
             return <div className="patch-row" key={id} data-patch={id} role="group" aria-labelledby={"patch-name-" + id}>
-                <div><b id={"patch-name-" + id}>{patchNames[id]}</b><small>{detail}</small></div>
+                <div><b id={"patch-name-" + id}>{patchNames[id]}</b><small>{detail}</small>
+                    {patch.temperatureFrameEvery && patch.temperatureFrameSeconds && patch.stockTemperatureFrameEvery &&
+                        patch.stockTemperatureFrameSeconds ? <small className="patch-temperature">{t("patch:row.temperature", {
+                            every: patch.temperatureFrameEvery, seconds: seconds(patch.temperatureFrameSeconds),
+                            stockEvery: patch.stockTemperatureFrameEvery, stockSeconds: seconds(patch.stockTemperatureFrameSeconds),
+                        })}</small> : null}</div>
                 <button data-action="patch" disabled={locked || match?.patched !== false} onClick={() => change(id, false)}>{t("patch:patch.button")}</button>
                 <button data-action="unpatch" disabled={locked || match?.patched !== true} onClick={() => change(id, true)}>{t("patch:unpatch.button")}</button>
             </div>;

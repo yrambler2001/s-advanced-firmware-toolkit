@@ -27,43 +27,77 @@
   "2": {
     "length": 51712,
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
-    "patchedSha256": "77016921203d45e5c01e987790453759f278f7f9750d853cf5e850513c19518e",
+    "patchedSha256": "46f356297c9beacb82a75cfac9102901baa5c55f14322e107be258c8dd2321ee",
+    "temperatureFrameEvery": 10,
+    "temperatureFrameSeconds": 0.56,
+    "stockTemperatureFrameEvery": 8,
+    "stockTemperatureFrameSeconds": 0.57,
     "edits": [
       {
-        "offset": "0x1B5C",
-        "before": "02",
-        "after": "01",
-        "comment": "form A, row 22 count 2 -> 1: the no-op capture is dropped, one picture capture per pass"
+        "offset": "0x1B26",
+        "before": "01",
+        "after": "03",
+        "comment": "form D10, row 21 count 1 -> 3: three picture captures per pass"
+      },
+      {
+        "offset": "0x1B2F",
+        "before": "000000000000",
+        "after": "100301100301",
+        "comment": "form D10, row 21 steps: two more picture steps (10 03 01) after the stock one"
       },
       {
         "offset": "0x1B62",
-        "before": "000001100301",
-        "after": "100301000000",
-        "comment": "form A, row 22 steps: the picture step (10 03 01) moves to slot 0, the no-op step goes"
-      },
-      {
-        "offset": "0x1B92",
-        "before": "02",
-        "after": "01",
-        "comment": "form A, row 23 count 2 -> 1: the no-op capture is dropped, one picture capture per pass"
+        "before": "000001",
+        "after": "100301",
+        "comment": "form D10, row 22 steps: the no-op capture publishes (count stays 2): two pictures per pass"
       },
       {
         "offset": "0x1B98",
-        "before": "000001100301",
-        "after": "100301000000",
-        "comment": "form A, row 23 steps: the picture step (10 03 01) moves to slot 0, the no-op step goes"
-      },
-      {
-        "offset": "0x1BC8",
-        "before": "02",
-        "after": "01",
-        "comment": "form A, row 24 count 2 -> 1: the no-op capture is dropped, one picture capture per pass"
+        "before": "000001",
+        "after": "100301",
+        "comment": "form D10, row 23 steps: the no-op capture publishes (count stays 2): two pictures per pass"
       },
       {
         "offset": "0x1BCE",
-        "before": "000001100301",
-        "after": "100301000000",
-        "comment": "form A, row 24 steps: the picture step (10 03 01) moves to slot 0, the no-op step goes"
+        "before": "000001",
+        "after": "100301",
+        "comment": "form D10, row 24 steps: the no-op capture publishes (count stays 2): 9 pictures in 10 captures"
+      },
+      {
+        "offset": "0x4A7C",
+        "before": "b5f5827f08bf084a237602bf136803f1ff331360",
+        "after": "2376094ab5f5827f08bf1368013b28bf136000bf",
+        "comment": "transfer fix, usb_ep_complete_td: the last chunk's latch decrement stops at 0 instead of wrapping"
+      },
+      {
+        "offset": "0x50C4",
+        "before": "68b9",
+        "after": "00bf",
+        "comment": "transfer fix, sensor_capture_worker: no IN-queue-busy test, arm on publish bit + latch as 4.18.2.0-FF"
+      },
+      {
+        "offset": "0x7612",
+        "before": "3cd1",
+        "after": "3ed1",
+        "comment": "transfer fix, cmd_ImageData: bad-argument exit re-aimed at the moved mov.w r0,#0x20000 (goes with the re-laid tail)"
+      },
+      {
+        "offset": "0x7656",
+        "before": "18e0",
+        "after": "19e0",
+        "comment": "transfer fix, cmd_ImageData: mode-7 exit re-aimed at the moved movs r0,#0 (goes with the re-laid tail)"
+      },
+      {
+        "offset": "0x7660",
+        "before": "83b1154a002313702360104b0121186800f0d8fc114a13680133136002f00dfe0f4b1860236801332360002001e04ff4003004b010bd00bf",
+        "after": "012b10d9144a0023137023600f4b0121186800f0d7fc114a13680133136002f00cfe0f4b1860236801332360002004b010bd4ff40030fae7",
+        "comment": "transfer fix, cmd_ImageData: a credit at latch 1 counts to 2 instead of cancelling; only latch >= 2 cancels; tail re-laid"
+      },
+      {
+        "offset": "0x865E",
+        "before": "4c",
+        "after": "04",
+        "comment": "load_settings: movs r2,#76 -> #4, settings +0x18 on both pages: 4 blank rows, capture 71.7 -> 56.4 ms"
       }
     ]
   },
@@ -71,6 +105,10 @@
     "length": 51712,
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
     "patchedSha256": "eb56dab48524d608a6542d7a7ec38a2f34b50761d76415055304399b639f2a68",
+    "temperatureFrameEvery": 16,
+    "temperatureFrameSeconds": 0.9,
+    "stockTemperatureFrameEvery": 8,
+    "stockTemperatureFrameSeconds": 0.57,
     "edits": [
       {
         "offset": "0x1B26",

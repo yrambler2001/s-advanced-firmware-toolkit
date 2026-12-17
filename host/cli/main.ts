@@ -1,7 +1,7 @@
 import { openAsBlob } from "node:fs";
 import { Argument, Command, CommanderError, Option } from "commander";
 import {
-    App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames, timestamp,
+    App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames, temperatureText, timestamp,
     type BinaryFile, type ImageFormat, type Log,
 } from "../shared/index.ts";
 import { address, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
@@ -233,7 +233,8 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
     legacy("encode-settings").addArgument(new Argument("<variant>").choices(["1", "2"])).arguments("<input> <output>").action(encode);
 
     const patches = program.command("patch").description("verified Firmware 1 changes");
-    patches.command("list").action(() => output(Object.entries(patchNames).map(([id, name]) => id + "\t" + name).join("\n"), patchNames));
+    patches.command("list").action(() => output(Object.entries(patchNames).map(([id, name]) =>
+        [id, name, temperatureText(patchMap[id])].filter(Boolean).join("\t")).join("\n"), patchNames));
     patches.command("identify").action(() => app(async session => {
         const { id, patched, length, digest } = await session.identifyFirmware(patchMap);
         const state = id ? patched ? "patched" : "stock" : "unknown";
