@@ -21,7 +21,7 @@ export default {
   /** A line under the choice. `{offset}` is a hex flash offset and `{addr}` the CPU address of the same place: keep both. */
   location: 'Зсув флеш-пам’яті 0x{offset} · адреса CPU 0x{addr}',
   /** Button: downloads the settings as raw and firmware-processed files. A verb. Named word for word in `read.detail` (`{read}`). Length-sensitive. */
-  'read.button': 'Зчитати налаштування',
+  'read.button': 'Зчитати параметри',
   /** The result line after Identify or a full read (also logged in English). `{variant}` is 1 or 2 and `{size}` a number of bytes. */
   'result.detected': 'Визначено варіант {variant} · {size} Б у флеш-пам’яті.',
   /**
