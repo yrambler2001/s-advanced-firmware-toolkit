@@ -207,10 +207,10 @@ export type TargetNumber = '1' | '2' | '3';
 
 /**
  * The shape a translated namespace file must have. A name entry may also have case forms, each its own
- * optional key: `'target.firmwareInSentence:loc': 'slocie {number}'`, and a form for one target number where the
- * words around the number change with it (Hungarian's article: `'target.firmwareInSentence:nom': 'az {number}
- * slot'`, `'target.firmwareInSentence:nom#2': 'a {number} slot'`). A case form for a key that is not a name,
- * or a case that is not a `GrammaticalCase`, is a compile error.
+ * optional key: `'target.mainBootloaderInSentence:loc': 'w głównym bootloaderze'`, and a form for one target number
+ * where the words around the number change with it (Hungarian's article: `'target.firmwareInSentence:nom':
+ * 'a {number}-es firmware'`, `'target.firmwareInSentence:nom#1': 'az {number}-es firmware'`). A case form for a key
+ * that is not a name, or a case that is not a `GrammaticalCase`, is a compile error.
  *
  * With the language, `Translation<'common', 'lv'>`, every plural entry must give exactly the categories
  * that language's `Intl.PluralRules` uses (`PluralCategoriesOf`): a missing `zero` in Latvian, or a

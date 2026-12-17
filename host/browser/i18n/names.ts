@@ -24,7 +24,7 @@ export const NAME_PARAMS = {
   'patch:unpatch.confirm': ['target'],
 } as const satisfies NameParamTable;
 
-/** Whether `key` (`namespace:key`) names a bank or a key, so a translation may give it case forms (`NameKey`). */
+/** Whether `key` (`namespace:key`) names an image target, so a translation may give it case forms (`NameKey`). */
 export function isNameKey(key: string): boolean {
   return /^common:target\./.test(key);
 }

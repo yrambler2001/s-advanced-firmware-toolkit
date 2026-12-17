@@ -12,7 +12,7 @@
  * order is the rule: English first, then by native name — Latin script, then
  * Cyrillic, then Chinese. Each planned language has a comment where its entry
  * goes; replace the comment with the entry once the folder exists.
- * languages.test.ts checks the order from the names, so an entry in the wrong
+ * languages.test.tsx checks the order from the names, so an entry in the wrong
  * place fails it.
  */
 

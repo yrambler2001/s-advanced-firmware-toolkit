@@ -31,7 +31,7 @@ function swapLetters(text: string): string {
   });
 }
 
-/** One English string in the pseudo language: `Write slot` → `⟦Ŵřîţé šľöţ Б⟧`. */
+/** One English string in the pseudo language: `Write block` → `⟦Ŵřîţé ƀľöçķ Б⟧`. */
 export function pseudoText(english: string): string {
   const body = english
     .split(KEEP)
@@ -57,7 +57,7 @@ function pseudoMessage(message: Message): Message {
 }
 
 /**
- * The case path, exercised: every name (a bank, a key) gets a form in each case, marked `ᶜ`, and each page
+ * The case path, exercised: every name (an image target) gets a form in each case, marked `ᶜ`, and each page
  * param names.ts declares asks for the locative, as a Polish sentence might.
  */
 function withCases(namespace: string, key: string, message: Message): [string, Message][] {

@@ -2,7 +2,7 @@
 
 The page's text lives in dictionaries, one file per namespace per language. English is the source: it is bundled, it defines every key, and every other language is checked against it. The page is English-only until a language is registered. Nothing else changes until then.
 
-> **Ported from seek.** This folder is seek's translation system (`packages/web/src/i18n`) in this repo's WebUSB console, kept as close to seek's files as the two domains allow, so that a change made in one can be synced to the other by diffing files. Where this text says _bank_ or _slot_, read _image target_ (Firmware 1 to 3, Main bootloader, Backed-up bootloader, Settings variant 1 and 2: `imageTargets` in `host/shared/images.ts`); the sections from "Cases" to the glossary still carry seek's examples (slot A, Key A, `{target:gen}`) and are rewritten for this app in the pre-translation audit.
+> **Ported from seek.** This folder is seek's translation system (`packages/web/src/i18n`) in this repo's WebUSB console, kept as close to seek's files as the two domains allow, so that a change made in one can be synced to the other by diffing files. Where seek says _bank_ or _slot_ (a firmware slot), this app says _image target_ (Firmware 1 to 3, Main bootloader, Backed-up bootloader, Settings variant 1 and 2: `imageTargets` in `host/shared/images.ts`); in this app "slot 1" and "slot 2" are _key_ slots. A translator starts with the header of `locales/en/common.ts` and "How to add a language" below.
 
 ```
 host/browser/i18n/
@@ -84,144 +84,143 @@ What stays English here (README, "What stays English", below, has the rest): the
 
 ## Params and plurals
 
-Placeholders are named, in braces: `{count}`, `{slot}`, `{version}`. The types read the names from the English string.
+Placeholders are named, in braces: `{count}`, `{target}`, `{addr}`. The types read the names from the English string.
 
 ```ts
-// locales/en/slots.ts
-'write.confirm': 'Write {file} to slot {slot}?',
-'found': { one: 'Found {count} image in slot {slot}.', other: 'Found {count} images in slot {slot}.' },
+// locales/en/flash.ts
+'replace.confirm': 'Erase {block} and replace all 65,536 bytes with “{file}” (CRC {crc}). …',
+// locales/en/common.ts
+'count.blocks': { one: '{count} block', other: '{count} blocks' },
 
-t('slots:write.confirm', { file: name, slot: 'A' });
-t('slots:found', { count: images.length, slot: 'B' }); // count is required for a plural
+t('flash:replace.confirm', { block: label, file: name, crc: '1234abcd' });
+t('common:count.blocks', { count: blocks.length }); // count is required for a plural
 ```
 
 - A number is inserted as `String(n)`, with no grouping and no locale formatting. Format hex values, sizes and versions yourself and pass the string.
-- An English plural has `one` and `other`. A translation gives the forms its language needs: ru/uk/pl/cs/sk/lt `one, few, many, other`; es/fr/it/pt `one, many, other` (`many` is for millions); ro `one, few, other` (`few` is 0, 2–19 and any number ending in 01–19, `other` is 20 and up: "20 de sloturi"); sr `one, few, other`; sl `one, two, few, other`; lv `zero, one, other`; de/et/hu/bg `one, other`; zh-Hans `other` only (the notes under "How to add a language" say which numbers each form gets). The forms are chosen with `Intl.PluralRules`. A form that is missing falls back to the same language's `other`.
+- An English plural has `one` and `other`. A translation gives the forms its language needs: ru/uk/pl/cs/sk/lt `one, few, many, other`; es/fr/it/pt `one, many, other` (`many` is for millions); ro `one, few, other` (`few` is 0, 2–19 and any number ending in 01–19, `other` is 20 and up: "20 de blocuri"); sr `one, few, other`; sl `one, two, few, other`; lv `zero, one, other`; de/et/hu/bg `one, other`; zh-Hans `other` only (the notes under "How to add a language" say which numbers each form gets). The forms are chosen with `Intl.PluralRules`. A form that is missing falls back to the same language's `other`.
 - A translated file names its language, `satisfies Translation<'common', 'lv'>`, and its plural entries must then give exactly that language's categories (`PluralCategoriesOf` in `types.ts`): a missing `zero` in Latvian, or a `few` Latvian never picks, does not compile. The parity test reports both too.
 - Don't put a literal `{` or `}` in a string: pass it as a param.
 
 ## Cases
 
-A bank ("slot A", "recovery R") or a key ("Key A", "key block 1") goes into many sentences, and Polish, Russian, Ukrainian and German say it differently after "from", "in", "under", "to"; Hungarian and Estonian say "in", "into", "from", "with" with a suffix on the noun itself. A translation asks for the form it needs in the placeholder: `{target:gen}`, `{key:ins}`, `{target:ill}`. English never does; it has no case forms.
+An image target ("firmware 1", "main bootloader", "settings variant 2") goes into many sentences, and Polish, Russian, Ukrainian and German say it differently after "from", "in", "with", "to"; Hungarian and Estonian say "in", "into", "from", "with" with a suffix on the noun itself. A translation asks for the form it needs in the placeholder: `{target:gen}`, `{target:ins}`, `{target:ill}`. English never does; it has no case forms.
 
 The selectors (`CASES` in `format.ts`). Each language uses the ones its grammar has and leaves the rest alone; the meanings say what the case is for, not a word to translate:
 
-| Selector | Case         | Meaning                                                                    | Example (slot A, Key A; Estonian _võti_, a key)      |
-| -------- | ------------ | -------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `:nom`   | nominative   | the subject inside a sentence, where it differs from the plain form        | Hungarian **az A slot** üres; Bulgarian **слотът A** |
-| `:gen`   | genitive     | of, from; Estonian's possessor and finished object                         | Polish ze **slotu A**; Estonian **võtme**            |
-| `:dat`   | dative       | to, for (the receiver)                                                     | Polish **slotowi A**; Hungarian **az A slotnak**     |
-| `:acc`   | accusative   | the direct object                                                          | Polish na **slot A**; Hungarian **az A slotot**      |
-| `:ins`   | instrumental | with, by means of; under (Slavic); Hungarian "with" (-val/-vel)            | Polish pod **kluczem A**; Hungarian **az A slottal** |
-| `:loc`   | locative     | in, on, about, after a preposition (Slavic)                                | Polish w **slocie A**                                |
-| `:ine`   | inessive     | in                                                                         | Hungarian az A slot**ban**; Estonian võtme**s**      |
-| `:ill`   | illative     | into                                                                       | Hungarian az A slot**ba**; Estonian võtme**sse**     |
-| `:ela`   | elative      | out of; about                                                              | Hungarian az A slot**ból**; Estonian võtme**st**     |
-| `:sup`   | superessive  | on (Hungarian)                                                             | az A slot**on**                                      |
-| `:sub`   | sublative    | onto (Hungarian)                                                           | az A slot**ra**                                      |
-| `:del`   | delative     | off, from the surface of; about (Hungarian)                                | az A slot**ról**                                     |
-| `:ade`   | adessive     | at, by; Estonian also "on" and "has"                                       | Hungarian az A slot**nál**; Estonian võtme**l**      |
-| `:all`   | allative     | to, towards                                                                | Hungarian az A slot**hoz**; Estonian võtme**le**     |
-| `:abl`   | ablative     | from, away from                                                            | Hungarian az A slot**tól**; Estonian võtme**lt**     |
-| `:tra`   | translative  | into a state, becoming ("turns into")                                      | Hungarian az A slot**tá**; Estonian võtme**ks**      |
-| `:ter`   | terminative  | until, as far as                                                           | Hungarian az A slot**ig**; Estonian võtme**ni**      |
-| `:ess`   | essive       | as, in the role of                                                         | Hungarian az A slot**ként**; Estonian võtme**na**    |
-| `:com`   | comitative   | with, together with (Estonian; Hungarian uses `:ins`)                      | Estonian võtme**ga**                                 |
-| `:abe`   | abessive     | without (Estonian)                                                         | Estonian võtme**ta**                                 |
-| `:par`   | partitive    | Estonian's object of an unfinished action, after a number, with some words | Estonian võti**t**                                   |
-| `:cau`   | causal-final | for, for the sake of (Hungarian -ért)                                      | az A slot**ért**                                     |
+| Selector | Case         | Meaning                                                                    | Example (main bootloader; Polish _główny bootloader_, Hungarian _a fő bootloader_, Estonian _alglaadur_) |
+| -------- | ------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `:nom`   | nominative   | the subject inside a sentence, where it differs from the plain form        | Hungarian **a fő bootloader** üres; Bulgarian **фърмуерът 1** (firmware 1)                               |
+| `:gen`   | genitive     | of, from; Estonian's possessor and finished object                         | Polish z **głównego bootloadera**; Estonian **alglaaduri**                                               |
+| `:dat`   | dative       | to, for (the receiver)                                                     | Polish **głównemu bootloaderowi**; Hungarian **a fő bootloadernek**                                      |
+| `:acc`   | accusative   | the direct object                                                          | Polish na **główny bootloader**; Hungarian **a fő bootloadert**                                          |
+| `:ins`   | instrumental | with, by means of; under (Slavic); Hungarian "with" (-val/-vel)            | Polish z **głównym bootloaderem**; Hungarian **a fő bootloaderrel**                                      |
+| `:loc`   | locative     | in, on, about, after a preposition (Slavic)                                | Polish w **głównym bootloaderze**                                                                        |
+| `:ine`   | inessive     | in                                                                         | Hungarian a fő bootloader**ben**; Estonian alglaaduri**s**                                               |
+| `:ill`   | illative     | into                                                                       | Hungarian a fő bootloader**be**; Estonian alglaaduri**sse**                                              |
+| `:ela`   | elative      | out of; about                                                              | Hungarian a fő bootloader**ből**; Estonian alglaaduri**st**                                              |
+| `:sup`   | superessive  | on (Hungarian)                                                             | a fő bootloader**en**                                                                                    |
+| `:sub`   | sublative    | onto (Hungarian)                                                           | a fő bootloader**re**                                                                                    |
+| `:del`   | delative     | off, from the surface of; about (Hungarian)                                | a fő bootloader**ről**                                                                                   |
+| `:ade`   | adessive     | at, by; Estonian also "on" and "has"                                       | Hungarian a fő bootloader**nél**; Estonian alglaaduri**l**                                               |
+| `:all`   | allative     | to, towards                                                                | Hungarian a fő bootloader**hez**; Estonian alglaaduri**le**                                              |
+| `:abl`   | ablative     | from, away from                                                            | Hungarian a fő bootloader**től**; Estonian alglaaduri**lt**                                              |
+| `:tra`   | translative  | into a state, becoming ("turns into")                                      | Hungarian a fő bootloader**ré**; Estonian alglaaduri**ks**                                               |
+| `:ter`   | terminative  | until, as far as                                                           | Hungarian a fő bootloader**ig**; Estonian alglaaduri**ni**                                               |
+| `:ess`   | essive       | as, in the role of                                                         | Hungarian a fő bootloader**ként**; Estonian alglaaduri**na**                                             |
+| `:com`   | comitative   | with, together with (Estonian; Hungarian uses `:ins`)                      | Estonian alglaaduri**ga**                                                                                |
+| `:abe`   | abessive     | without (Estonian)                                                         | Estonian alglaaduri**ta**                                                                                |
+| `:par`   | partitive    | Estonian's object of an unfinished action, after a number, with some words | Estonian alglaadurit                                                                                     |
+| `:cau`   | causal-final | for, for the sake of (Hungarian -ért)                                      | a fő bootloader**ért**                                                                                   |
 
 How it works:
 
-- **The param is a name, not text.** The page passes a `NameValue`: `targetWordsRef(key)` ("slot A"), `targetNameRef(key)` ("Slot A"), `targetListRef(keys, join?)` (a list, "slot A, slot B and recovery R"), `keyNameValue(name)` (a key; one core has no name for stays as it is), or `{ text }` for a phrase that cannot be declined. A `NameRef` is the name's dictionary key and that key's params (`{ name: 'common:target.slotInSentence', params: { letter: 'A' } }`). Core's bank params (`bankParam`), key names (`keyNameParam`) and lists of them become names in `coreText`.
-- **The forms live with the name**, as optional keys next to it in the language's own file: `'bank.slotInSentence:loc': 'slocie {letter}'` in `common`, `'keyName.keyA:ins': 'kluczem A'` in `core`. Only names have forms: `common:target.*`, `core:keyName.*` and `shared:deviceInfo.otherBank` ("the other bank", said where the booted bank has no name) (`NameKey`).
+- **The param is a name, not text.** The page passes a `NameValue`: `targetWordsRef(id)` ("firmware 1", inside a sentence), `targetNameRef(id)` ("Firmware 1", the label), `targetListRef(ids, join?)` (a list, "firmware 1, firmware 2 and main bootloader"), or `{ text }` for a phrase that cannot be declined. A `NameRef` is the name's dictionary key and that key's params (`{ name: 'common:target.firmwareInSentence', params: { number: 1 } }`); the helpers are in `lib/target-names.ts`. Core's image target params (`targetParam` in `host/shared/message.ts`) become names in `coreText`. No sentence of this page passes a list today; the machinery is there for one.
+- **The forms live with the name**, as optional keys next to it in the language's own file: `'target.mainBootloaderInSentence:loc': 'głównym bootloaderze'` in `common`. Only names have forms: `common:target.*` (`NameKey`), the label keys (`target.firmware`, `target.settings`, `target.mainBootloader`, `target.backedUpBootloader`) and their `…InSentence` twins.
 - **A missing form falls back to the plain form of the same language**, never to English. English and Chinese write no forms at all; German gives only the ones it needs.
-- **A list** gets the case on each name, joined with the language's `common:list.*`: `{banks:loc}` → "slocie A, slocie B i slocie odzyskiwania R". A language whose grammar puts the case only on the last name says so in its registry entry, `listCase` (`ListCase` in `types.ts`): `'last'` (for a language that says the shared noun once, as Hungarian does in "az A és a B slotba"; the names before the last are said in `:nom`, or the plain form when the language gives no `:nom`), or `{ lastOnly, before }` for some cases only (Estonian: `{ lastOnly: ['ter', 'ess', 'abe', 'com'], before: 'gen' }`, "pesa A ja pesaga B", the others reach each name). Without `listCase`, every name takes the case, as today.
-- **A form for one letter.** Where the words around a bank's letter change with the letter (Hungarian "az A slot" but "a B slot"), give the case form for that letter as well: `'bank.slotInSentence:nom#B': 'a {letter} slot'` next to `'bank.slotInSentence:nom': 'az {letter} slot'`. The letter's form comes first, then the case form, then the plain form. Only the bank names have a `{letter}`; the letters are `A`, `B` and `R`.
+- **A list** gets the case on each name, joined with the language's `common:list.*`: `{targets:loc}` is "w firmware 1, w firmware 2 i w głównym bootloaderze" if the language says it so. A language whose grammar puts the case only on the last name says so in its registry entry, `listCase` (`ListCase` in `types.ts`): `'last'` (for a language that says the shared noun once, as Hungarian does in "a fő és a másolt bootloaderbe"; the names before the last are said in `:nom`, or the plain form when the language gives no `:nom`), or `{ lastOnly, before }` for some cases only (Estonian: `{ lastOnly: ['ter', 'ess', 'abe', 'com'], before: 'gen' }`, the others reach each name). Without `listCase`, every name takes the case, as today.
+- **A form for one number.** Where the words around a name's number change with the number (Hungarian "az 1-es firmware" but "a 2-es firmware"), give the case form for that number as well: `'target.firmwareInSentence:nom#1': 'az {number}-es firmware'` next to `'target.firmwareInSentence:nom': 'a {number}-es firmware'`. The number's form comes first, then the case form, then the plain form. Only the numbered names (`target.firmware` with 1 to 3, `target.settings` with 1 and 2, and their `…InSentence` twins) have a `{number}`; the numbers are `1`, `2` and `3`.
 - **Nested core messages** work at any depth: each template says its own params in the case it asks for.
 
 What is checked:
 
-- A case form whose case is not in `CASES`, a letter form for a letter no bank has, or a case form of a key that is not a name, does not compile (`Translation<N>`); `locales.test.ts` reports it too, and a case form whose `{params}` differ from its name's.
+- A case form whose case is not in `CASES`, a number form for a number no target has, or a case form of a key that is not a name, does not compile (`Translation<N>`); `locales.test.ts` reports it too, and a case form whose `{params}` differ from its name's.
 - `locales.test.ts` fails on `{x:case}` with an unknown case, or on a page param that `names.ts` does not list as a name. `core-messages.test.ts` fails on `{x:case}` in a core template whose param core does not pass as an image target or a list of them in every sample.
 - A page param that `names.ts` lists must be passed a `NameValue`, and any other param must not be: both are compile errors, so a sentence cannot lose its name to a string already formatted.
 
-Why optional per-language forms and not English-mirrored keys (`bank.slotInSentence.gen` in English, required everywhere): English, Chinese and most others have no cases, and a copy of every name per case in each of them would be noise that a translator must still fill and keep in step. The types still catch a typo, because the optional keys are typed from the name keys and `GrammaticalCase`, and the parity test checks the rest.
+Why optional per-language forms and not English-mirrored keys (`target.mainBootloaderInSentence.gen` in English, required everywhere): English, Chinese and most others have no cases, and a copy of every name per case in each of them would be noise that a translator must still fill and keep in step. The types still catch a typo, because the optional keys are typed from the name keys and `GrammaticalCase`, and the parity test checks the rest.
 
 ### Romance languages: articles and contractions
 
-French, Italian, Spanish and Portuguese have no cases, but a name inside a sentence needs its article, and the article contracts with the preposition before it (French _du_, _au_; Italian _dello_, _nello_; Spanish _del_, _al_; Portuguese _do_, _ao_, _no_). The five selectors carry the article and the preposition, so the contraction is written once, with the name, and a template never builds it:
+French, Italian, Spanish and Portuguese have no cases, but a name inside a sentence needs its article, and the article contracts with the preposition before it (French _du_, _au_; Italian _dello_, _nel_; Spanish _del_, _al_; Portuguese _do_, _ao_, _no_). The five selectors carry the article and the preposition, so the contraction is written once, with the name, and a template never builds it:
 
-| Selector | Romance meaning                                                       | French (slot A, Key A, key block 1)                     |
-| -------- | --------------------------------------------------------------------- | ------------------------------------------------------- |
-| `:acc`   | definite article + name (subject or object)                           | l’emplacement A, la clé A, le bloc de clés 1            |
-| `:gen`   | "of / from" + article                                                 | de l’emplacement A, de la clé A, du bloc de clés 1      |
-| `:dat`   | "to / at" + article                                                   | à l’emplacement A, à la clé A, au bloc de clés 1        |
-| `:loc`   | "in / into" + article                                                 | dans l’emplacement A (Italian _nello_, Portuguese _no_) |
-| `:ins`   | the `:acc` form with a capital letter, for a name starting a sentence | L’emplacement A, La clé A                               |
+| Selector | Romance meaning                                                       | French (firmware 1, main bootloader, settings variant 1)                              |
+| -------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `:acc`   | definite article + name (subject or object)                           | le firmware 1, le bootloader principal, la variante de paramètres 1                   |
+| `:gen`   | "of / from" + article                                                 | du firmware 1, du bootloader principal, de la variante de paramètres 1                |
+| `:dat`   | "to / at" + article                                                   | au firmware 1, au bootloader principal, à la variante de paramètres 1                 |
+| `:loc`   | "in / into" + article                                                 | dans le firmware 1 (Italian _nel_, Portuguese _no_), dans la variante de paramètres 1 |
+| `:ins`   | the `:acc` form with a capital letter, for a name starting a sentence | Le firmware 1, La variante de paramètres 1                                            |
 
-- **Give all five forms on every name**: `common:target.slot`, `bank.recovery`, `bank.slotInSentence`, `bank.recoveryInSentence` (the label and the sentence keys get the same case forms: the page passes either, and only the plain form differs, capital or lower case), each `core:keyName.*`, and `shared:deviceInfo.otherBank`. A name whose English already has its article ("the per-device key") has it in the plain form too, and its `:gen` is "de" + that form.
-- **In a template**, write the selector the grammar needs: `'Copier vers {target:acc}'`, `'Extraction de {target:gen}…'`, `'le reprogramme {target:dat}'`, `'Ce qui change {target:loc}'`, `'{target:ins} est vide : …'`. Write the plain `{target}` only where the name stands alone: a table cell, a row value, a heading (`'{target} — non choisi'`), after a colon or in a list introduced by one (`'dans cet ordre : {order}'`).
-- **`:ins` is for one name only.** On a list it would capitalise every name; start such a sentence another way (`'Ces emplacements contiennent … : {banks:acc}'`).
-- **A param that is not always a name** takes no selector (`core-messages.test.ts` reports "is not a name" or "is not always a name"): core passes some names already capitalised for the start of an English sentence (`fpsBoot.holdsOne`, `fpsBoot.cannotPatch`, `restore.readBack.differs`), as plain text (`upgrade.verdict.bootable` in one caller), or as a sentence in place of a name (`{banks}` in `preserve.banks.afterCommit` may be "no bank", `{next}` in `preserve.result.backupNext` "a bank that is not known"). Put the plain name before a colon there: `'{target} : ne peut pas être corrigé ici…'`.
-- **A page param passed as text** (`{ text }`: `slots:keys.theBootedBank`, a bank name core does not know) is the same in every case. Where a text may stand in for the name, write the preposition outside the param (`'dans {banks:acc}'` rather than `'{banks:loc}'`).
-- French chose a word for slot, _emplacement_, that starts with a vowel, so every bank name elides the same way (l’, de l’, à l’, dans l’). A language whose slot word has a gender or an initial that changes the article per name writes each name's forms out in full; the template stays the same.
-- **A preposition the five selectors do not carry** (Italian _da_ → _dallo_ and _su_ → _sullo_; Portuguese _por_ → _pelo_) cannot be written outside the param either, since the article must contract with it. Turn the sentence so one of the five fits: Italian says "from slot A" as _in base allo slot A_ (`{target:dat}`), _quella dello slot A_ (`{target:gen}`) or _dallo slot avviato ({target})_, and "on slot A" as _nello slot A_ (`{target:loc}`).
+- **Give all five forms on every name**: `common:target.firmware`, `target.settings`, `target.mainBootloader`, `target.backedUpBootloader` and their `…InSentence` twins (the label and the sentence keys get the same case forms: the page passes either, and only the plain form differs, capital or lower case).
+- **In a template**, write the selector the grammar needs: `'Lire {target:acc}'`, `'Extraction de {target:gen}…'`, `'le reprogramme {target:dat}'`, `'Ce qui change {target:loc}'`, `'{target:ins} est vide : …'`. Write the plain `{target}` only where the name stands alone: a table cell, a row value, a heading (`'{target} — non choisi'`), after a colon or in a list introduced by one.
+- **`:ins` is for one name only.** On a list it would capitalise every name; start such a sentence another way.
+- **A param that is not a name** takes no selector (`core-messages.test.ts` reports "is not a name" or "is not always a name"): `{error}` (a nested sentence, or the browser's own text), `{skipped}`, addresses, counts. Put the plain value after a colon: `'{target} : {error}'`.
+- **A text passed as a name** (`{ text }` in the page's code, a phrase that cannot be declined) is the same in every case. Where a text may stand in for the name, write the preposition outside the param (`'dans {target:acc}'` rather than `'{target:loc}'`).
+- **An initial that elides.** A name that starts with a vowel in your language elides the article (French _l’image_): the five forms of that name write it out (`:acc` _l’…_, `:gen` _de l’…_, `:dat` _à l’…_, `:loc` _dans l’…_); the template stays the same. A language whose names differ in gender writes each name's forms out in full for the same reason.
+- **A preposition the five selectors do not carry** (Italian _da_ → _dal_, _su_ → _sul_; Portuguese _por_ → _pelo_) cannot be written outside the param either, since the article must contract with it. Turn the sentence so one of the five fits: Italian says "in firmware 1" as _nel firmware 1_ (`{target:loc}`) and "that of firmware 1" as _quello del firmware 1_ (`{target:gen}`).
 
 ### Romanian: the article on the noun, and the genitive-dative
 
-Romanian puts the definite article at the end of the noun ("slotul A") and has a genitive-dative ("slotului A"), but no preposition contracts with the article: "din slotul A", "în slotul A", "pe slotul A", "cu cheia A" all take the same form. The selectors carry the article and the case:
+Romanian puts the definite article at the end of the noun ("firmware-ul 1") and has a genitive-dative ("firmware-ului 1"), but no preposition contracts with the article: "din firmware-ul 1", "în firmware-ul 1", "pe firmware-ul 1", "cu firmware-ul 1" all take the same form. The selectors carry the article and the case:
 
-| Selector | Romanian meaning                                                                        | Romanian (slot A, Key A, key block 1)   |
-| -------- | --------------------------------------------------------------------------------------- | --------------------------------------- |
-| `:acc`   | the name with its article: subject, object, and after any preposition (din, în, pe, cu) | slotul A, cheia A, blocul de chei 1     |
-| `:gen`   | genitive-dative                                                                         | slotului A, cheii A, blocului de chei 1 |
-| `:dat`   | the same form as `:gen`                                                                 | slotului A, cheii A                     |
-| `:loc`   | "în" + the `:acc` form                                                                  | în slotul A                             |
-| `:ins`   | the `:acc` form with a capital letter, for one name starting a sentence                 | Slotul A, Cheia A                       |
+| Selector | Romanian meaning                                                                        | Romanian (firmware 1, settings variant 1, main bootloader)       |
+| -------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `:acc`   | the name with its article: subject, object, and after any preposition (din, în, pe, cu) | firmware-ul 1, varianta de setări 1, bootloaderul principal      |
+| `:gen`   | genitive-dative                                                                         | firmware-ului 1, variantei de setări 1, bootloaderului principal |
+| `:dat`   | the same form as `:gen`                                                                 | firmware-ului 1, variantei de setări 1                           |
+| `:loc`   | "în" + the `:acc` form                                                                  | în firmware-ul 1                                                 |
+| `:ins`   | the `:acc` form with a capital letter, for one name starting a sentence                 | Firmware-ul 1, Varianta de setări 1                              |
 
-- **The plain in-sentence name already has its article** (`bank.slotInSentence` is "slotul {letter}"), because Romanian names a slot with it; the label (`bank.slot`) is "Slot {letter}", "Recuperare {letter}". Templates still write `:acc` where the name is a subject or an object, so the grammar shows in the template.
-- **"al/a/ai/ale" belongs to the template.** A genitive right after a noun with its article needs nothing ("imaginea {target:gen}" → "imaginea slotului A"); after an adjective or a noun without its article, the template writes the possessive article that agrees with that noun ("blocul de 64 KB al {target:gen}", "imaginea derivată a {target:gen}", "Imaginea este a {name:gen}").
-- **A list in `:gen`** repeats the case on each name ("patch-ul slotului B și slotului de recuperare R"). `:ins` is for one name only, as in the Romance languages: a plural sentence starts another way ("**În {banks:acc} se află câte o imagine…**").
-- **A param that is not always a name** (a text, a capitalised label, "no bank") goes after a colon: `'{target}: conține un patch…'`, `'această rulare scrie: {banks}'`.
-- **A key with no name** is said indefinitely: `core:keyName.unknown` is "cheie necunoscută", `:acc` "o cheie necunoscută", `:gen` "unei chei necunoscute", `:loc` "într-o cheie necunoscută".
+- **The plain name is the bare name** ("Firmware 1", "Bootloader principal"): a table cell, a heading, a name before a colon. The forms carry the article. Templates write `:acc` where the name is a subject or an object, so the grammar shows in the template.
+- **"al/a/ai/ale" belongs to the template.** A genitive right after a noun with its article needs nothing ("imaginea {target:gen}" → "imaginea firmware-ului 1"); after an adjective or a noun without its article, the template writes the possessive article that agrees with that noun ("blocul de 64 KB al {target:gen}").
+- **A list in `:gen`** repeats the case on each name ("firmware-ului 1 și bootloaderului principal"). `:ins` is for one name only, as in the Romance languages: a plural sentence starts another way.
+- **A param that is not a name** (an error text, a count) goes after a colon: `'{target}: {error}'`.
 
 ### Hungarian: the article and the suffix belong to the name
 
-Hungarian says "in", "into", "from", "with" as a suffix on the noun, and the article before a name depends on how its first word is said ("az A-slot", "a B-slot"). Both live in the name's case forms, so a template only names the case:
+Hungarian says "in", "into", "from", "with" as a suffix on the noun, and the article before a name depends on how its first word is said ("az 1-es firmware", "a 2-es firmware"). Both live in the name's case forms, so a template only names the case:
 
-| Selector | Hungarian meaning              | slot A / slot B / recovery R                       |
-| -------- | ------------------------------ | -------------------------------------------------- |
-| `:nom`   | subject, possessor             | az A-slot / a B-slot / a helyreállító R-slot       |
-| `:acc`   | object                         | az A-slotot / a B-slotot / a helyreállító R-slotot |
-| `:ine`   | in                             | az A-slotban                                       |
-| `:ill`   | into                           | az A-slotba                                        |
-| `:ela`   | out of, from (booting from)    | az A-slotból                                       |
-| `:all`   | to, for (a patch for slot A)   | az A-slothoz                                       |
-| `:ade`   | at; "than" after a comparative | az A-slotnál                                       |
-| `:ins`   | with (a key)                   | az A-kulccsal                                      |
+| Selector | Hungarian meaning              | main bootloader    |
+| -------- | ------------------------------ | ------------------ |
+| `:nom`   | subject, possessor             | a fő bootloader    |
+| `:acc`   | object                         | a fő bootloadert   |
+| `:ine`   | in                             | a fő bootloaderben |
+| `:ill`   | into                           | a fő bootloaderbe  |
+| `:ela`   | out of, from (booting from)    | a fő bootloaderből |
+| `:all`   | to, for                        | a fő bootloaderhez |
+| `:ade`   | at; "than" after a comparative | a fő bootloadernél |
+| `:ins`   | with                           | a fő bootloaderrel |
 
-- **The plain name has no article** ("A-slot", "Helyreállító R-slot"): a table cell, a heading, a name before a colon or in a list after one. Every case form starts with a lower-case article, so a sentence never starts with a declined name; the template puts a word before it ("Üres az A-slot", "Most az A-slotból indul a kamera").
-- **B has its own forms** (`'bank.slot:ill#B': 'a {letter}-slotba'`); R is always recovery R, whose phrase starts with "helyreállító", so it needs none. `deviceInfo.otherBank` ("a másik slot") and the key names (`az A-kulcs`, `az eszközkulcs`, `az alkalmazás A-kulcsa`, `egy ismeretlen kulcs`) carry their own articles.
-- **Lists:** each name takes the case (the default `'each'`), since every name says its noun: "az A-slotba, a B-slotba és a helyreállító R-slotba".
-- **Numbers, versions, sizes and file names** take no suffix and no article in a template (both depend on how the value is read): they go after a colon or in brackets. A unit the template writes itself takes its suffix after a hyphen ("64 KB-os", "{hz} Hz-en").
+- **The plain name has no article** ("Fő bootloader", "Firmware 1"): a table cell, a heading, a name before a colon or in a list after one. Every case form starts with a lower-case article, so a sentence never starts with a declined name; the template puts a word before it ("Üres a fő bootloader", "Most a fő bootloaderből indul").
+- **The number has its own forms** where the article changes with it: 1 takes "az", 2 and 3 take "a" (`'target.firmwareInSentence:nom#1': 'az {number}-es firmware'` next to `'target.firmwareInSentence:nom': 'a {number}-es firmware'`); the main and backed-up bootloader have no number and need none.
+- **Lists:** each name takes the case (the default `'each'`), since every name says its noun: "a fő bootloaderbe és a mentett bootloaderbe".
+- **Numbers, versions, sizes and file names** take no suffix and no article in a template (both depend on how the value is read): they go after a colon or in brackets. A unit the template writes itself takes its suffix after a hyphen ("64 KB-os").
 
 ### Bulgarian: the full and the short article
 
-Bulgarian has no cases, but the definite article sits on the noun and has two forms for a masculine noun: the full article for a subject, the short one everywhere else. Prepositions stay in the template and do not change the name ("в слота A", "от слота A", "с ключа A"):
+Bulgarian has no cases, but the definite article sits on the noun and has two forms for a masculine noun: the full article for a subject, the short one everywhere else. Prepositions stay in the template and do not change the name ("във фърмуера 1", "от фърмуера 1"):
 
-| Selector | Bulgarian meaning                                                | slot A / recovery R / Key A                      |
-| -------- | ---------------------------------------------------------------- | ------------------------------------------------ |
-| `:nom`   | full article: the subject                                        | слотът A / слотът за възстановяване R / ключът A |
-| `:acc`   | short article: an object, and after any preposition              | слота A / слота за възстановяване R / ключа A    |
-| `:ins`   | the `:nom` form with a capital, for one name starting a sentence | Слотът A / Слотът за възстановяване R / Ключът A |
+| Selector | Bulgarian meaning                                                | firmware 1  |
+| -------- | ---------------------------------------------------------------- | ----------- |
+| `:nom`   | full article: the subject                                        | фърмуерът 1 |
+| `:acc`   | short article: an object, and after any preposition              | фърмуера 1  |
+| `:ins`   | the `:nom` form with a capital, for one name starting a sentence | Фърмуерът 1 |
 
-- **The plain name has no article**: "Слот A" (the label), "слот A" (inside a sentence), for a table cell, a heading, a name before a colon or in a list after one. The label forms (`bank.slot`, `bank.recovery`) carry the same lower-case `:nom`/`:acc` forms as the sentence forms.
-- **"Recovery R" is "слот за възстановяване R"**: the article lands on "слот" for all three names, so one template serves A, B and R. No letter needs its own form.
-- **`:ins` is for one name only**, as in the Romance languages; a plural sentence starts another way ("В {banks:acc} има…").
-- **A param that is not always a name** stays plain, after a colon ("{target}: съдържа пач…").
+- **The plain name has no article**: "Фърмуер 1" (the label), "фърмуер 1" (inside a sentence), for a table cell, a heading, a name before a colon or in a list after one. The label forms (`target.firmware`, …) carry the same lower-case `:nom`/`:acc` forms as the sentence forms.
+- **`:ins` is for one name only**, as in the Romance languages; a plural sentence starts another way.
+- **A param that is not a name** stays plain, after a colon ("{target}: {error}").
 
-A new page sentence with a bank or a key in it: list the key's name params in `names.ts`, and pass the names with the `…Ref` helpers. Use `targetWords`/`targetName`/`targetList` (strings) only where the name stands alone (a table cell, a label).
+A new page sentence with an image target in it: list the key's name params in `names.ts`, and pass the names with the `…Ref` helpers. Use `targetWords`/`targetName`/`targetList` (strings) only where the name stands alone (a table cell, a label).
 
 ## Markup and slots
 
@@ -230,12 +229,15 @@ Strings keep the mini-markup of `lib/rich-text.tsx`: `**bold**`, `*em*`, `` `cod
 To put a link or a component inside a sentence, use a slot: `<name>text</name>` wraps the text, and `<name/>` places an element on its own. The translator can move the slot anywhere in the sentence.
 
 ```tsx
-// 'Use <zadig>Zadig</zadig>: *Options → List All Devices*, then …'
-rich('app:platform.windows', {
-  slots: { zadig: (text) => <a href="https://zadig.akeo.ie/">{text}</a> },
+// 'Installed app · <address/>'
+rich('bootloader:app.title', {
+  slots: { address: () => <code id="app-address">{appAddress}</code> },
 });
-// 'Press <icon/> to copy the report.'
-rich('info:report.copyHint', { slots: { icon: () => <Copy aria-hidden="true" /> } });
+// '{target} · <address/>'
+rich('patch:title', {
+  params: { target: targetName('firmware') },
+  slots: { address: () => <code id="patch-address">0x{imageTargets.firmware.addr}</code> },
+});
 ```
 
 Rules:
@@ -243,13 +245,13 @@ Rules:
 - The markup is parsed before the params are filled in, so a param value is always plain text. A file name with `*` in it stays as it is.
 - Markup inside a slot's text works. Markup that crosses a slot's edge, nested slots, and nested markup do not.
 - If a slot is not passed, its text is rendered without the wrapper.
-- Name slots after their role (`zadig`, `link`, `button`), not by number.
+- Name slots after their role (`address`, `link`, `button`), not by number.
 
 ## `t` outside React
 
 Hooks and libs import the plain function: `import { t } from '@/i18n'`. It reads the language in use when it is called.
 
-- Call it when the text is about to be shown, not once at module load. `const LABEL = t('…')` at the top of a module is fixed in English forever. Use a function, or a live record like `ROUTE_LABEL` in `lib/routing.ts`.
+- Call it when the text is about to be shown, not once at module load. `const LABEL = t('…')` at the top of a module is fixed in English forever. Use a function, like `blockOptions()` in `flash.tsx` or `unsupportedText()` in `session.ts`.
 - App re-renders the whole page on a switch, so `t()` called during render is always current. A string stored in React state stays in the language it was made in. Store the key and params (or the data) and translate at render time when that matters, or accept it for short-lived messages.
 - Memoised text needs the language in its deps: `const lang = useLanguage(); useMemo(() => build(), [data, lang])`.
 
@@ -257,38 +259,40 @@ Hooks and libs import the plain function: `import { t } from '@/i18n'`. It reads
 
 - **Text kept in state** (the notice, a progress line, the Flash restore progress). `useLine()` in `session.ts` is `useState` for text: `setNotice(() => t('commands:notice.connectFirst'))` stores a function that says the text in the language in use each time the page renders, so a language switch changes it; a plain string (a device's message, `errorMessage(error)`) stays as it is. Data that is not text is stored as data and said at render (`settingsResult` is the variant; the Settings tab says "Detected variant 2 · 64 bytes in flash." from it). A dialog's title and detail (`ask(title, detail)`) are said when it opens and stay in that language: it is modal, so no switch happens meanwhile.
 - **Activity names.** `activity` holds English values (code compares them, the Electron harness waits for `Idle`); `activityText(activity)` in `session.ts` says one in the language in use, in the console's status line only.
-- **Status lines.** `shared:status.*` has the ones several panels set (`idle`, `cancelled`, `cancelling`, `failedSeeLog`). `useReporter(t('…'))` takes the idle line; until the first `reset`/`setStatus`/progress it follows a language switch, after that a status stays in the language it was set in until the next one.
-- **Module-level tables.** Make them a function called at render (`tabGuides()` in InfoView, `archiveRows()` in V4View), or give the record getters (`get why(): string { return t('…'); }` in `READ_ONLY_OPCODES`), so the export keeps its shape.
-- **Shown and logged.** When the same sentence goes on the page and into the run log, keep one entry and pass the translate function: `hintFor(error, ua, t)` for the page, the default `tEnglish` for `logHint`. `tEnglish(key, params)` is `t` in English whatever the language; `Translate` is its type. `unsupportedText(translate)` in `session.ts` (the notice, and the first line of the USB console) and the Start app notice (`next(tEnglish)` goes to the log, `next(t)` to the page) are the same split. Old English constants (`UDEV_HINT`, `IN_USE_ELSEWHERE_STATUS`) are now `tEnglish(...)`, for the tests and the log; `cancelledStatus(committed, report, tEnglish)` in useSlotsPanel is the same split for a status line that is also logged. The Preserve tab's `canRunPhase({ …, translate: tEnglish })` and `gateReason(gate, tEnglish)` give the gate's reason in English for the run log; the page calls them without it.
-- **A SeekError made by the page.** Its message is English (it is logged). `withPageMessage(error, () => t('…'))` from `lib/identify` attaches the translated wording, and `refusalOf()` shows that one.
-- **Lists of names.** `listAnd(names)` joins with `common:list.and` (`{first} and {second}`, pairwise), so English stays "A and B and C". `targetList(keys)` in `lib/target-names.ts` names banks inside a sentence as "slot A, slot B and recovery R" (`listComma`, then `common:list.and` before the last name), the English of core's `targetListWords`; as a param, pass `targetListRef(keys)` so the language can decline each name (see "Cases"). `listSemicolon(clauses)` joins clauses with `common:list.semicolon` ("; " in English): core's `semicolon` lists and the Preserve gate's missing parts. Don't join a list shown on the page with `join(', ')` or `join('; ')`.
-- **Code, hex, file names inside a sentence.** Pass them as params inside `code` markup: ``'… every `{begin}` selector `{first}`–`{last}` …'``.
-- **Variants, not suffixes.** "Done — 5/5 windows read (cancelled). Check your downloads." is its own key next to the plain one; never append `' (cancelled)'`.
+- **Status lines.** The Read button's line (`commands:read.*`), the Flash restore's progress line (`flash:restore.*`, then core's `result.*`) and the Settings result are text kept in state (`useLine`, `setProgress(() => t('…'))`) or data said at render: they follow a language switch until the next run replaces them.
+- **Module-level tables.** Make them a function called at render, or hold keys and say them at render: `blockOptions()` in `flash.tsx` (the 64 block options, memoised with the language in its deps), `activityKeys` in `session.ts` (activity value to key).
+- **Shown and logged.** When the same sentence goes on the page and into the USB console's log, keep one entry and pass the translate function: `unsupportedText(translate)` in `session.ts` (the notice says it with `t`, the console's first line with `tEnglish`), the Start app notice (`next(tEnglish)` goes to the log, `next(t)` to the page) and `settings:result.detected` (logged with `tEnglish`, shown with `t`). `tEnglish(key, params)` is `t` in English whatever the language; `Translate` is its type.
+- **A `DeviceError` made by the page.** Its message is English (it is logged) and it carries a code: `new DeviceError(RESULT_WORDS.cancelled())`; the page shows it with `coreText(errorCoreMessage(error) ?? errorMessage(error))`.
+- **Lists of names.** `listAnd(names)` joins with `common:list.and` (`{first} and {second}`, pairwise), so English stays "A and B and C"; `listComma` and `listThen` are the plain and the ordered lists; `targetList(ids)` in `lib/target-names.ts` names image targets inside a sentence ("firmware 1, firmware 2 and main bootloader"); as a param, pass `targetListRef(ids)` so the language can decline each name (see "Cases"). `listSemicolon(clauses)` joins clauses with `common:list.semicolon` ("; " in English): the partial read's notice. Don't join a list shown on the page with `join(', ')` or `join('; ')`.
+- **Code, hex, file names inside a sentence.** Pass them as params inside `code` markup: ``'USB bootloader · `{id}`'``.
+- **Variants, not suffixes.** "Partial ZIP download requested. See errors.txt." (`commands:read.partial`) is its own key next to `commands:read.done`, and `images:write.confirmTrailer` next to `images:write.confirm`; never append `' (partial)'`.
 - **Core's sentences.** `host/shared` keeps its English (the CLI and the USB console's log print it) and gives the sentences the page shows a `CoreMessage` too: `{ code, params, text }` (`host/shared/message.ts`, the same file as seek's `message.ts` with image targets for banks). The builders are in `host/shared/words.ts`: `ERROR_WORDS` (the thrown sentences: `throw new DeviceError(ERROR_WORDS.flashAddressInvalid())`; the error keeps `message` as the English and carries `coreMessage`, `errorCoreMessage(error)`), `PROGRESS_WORDS` (the status lines a `Progress` callback gets as `progress(text, message)`) and `RESULT_WORDS` (how a run ends, the parts of a partial quick read that failed). A sentence that is also a result in text (`writeFlash`) has a `…Message` twin next to it (`writeFlashMessage`) that returns the message; the string one returns its `text`, so the CLI and the tests are unchanged. Show a message with `coreText(message)` from `lib/core-text.ts`, which renders `core:<code>` with each param translated (a nested message, an image target via `common:target.*`, a list via `common:list.*`); `coreTexts(messages, texts)` takes a message list with its English fallback (`readSnapshot`'s `errorMessages` beside `errors`), `recordedCoreText(message, text)` and `recordedText(message, text)` a saved sentence. A plain string passes through as it is. Show any caught error with `coreText(errorCoreMessage(error) ?? errorMessage(error))`, set as a function (`setNotice(() => …)`) so it follows a language switch; a progress callback goes through `progressLine(setLine)` (session.ts). To give a sentence a code: add its builder to `words.ts` without changing `text`, its template to `locales/en/core.ts` and a sample to `core-messages.test.ts` (it fails on any drift, on a template no sample reaches, on a code `words.ts` makes that no sample reaches, on a builder nothing uses and on a thrown sentence in `host/shared` that has no code). Not given a code, on purpose: what the device replies (`error: …`), what the browser or the USB stack says (shown as it is, or inside a sentence as `{error}`), the USB console's log lines and the CLI's own sentences. Where the page still shows core English, a `// i18n: core message` comment marks it: `grep -rn "i18n: core message" host/browser` is the to-do list (none left after phase 3).
 
 ## What stays English
 
 Keep these in English, in every language:
 
-- hex values, status codes, register names, opcodes, firmware versions, file names;
-- the run log lines (`reporter.log(...)`);
-- the copyable camera report and bug-report text, which people paste to the owner;
+- hex values, addresses, CRC and SHA-256 values, USB ids (`cafe:4101`), versions, file names;
+- the USB console's log lines (`monitor.log(...)`, `log(...)` in `session.ts`) and the copied log;
+- what the device replies (`error: …`, `pong`), and a browser's or the USB stack's own error text;
+- the command names typed into the console (`ping`, `read`, `crc`, `flash-map`), the activity values (`Idle`, `Connecting`, …: state that code compares) and the names of the patches (`3.8.1.24 8->32`);
+- the chip name (`LPC4330`), the identity line (`WebUSB bulk VID PID`), the app's own name `app`, the log row kinds (`RX`, `TX`, `SYS`, `ERR`) and the traffic counters' `TX` and `RX`;
 - the CLI.
 
-Translate the UI labels around them. Don't put the values in the dictionary at all: pass them as params (``'USB vendor `{vendor}`'``). If an English-only program is named in the text (Zadig's menus, `seek-fw info`), keep its names in English. Explain such cases in a comment above the key.
+Translate the UI labels around them. Don't put the values in the dictionary at all: pass them as params (``'USB bootloader · `{id}`'``). If an English-only program is named in the text (J-Link, Chrome), keep its name in English. Explain such cases in a comment above the key.
 
 There is no "machine translation" label and no English shown under translated text: the owner declined both.
 
 ## How to add a language
 
-Written for the agent that translates one language. You work from the English dictionaries alone; the code is there when a comment is not enough.
+Written for the agent that translates one language. You work from the English dictionaries alone; the code is there when a comment is not enough. The comments above the keys (`/** … */`) say what a key is, what its params are and what a word refers to: read them, and read the header of `locales/en/common.ts` first, it explains the words the whole page uses ("slot 1" and "slot 2" are key slots, not firmware slots).
 
-1. **Copy English.** `cp -R host/browser/i18n/locales/en host/browser/i18n/locales/<code>` (none yet: only English is registered; the other 19 languages are planned entries in `languages.ts`).
+1. **Copy English.** `cp -R host/browser/i18n/locales/en host/browser/i18n/locales/<code>` (none yet: only English is registered; the other 19 languages are planned entries in `languages.ts`: `cs`, `de`, `et`, `es`, `fr`, `it`, `lv`, `lt`, `hu`, `pl`, `pt`, `ro`, `sk`, `sl`, `sr`, `bg`, `ru`, `uk`, `zh-Hans`).
 2. **Translate each namespace file.** Change the type line and translate every value; keep every key and every comment's meaning (you may translate the comments or leave them):
    ```ts
    import type { Translation } from '../../types';
    export default {
-     'connect.test': 'Verbindung testen' /* every key */,
+     'connect.connect': 'Gerät verbinden' /* every key */,
    } satisfies Translation<'app', 'de'>;
    ```
    A missing key, an extra key, or a string where English has plural forms is a compile error.
@@ -296,89 +300,132 @@ Written for the agent that translates one language. You work from the English di
    ```ts
    import type { Dictionary } from '../../types';
    // the same imports as en/index.ts
-   const de: Dictionary = { common, app, core, shared, info, decrypt, v4, slots, preserve };
+   const de: Dictionary = {
+     common,
+     app,
+     core,
+     shared,
+     commands,
+     images,
+     settings,
+     flash,
+     patch,
+     bootloader,
+   };
    export default de;
    ```
 4. **Register it**, in the same commit as your dictionaries (the types accept only a complete language):
-   - **`languages.ts`:** add the code to `LanguageCode`, and the language's entry to `LANGUAGES` at its place in the switcher (below): `{ code: 'cs', name: 'Čeština', load: () => import('./locales/cs').then((m) => m.default) }`. Serbian has `htmlLang: 'sr-Latn'` (the page is in Latin script); a `listCase` says how a case asked of a list reaches its names: Hungarian has none (each name takes the case, see "Hungarian"), Estonian `listCase: { lastOnly: ['ter', 'ess', 'abe', 'com'], before: 'gen' }` (see "Cases").
+   - **`languages.ts`:** add the code to `LanguageCode` (it is there already for the planned ones), and replace the language's commented entry in `LANGUAGES` with the real one, at its place in the switcher (below): `{ code: 'cs', name: 'Čeština', load: () => import('./locales/cs').then((m) => m.default) }`. Serbian has `htmlLang: 'sr-Latn'` (the page is in Latin script) and Portuguese `htmlLang: 'pt-PT'`; a `listCase` says how a case asked of a list reaches its names: Hungarian has none (each name takes the case, see "Hungarian"), Estonian `listCase: { lastOnly: ['ter', 'ess', 'abe', 'com'], before: 'gen' }` (see "Cases"). The planned entries are already commented in `languages.ts` with these options.
    - **`<html lang>`** and each switcher option's `lang` come from `htmlLang`, else the code: nothing more to do.
    - **Detection:** nothing to do. `?lang=`, the kept choice and `navigator.languages` match the registry exactly, then by primary subtag: `cs-CZ` → `cs`, `sl-SI` → `sl`, and `sr`, `sr-RS`, `sr-Latn-RS`, `sr-Cyrl-RS` all → `sr` (`languages.test.tsx`).
    - **Switcher position:** where the rule puts it. The rule is English first, then the native names in Latin script in alphabetical order, then Cyrillic, then Chinese: English, Čeština, Deutsch, Eesti, Español, Français, Italiano, Latviešu, Lietuvių, Magyar, Polski, Português, Română, Slovenčina, Slovenščina, Srpski, Български, Русский, Українська, 简体中文. `languages.test.tsx` checks the order from the names.
    - **Plural categories:** add the language to `PluralCategoriesOf` in `types.ts`, with the categories its `Intl.PluralRules` uses; your files name the language (`Translation<'<ns>', '<code>'>`).
-   - **Tests that list languages:** one to edit. `locales.test.ts` and `core-messages.test.ts` cover every registered language; `languages.test.tsx` lists the twenty languages in the switcher's order, so add a new one there if it is not; `i18n.test.tsx` uses its own fake registry.
+   - **Tests and the Electron harness that list or read languages:** nothing to edit but one. `locales.test.ts` and `core-messages.test.ts` cover every registered language; `pseudo-locale.test.tsx` renders the page in a pseudo language it registers itself (as `pl`, replacing a real Polish for that test); the Electron harness (`npm run test:browser`, `tests/electron/app.cjs`) opens the page at 360 px in every language the switcher offers (it reads them from `#language-switch`), so a new language is covered with no edit, and `--langs de,fr` limits a run (`npm run test:electron:run -- --mock --langs de`); `languages.test.tsx` lists the twenty languages in the switcher's order, so add yours there if it is not; `i18n.test.tsx` uses its own fake registry.
    - **The language sentences:** add your language, in the switcher's order, to the root `README.md`'s language line and to step 1 above (the integrator does the root `README.md` at the end).
-5. **Check it:** `npm run check`, then `npm test` (`locales.test.ts` checks every registered language against English: keys, plural forms, `{params}` and `<slots>`), then `npm run build`. Run prettier with seek's config (`prettier.config.mjs` in the seek repo) on your files: the ported files keep seek's formatting, not this repo's 4-space style.
+5. **Check it:** `npm run check`, then `npm test` (`locales.test.ts` checks every registered language against English: keys, plural forms, `{params}` and `<slots>`), then `npm run build`, then `npm run test:browser` (the narrow layout of your language: no tab, button or notice sticks out of its panel at 360 px; a failure lists the language, state, element and widths, and the fix is a shorter word, not a smaller font). Run prettier with seek's config (`prettier.config.mjs` in the seek repo) on your files: the dictionaries keep seek's formatting (single quotes, 2 spaces), not this repo's 4-space style.
 
-The language loads only when someone picks it (a dynamic `import()`, its own chunk), so a new language adds nothing to the English page.
+The language loads only when someone picks it (a dynamic `import()`, its own chunk in `dist/web`; the standalone `dist/app.html` has them all inline), so a new language adds nothing to the English page.
 
 ### Conventions
 
-- **Plain words.** The page is for camera owners, not firmware engineers. Say it the way a careful manual in your language would. Keep sentences short, as the English does.
-- **Slot, never bank.** In this code "bank" is only the internal word for the same firmware slot (`common:target.*` builds "Slot A"). Use your language's word for slot everywhere, also where the English says "bank" (core's sentences, the Slots and 0.x/1.x tabs' tables). Russian and Ukrainian: always "слот", never "банк".
-- **Bank names:** `common:target.*` builds them; keep the Latin letter (A, B, R). "Recovery R" is the last-resort slot the bootloader falls back to.
-- **Units:** sizes are KB and MB, never the KiB/MiB style, even where the English writes "64 KiB" or "4 MiB" (a namespace comment that says KiB/MiB stay is overruled by this line). Write them in your language's usual form: Russian and Ukrainian **КБ/МБ** (never КиБ/МиБ), French **Ko/Mo**, every other language KB/MB. Bytes follow the sizes: a language that writes sizes in its own script writes bytes the same way (Russian and Ukrainian **Б**, French **o**); every other language keeps **B**. Hz and FPS stay. A number is inserted as it is (no grouping): don't add separators around `{count}`.
-- **Keep as they are:** hex values, versions, file names and paths, register and command names (`cfg[0]`, GetFirmwareInfo, CompleteMemoryUpgrade), opcode names, family and product names (Compact, Compact PRO, Mosaic, Nano, Seek Thermal), programs (Zadig, Chrome, J-Link), WebUSB, and anything in `` `code` ``.
-- **Buttons the text names.** When a sentence names a button ("press _Connect device_"), use the button's own translation from `app`/`shared`, word for word.
+- **Plain words.** The page is for people who flash boards, not firmware engineers. Say it the way a careful manual in your language would. Keep sentences short, as the English does.
+- **Key slots are not firmware slots.** "slot 1" and "slot 2" in "Firmware · Key A (slot 1)" and "Settings variant · Key B (slot 2)" are the two places the device keeps its hardware AES keys: Key A in slot 1, Key B in slot 2. Translate "slot" there as a place a key is kept, never as a firmware slot or bank, and keep "Key A", "Key B" and the digits. This app has no firmware slots in the sense of the sibling page (slot A, B, recovery R): its three firmware images are "Firmware 1", "Firmware 2" and "Firmware 3", and if you know the sibling page, do not use its word for a slot here.
+- **Image target names:** `common:target.*` builds them (Firmware 1 to 3, Main bootloader, Backed-up bootloader, Settings variant 1 and 2); keep the Latin digit (`{number}`). These are the names a language declines ("Write {target}", "from {target}"): see "Cases".
+- **Units:** the English here writes **KiB and MiB** ("64 KiB block", "4 MiB flash"); write sizes as KB and MB, never the KiB/MiB style, in the translation (a namespace comment that says KiB/MiB stay is overruled by this line). Write them in your language's usual form: Russian and Ukrainian **КБ/МБ** (never КиБ/МиБ), French **Ko/Mo**, every other language KB/MB. The English writes "bytes" as a word ("{size} bytes", "exactly 65,536 bytes"): where a number that varies stands before it (`settings:variant.option`, `settings:result.detected`, `patch:row.size`) and the noun changes with the number in your language, use the unit's abbreviation (Russian and Ukrainian **Б**, French **o**, every other language **B**) so one string fits every count: these keys are not plural entries. A number the dictionary inserts as `{size}` or `{count}` is inserted as it is (no grouping): don't add separators around it. The numbers the English writes by hand inside a sentence ("65,536", "1–65,024") take your language's own grouping.
+- **Keep as they are:** hex values (`0x…`), CRC and SHA-256 values, versions, file names and paths (`errors.txt`), USB ids (`cafe:4101`, `cafe:4111`), command names typed into the console (`ping`, `read`, `crc`, `flash-map`), checksum and format names (CRC, CRC32, SHA-256, UTF-8, CRLF, ZIP), product and program names (LPC4330, J-Link, JTAG, WebUSB, Chrome, Edge, Android), and anything in `` `code` ``.
+- **Buttons the text names.** When a sentence names a button ("choose _Connect device_"), use the button's own translation from `app`/`common`/`commands`, word for word: the page passes it in as a param (`{connect}`, `{identify}`, `{flash}`, `{commands}`, `{reset}`, `{startApp}`), so it is already the same words.
 - **Capitals:** keep the English's. A value that starts lower case is said inside another sentence or after a label; one that starts upper case stands alone.
-- **Plurals:** give the forms your language uses (`Intl.PluralRules` categories): ru/uk/pl/cs/sk/lt `one, few, many, other`; es/fr/it/pt `one, many, other`; ro `one, few, other`; sr `one, few, other`; sl `one, two, few, other`; lv `zero, one, other`; de/et/hu/bg `one, other`; zh-Hans `other` only.
-- **Cases** (Polish, Russian, Ukrainian, German; see "Cases" above; French, Italian, Spanish and Portuguese use the same selectors for the article and its contraction, see "Romance languages"; Romanian for the article and the genitive-dative, see "Romanian"). A bank or a key inside a sentence can be asked for in a case: `{target:gen}`, `{target:dat}`, `{target:acc}`, `{target:ins}`, `{target:loc}`, and the others in the table under "Cases" (`{target:ill}`, `{key:com}`, …). Two steps:
-  1. Give your forms once, next to the plain one, for each name: in `common.ts`, `'bank.slotInSentence:gen': 'slotu {letter}'`, `'bank.recoveryInSentence:loc': 'slocie odzyskiwania {letter}'` (and `bank.slot:*`, `bank.recovery:*` for the label forms where a sentence uses them); in `core.ts`, `'keyName.keyA:ins': 'kluczem A'`, and so on for each `keyName.*`. Write only the cases your language uses; a case you leave out is said in the plain form.
-  2. In a sentence, write the case the grammar needs: `'Kopiuj do {target:gen}'`, `'Zapisz w {target:loc}'`, `'pod {key:ins}'`. Don't work round a case with a colon or brackets ("pod kluczem: {key}") any more.
+- **Plurals:** give the forms your language uses (`Intl.PluralRules` categories): ru/uk/pl/cs/sk/lt `one, few, many, other`; es/fr/it/pt `one, many, other`; ro `one, few, other`; sr `one, few, other`; sl `one, two, few, other`; lv `zero, one, other`; de/et/hu/bg `one, other`; zh-Hans `other` only. Only a few keys have plural forms (`common:count.blocks`, `flash:restore.confirm`); the English of `flash:restore.confirm` says "1 changed 64 KiB blocks" for one block too: give each count its right form.
+- **Cases** (Polish, Russian, Ukrainian, German; see "Cases" above; French, Italian, Spanish and Portuguese use the same selectors for the article and its contraction, see "Romance languages"; Romanian for the article and the genitive-dative, see "Romanian"). An image target inside a sentence can be asked for in a case: `{target:gen}`, `{target:dat}`, `{target:acc}`, `{target:ins}`, `{target:loc}`, and the others in the table under "Cases" (`{target:ill}`, `{main:com}`, …). Two steps:
+  1. Give your forms once, next to the plain one, for each name: in `common.ts`, `'target.mainBootloaderInSentence:gen': 'głównego bootloadera'`, `'target.mainBootloaderInSentence:loc': 'głównym bootloaderze'` (and `target.mainBootloader:*` for the label forms, which `images:write.detail`, `patch:patch.confirm` and `core:read.failed` use as names), and so on for each of the four names. Write only the cases your language uses; a case you leave out is said in the plain form.
+  2. In a sentence, write the case the grammar needs: `'Zapisz w {target:loc}'`, `'Kopiuj z {main:gen}'`. Don't work round a case with a colon or brackets ("z: {target}") any more.
 
-  Which params are names: the `{target}`, `{banks}`, `{a}`, `{b}`, `{r}`, `{order}`, `{key}`, `{storeKey}` of the keys `names.ts` lists (page namespaces), and in `core` the params its header lists as a bank or a key name. A param that is sometimes a whole sentence takes no case: turn the sentence so the plain form fits. A case on any other param fails `locales.test.ts` or `core-messages.test.ts`; if a sentence needs a case on a page param that is not listed, ask the integrator (the code must pass a name there). `{banks}` and `{order}` are lists: the case goes on each name.
+  Which params are names: the `{target}`, `{main}` and `{backedUp}` of the keys `names.ts` lists (page namespaces; `images:write.title`, `images:read.bootloader`, `images:write.detail`, `patch:result.checking`, `patch:patch.confirm`, `patch:unpatch.confirm`), and in `core` the params its header lists as an image target. A param that is sometimes a whole sentence takes no case: turn the sentence so the plain form fits. A case on any other param fails `locales.test.ts` or `core-messages.test.ts`; if a sentence needs a case on a page param that is not listed, ask the integrator (the code must pass a name there).
 
-- **Params** arrive either already translated (another key, a bank name, a list) or as data that stays as it is (hex, sizes, versions, file names). The comment above a key says which when it matters; the `core` namespace lists them all at its top.
-- **What stays English** whatever the language: the run log lines, the copyable camera report, the CLI, and a browser's or the USB stack's own error text inside a translated sentence. See "What stays English" above.
+- **Params** arrive either already translated (another key, an image target, a list) or as data that stays as it is (hex, sizes, versions, file names). The comment above a key says which when it matters; the `core` namespace lists them all at its top.
+- **What stays English** whatever the language: the USB console's log lines, the copied log, the CLI, what the device itself replies (`error: …`), and a browser's or the USB stack's own error text inside a translated sentence. See "What stays English" above.
+- **Length.** The tab names, the button labels and the dialog buttons must be about as short as the English: the page is checked at 360 px wide with six tabs in one row, and the Electron harness fails on text that does not fit. A key note that says "length-sensitive" means it. If a natural word is long, take a shorter one (a verb for a button, an abbreviation people know), or reword the label.
 
 ### Notes for the languages added after Romanian
 
 Czech, Estonian, Latvian, Lithuanian, Hungarian, Slovak, Slovenian, Serbian and Bulgarian. Each translator adds a section like "Romanian" above for their language when its selectors need explaining.
 
-- **Plural forms, which numbers get which.** cs, sk: `one` 1, `few` 2–4, `many` a fraction ("1,5 souboru"), `other` 0 and 5 up. lt: `one` 1, 21, 31 … (not 11), `few` 2–9, 22–29 … (not 12–19), `many` a fraction, `other` 0, 10–20, 30 …. lv: `zero` 0, 10–20, 30, 40 … ("0 failu"), `one` 1, 21, 31 … (not 11), `other` the rest. sl: `one` 1, 101 …, `two` 2, 102 … (the dual), `few` 3, 4, 103, 104 … and fractions, `other` the rest. sr: `one` 1, 21 … (not 11), `few` 2–4, 22–24 … (not 12–14), `other` the rest. et, hu, bg: `one` 1, `other` the rest. Hungarian says the noun after a number in the singular ("3 fájl"), so its `one` and `other` often read the same; Estonian puts it in the partitive singular ("2 faili", "5 pesa"), in the `other` form.
-- **Czech, Slovak, Slovenian, Serbian, Lithuanian, Latvian** decline the name like Polish: give `gen`, `dat`, `acc`, `ins`, `loc` forms ("ve slotu A", "se slotem A"; Latvian "slotā A", "ar slotu A"; Lithuanian "lizde A", "lizdu A"). No language here needs the vocative for a name.
-- **Hungarian:** say the letter first and put the suffix on the noun, so the suffix follows the noun's vowels, not the letter's. A letter and a noun take a hyphen (A-vitamin): "az A-slotba", "a B-slotba". The article is "az" before a vowel sound: A (á) and R (er) take "az", B (bé) takes "a". Put the article in the names' case forms and give B its own form (`'bank.slotInSentence:ill': 'az {letter}-slotba'`, `'bank.slotInSentence:ill#B': 'a {letter}-slotba'`, and `:nom` for a subject); never write "a" or "az" before a name param in a template. The keys are separate entries ("az A-kulcs", "a B-kulcs"), so each writes its own article. Each name in a list takes the case (no `listCase`): every name says its noun, and standard Hungarian then repeats the suffix ("az A-slotba és a B-slotba"; only a shared noun said once takes it once). Hungarian has no gender and uses `:ins` for "with". The section "Hungarian" above has the rest.
-- **Estonian:** the case is a suffix on the noun, as in Hungarian, with `:gen` and `:par` doing much of the work: a finished object in the genitive, an unfinished one, a negated one and a counted noun in the partitive. The slot is "pesa", with the letter after it and the ending on the noun: pesa A, pesas A (in), pesasse A (into), pesast A (from), pesaga A (with); its nominative, genitive and partitive are all "pesa". Recovery R is "taastepesa R" (Windows says "taaste" for recovery), so the ending lands on the same noun for A, B and R, and the other bank is "teine pesa" (teises pesas, teisest pesast). Key A is "võti A" (võtme A, võtit A, võtmega A), key block 1 "võtmeplokk 1". The label forms and Key A / Key B carry a lower-case `:nom` and lower-case case forms, so a name inside a sentence is lower case; a declined name never opens a sentence. A bare letter cannot take an ending here, so `boot.rule` and `how.ff` keep the letter plain. `listCase` puts the terminative, essive, abessive and comitative on the last name only, with the names before it in the genitive.
-- **Latvian:** no article. The slot is "slots" (slots A, no slota A, slotam A, uz slotu A, slotā A), and recovery R is "atkopšanas slots R", so the ending lands on "slots" for all three names. "Into" is the locative ("ierakstīt slotā A"), "to" for a patch the dative ("ielāps slotam A"). The instrumental is "ar" + the accusative in the singular, so `:ins` is that whole phrase ("ar slotu A"), and templates write "ar {key:acc}". The label forms and Key A / Key B carry a lower-case `:nom` for a name inside a sentence. Slot names are masculine and key names mixed (atslēga A is feminine, atslēgu bloks 1 masculine), so no template makes a participle agree with `{key}`. Plurals are `zero` (0, 10–20, 30 …: the genitive plural, "0 failu"), `one` (1, 21 …: "21 fails") and `other` ("2 faili"). Firmware is "aparātprogrammatūra".
-- **Serbian:** Latin script only (č, ć, đ, š, ž), never Cyrillic: the registry says `htmlLang: 'sr-Latn'`, and a browser set to Serbian Cyrillic gets this page too. Use the ekavian standard of Serbia. Recovery R is "slot za oporavak R", so the preposition before it is the one before "slot A" ("u slotu A", "u slotu za oporavak R", "u drugom slotu"). Every bank and key name is masculine and inanimate, so `:acc` is the plain form; core templates decline only `:gen`, `:dat`, `:ins` and `:loc`.
-- **Lithuanian:** the slot is "lizdas" (lizdas A, lizdo A, lizde A, į lizdą A), and recovery R is "atkūrimo lizdas R", so the ending lands on "lizdas" for all three names. "In" is the locative with no preposition (`{target:loc}`, "lizde A"); "into" is "į" + `{target:acc}` ("į lizdą A"): no illative. The label forms carry a lower-case `:nom` for a subject inside a sentence. Every bank and key name is masculine, so a participle after it agrees the same way for all ("lizdas A įrašytas", "raktas A gautas"). A name never starts a sentence in a case form: the template puts another word first ("Kamera dabar pasileidžia iš {target:gen}").
-- **Slovenian:** the slot is "reža", a feminine noun (reža A, iz reže A, v reži A, v režo A, z režo A), and recovery R is "obnovitvena reža R" (as Windows says "obnovitveni pogon"), so the same preposition fits all three names and "the other bank" ("druga reža"); every bank name is feminine, so a participle after it is too ("reža A je prazna"). Key names are masculine ("ključ A"); "under/with a key" is "pod" + `{key:ins}`, which spares the template the s/z choice before "ključem" and "blokom". A negated verb takes the genitive ("reže A ni mogoče zapisati", "načrt nima {target:gen}"). The dual has its own plural form (`two`: 2, 102 …) and binds the verb: two named subjects take a dual verb ("Branje in izpis ne spremenita ničesar"), and a template that may name two banks or three is turned so no verb agrees with the list. Firmware is "vdelana programska oprema".
-- **Bulgarian:** no noun cases, but the definite article sits on the noun, as in Romanian: the full article for a subject ("слотът A", `:nom`), the short article as an object and after a preposition ("в слота A", "запишете слота A", `:acc`); the plain `{target}` is the label without an article ("Слот A"). Sizes in Cyrillic like Russian and Ukrainian: **КБ, МБ, Б**; Hz and FPS stay.
-- **Fonts:** the page uses the system's own fonts (`--font-sans` is `system-ui`, Segoe UI, Roboto…; `--font-mono` `ui-monospace`, SF Mono, Menlo, Consolas…), which cover every letter these languages use (ő ű, č ď ě ň ř ů ľ ĺ ŕ, ā ē ī ū ģ ķ ļ ņ ė į ų õ, đ ć, Cyrillic). Nothing to do.
+- **Plural forms, which numbers get which.** cs, sk: `one` 1, `few` 2–4, `many` a fraction ("1,5 souboru"), `other` 0 and 5 up. lt: `one` 1, 21, 31 … (not 11), `few` 2–9, 22–29 … (not 12–19), `many` a fraction, `other` 0, 10–20, 30 …. lv: `zero` 0, 10–20, 30, 40 … ("0 failu"), `one` 1, 21, 31 … (not 11), `other` the rest. sl: `one` 1, 101 …, `two` 2, 102 … (the dual), `few` 3, 4, 103, 104 … and fractions, `other` the rest. sr: `one` 1, 21 … (not 11), `few` 2–4, 22–24 … (not 12–14), `other` the rest. et, hu, bg: `one` 1, `other` the rest. Hungarian says the noun after a number in the singular ("3 blokk"), so its `one` and `other` often read the same; Estonian puts it in the partitive singular ("2 plokki", "5 plokki"), in the `other` form.
+- **Czech, Slovak, Slovenian, Serbian, Lithuanian, Latvian** decline the name like Polish: give `gen`, `dat`, `acc`, `ins`, `loc` forms ("v hlavním bootloaderu", "s hlavním bootloaderem"). No language here needs the vocative for a name.
+- **Hungarian:** the suffix follows the noun's vowels, not the number's ("a fő bootloaderben", "az 1-es firmware"). The article is "az" before a vowel sound: 1 (_egy_) takes "az", 2 (_kettő_) and 3 (_három_) take "a". Put the article in the names' case forms and give the number 1 its own form (`'target.firmwareInSentence:nom#1': 'az {number}-es firmware'`); never write "a" or "az" before a name param in a template. Each name in a list takes the case (no `listCase`): every name says its noun, and standard Hungarian then repeats the suffix ("a fő bootloaderbe és a mentett bootloaderbe"; only a shared noun said once takes it once). Hungarian has no gender and uses `:ins` for "with". The section "Hungarian" above has the rest.
+- **Estonian:** the case is a suffix on the noun, as in Hungarian, with `:gen` and `:par` doing much of the work: a finished object in the genitive, an unfinished one, a negated one and a counted noun in the partitive. Firmware is "püsivara" and the ending lands on that noun, with the number after it: püsivara 1, püsivaras 1 (in), püsivarasse 1 (into), püsivarast 1 (from), püsivaraga 1 (with); its nominative, genitive and partitive are all "püsivara". The label forms carry a lower-case `:nom` and lower-case case forms, so a name inside a sentence is lower case; a declined name never opens a sentence. `listCase` puts the terminative, essive, abessive and comitative on the last name only, with the names before it in the genitive.
+- **Latvian:** no article. Firmware is "aparātprogrammatūra" (aparātprogrammatūra 1, aparātprogrammatūrā 1 in the locative, aparātprogrammatūru 1 in the accusative). "Into" is the locative ("ierakstīt aparātprogrammatūrā 1"). The instrumental is "ar" + the accusative in the singular, so `:ins` is that whole phrase ("ar aparātprogrammatūru 1"). The label forms carry a lower-case `:nom` for a name inside a sentence. Plurals are `zero` (0, 10–20, 30 …: the genitive plural), `one` (1, 21 …) and `other`.
+- **Serbian:** Latin script only (č, ć, đ, š, ž), never Cyrillic: the registry says `htmlLang: 'sr-Latn'`, and a browser set to Serbian Cyrillic gets this page too. Use the ekavian standard of Serbia.
+- **Lithuanian:** "in" is the locative with no preposition (`{target:loc}`); "into" is "į" + `{target:acc}`: no illative. The label forms carry a lower-case `:nom` for a subject inside a sentence. A name never starts a sentence in a case form: the template puts another word first.
+- **Slovenian:** a negated verb takes the genitive; the dual has its own plural form (`two`: 2, 102 …) and binds the verb. Firmware is "vdelana programska oprema".
+- **Bulgarian:** no noun cases, but the definite article sits on the noun, as in Romanian: the full article for a subject (`:nom`), the short article as an object and after a preposition (`:acc`); the plain `{target}` is the label without an article. Sizes in Cyrillic like Russian and Ukrainian: **КБ, МБ, Б**.
+- **Fonts:** the page uses the system's own fonts (`font: … -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` for text, `--mono` `"SFMono-Regular", Consolas, "Liberation Mono", monospace` for the console), which cover every letter these languages use (ő ű, č ď ě ň ř ů ľ ĺ ŕ, ā ē ī ū ģ ķ ļ ņ ė į ų õ, đ ć, Cyrillic, Chinese). Nothing to do.
+- **Chinese:** Simplified, with Chinese full-width punctuation (，。：); follow seek's `zh-Hans` for the spacing around Latin words and numbers.
+
+### Words to reuse from the sibling page (seek)
+
+This page and the Seek firmware backup page (`packages/web/src/i18n/locales/<code>/` in the seek repo) are meant to read alike. Before you translate a word, look at how seek's translation of the same language says it, and use the same word:
+
+| Word here                                        | Seek key to look up (its `en` is the same word)                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Connect device                                   | `app:connect.connect`                                                                 |
+| Cancel                                           | `common:cancel`                                                                       |
+| Language                                         | `app:language.label`                                                                  |
+| Bootloader                                       | `shared:deviceInfo.bootloader`                                                        |
+| Version                                          | `shared:deviceInfo.version`                                                           |
+| Key A, Key B ("Key" translated, the letter kept) | `core:keyName.keyA`, `core:keyName.keyB`                                              |
+| backup (the file saved before a write)           | `shared:backup.downloadNote`, `core:backup.*`                                         |
+| read, dump (copy from the device to a file)      | `slots:actions.read`, `slots:table.dump`                                              |
+| write / flash (program flash)                    | `slots:table.flashPlain`                                                              |
+| firmware, plaintext/decrypted image, checksum    | `core:restore.warn.otherFirmware`, `slots:table.flashPlain`, `slots:preview.checksum` |
+
+Seek's page says "decrypted" and "encrypted" where this page says "decoded" and "encoded" (the same AES step): use your language's word for it, the one seek's translation uses, so a reader of both pages meets one word. Seek's word for a firmware slot or bank is not this page's "slot" (see Conventions).
 
 ### Glossary
 
-| English                      | Means                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------- |
-| slot / firmware slot         | one of the camera's three firmware copies (A, B, recovery R)           |
-| dump                         | read the camera's flash to a file                                      |
-| write / flash                | write an image into a slot                                             |
-| boot / booted / next start   | which slot the camera starts from                                      |
-| frame-rate patch, `N FPS`    | the edit that makes the camera run faster; keep "FPS" and the number   |
-| run file                     | the Preserve wizard's saved zip, used to resume a run                  |
-| backup (zip saved first)     | the zip every write downloads before it sends anything                 |
-| key, Key A, Key B, key block | the camera's AES keys; "Key A"/"Key B" are names, translate "key" only |
-| acceptance sum               | the checksum the bootloader checks on a decrypted image                |
-| unlock token / power cycle   | the 0.x/1.x unlock; unplug and plug the camera back in                 |
+| English                                | Means                                                                                                                                          |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| bootloader                             | the small program the device starts first; the USB bootloader (`cafe:4101`) is the mode the console talks to to start the app                  |
+| main bootloader / backed-up bootloader | the bootloader at the start of flash (`0x14000000`) / a copy of it kept at `0x143f0000` as a spare                                             |
+| firmware, Firmware 1 to 3              | the device's firmware images in flash; Firmware 1 (`0x14030000`) is the one the Patch tab works on                                             |
+| flash block                            | 64 KiB of flash: the unit that is read, checked and written (the device's flash is 64 of them)                                                 |
+| boot block, boot chain                 | the blocks the device starts through; writing one wrongly can stop USB recovery and need J-Link                                                |
+| settings variant 1 / 2                 | the two layouts of the device's settings block (128 or 64 bytes)                                                                               |
+| encode / decode, encoded / decoded     | to encrypt a plaintext file into the image the board boots (with a hardware key) / the reverse; use seek's word for encrypt/decrypt            |
+| plaintext                              | a readable, not yet encoded, file (an image the console encodes for you)                                                                       |
+| Key A, Key B, key slot 1, key slot 2   | the device's hardware AES keys: Key A is kept in slot 1, Key B in slot 2; translate "key" and "slot" (a key slot), keep the letters and digits |
+| CRC, CRC32                             | the checksum of a block or a transfer; the name stays                                                                                          |
+| jump stub                              | the small piece of code that starts the installed app; the backed-up bootloader may be replaced by one                                         |
+| trailer                                | the tag at the end of an encoded image (`CODE` for firmware, `BOOT` for a bootloader)                                                          |
+| J-Link                                 | SEGGER's hardware programmer, the last resort when USB recovery is lost; the name stays                                                        |
+| backup                                 | the file the page downloads before it writes anything; the previous block or the whole flash                                                   |
+| read / dump                            | copy from the device into a file (Read, Read all flash, Read block, Read settings)                                                             |
+| write / flash                          | program the device's flash (Write block, Write all flash, Write image); asks first                                                             |
+| restore                                | write a whole 4 MiB flash backup back, skipping the running app and the blocks that already match                                              |
+| patch / unpatch                        | apply or remove an edit of the installed firmware (`3.8.1.24 8->32`: the patch's name stays)                                                   |
+| stock / patched                        | the firmware is the original / has a patch applied                                                                                             |
+| the running app                        | the app the device is running now: its block is never written                                                                                  |
 
 ### Checking a language by hand
 
-`pseudo-locale.test.tsx` renders the page in a pseudo language and fails on any English left outside a short, commented allowlist. It renders the shell (header, switcher, connect section, footer, every support banner) and each tab in the states its stubs reach: no camera; a 4.x, a 2016 and a too-old build in Info; a full read; Decrypt File/Slot with a refused file, an erased bank and a read error; the 4.x tab idle, running and with a detected camera; Slots before a read, a 4.x and a 2016 read, empty and unread banks, a prepared write, its dialog and its outcome; Preserve before a run, after each phase, a failed commit, the reconnect and replug asks, the gave-up error, and the verdicts. It cannot reach, so check these by hand with `npm run dev` and `?lang=<code>`: the language menu opened; a live camera flow's own errors (USB failures, a refusal raised mid-run); the Slots tab's refusal and frame-rate outcomes; the 4.x tab's refusal; the offline dump decrypt's detection box; the Preserve run-file load. Where the page shows core text, the drift test (`core-messages.test.ts`) proves every core code has a template.
+`pseudo-locale.test.tsx` renders the real page (`main.tsx`) in a pseudo language and fails on any English left outside a short, commented allowlist. The board is the Electron harness's mock (`host/tests/snapshot-board.cjs`) behind a fake `navigator.usb`, so the whole page runs: no device with every tab and a notice made by a typed line (a bad flash offset, Reset with nothing connected, an unknown command); an unsupported browser and an insecure address; the connected app, a quick read with each of its progress lines and the settings it detected, and a read some parts of which failed; every confirm dialog the page asks (Reset, Boot firmware, a block replacement and the boot-block review, a restore and its cancellation, an image write with and without a trailer, the backup question, backing up the bootloader, a settings write, Patch and Unpatch, Start app); the Patch tab not identified, stock, patched and unknown; the bootloader connected, then Start app and its notice; a block file of the wrong size, a restore file of the wrong size, a USB timeout and a handful of core sentences with params. Calls the mock board cannot serve (an image write, a patch, identifying the firmware) are replaced on `App11.prototype` to reach the question around them. It cannot reach, so check these by hand with `npm run dev` and `?lang=<code>`: the language menu opened; a live board's own errors (a stall, an `error: …` reply, a browser's `DOMException`); the Flash restore's write progress lines after the confirmation (the mock has no writable flash); the Images tab's real encode and write outcome; the copy-log button's clipboard result. Where the page shows core text, the drift test (`core-messages.test.ts`) proves every core code has a template. The Electron harness (`npm run test:browser`) checks the 360 px layout of every registered language, with every tab, the connection guide, a notice and a confirm dialog; it needs no hand check beyond a look at the result.
 
 ## How the language is chosen
 
 The first match wins:
 
-1. `?lang=xx` in the URL, for that visit only. Put it before the hash: `…/?lang=ru#/v4`.
-2. The choice saved from the switcher (`localStorage['seek-fw:lang']`; storage that throws counts as no choice).
+1. `?lang=xx` in the URL, for that visit only. For example `…/?lang=ru`.
+2. The choice saved from the switcher (`localStorage['bl-jmp:lang']`; storage that throws counts as no choice).
 3. The first entry in `navigator.languages` whose primary subtag matches (`zh-TW` → `zh-Hans`, `pt-BR` → `pt`, `ro-MD` → `ro`; once registered, `sr-Cyrl-RS` → `sr`, `cs-CZ` → `cs`).
 4. English.
 
-`main.tsx` awaits `initI18n()` before the first render, so English never flashes first. A switch loads the language first, then re-renders. `<html lang>` always matches the language in use: its code, or the more specific tag its registry entry names (`htmlLang`: `pt` is `pt-PT`), which hyphenation and screen-reader voices key on. A pick in the switcher is saved and removes `?lang=` from the address bar. A pick in one tab is followed by the page's other open tabs (`followLanguageChoice()`, called by `main.tsx`), which also drop their own `?lang=`; the theme does the same.
+`main.tsx` awaits `initI18n()` before the first render, so English never flashes first. A switch loads the language first, then re-renders. `<html lang>` always matches the language in use: its code, or the more specific tag its registry entry names (`htmlLang`: `pt` is `pt-PT`), which hyphenation and screen-reader voices key on. A pick in the switcher is saved and removes `?lang=` from the address bar. A pick in one tab is followed by the page's other open tabs (`followLanguageChoice()`, called by `main.tsx`), which also drop their own `?lang=`.
 
 ## Tests
 
 - `npm test` runs the node tests of `host/tests` and, in jsdom, every `*.test.ts(x)` under `host/browser` (`host/vitest.config.ts`: two projects, `host` and `browser`; `@/` is `host/browser`).
 - `test-setup.ts` calls `resetI18n()` before every browser test, so every test runs in English whatever the machine's locale. Existing tests assert the English text and keep doing so: you don't need to change a test when you move its text into a dictionary. If one fails, the English changed.
 - To test another language, mock the registry the way `i18n.test.tsx` does (`vi.mock('./languages', …)` with a fake dictionary), then `await act(async () => { await setLanguage('ru'); })`.
-- `tests/electron/app.cjs` loads the built page with `?lang=en`, so a machine in another language cannot break it. Run it with `npm run test:browser` after any change to `main.tsx`, `session.ts`, `console.ts` or the tabs.
-- Run `npm run check`, `npm test` and `npm run build`, then prettier on the ported files (below).
+- `pseudo-locale.test.tsx` imports the real `main.tsx` into jsdom, with the Electron harness's mock board behind a fake `navigator.usb`, in a pseudo language: see "Checking a language by hand". `key-usage.test.ts` fails on a key nothing names (its `PENDING` list says why the one left stays) and on a key the source names that does not exist.
+- `tests/electron/app.cjs` loads the built page with `?lang=en`, so a machine in another language cannot break it, and then opens it at 360 px in every language the switcher offers (`?lang=<code>`: each tab, the connection guide, a notice and a confirm dialog, with and without a connected mock board). Run it with `npm run test:browser` (and `npm run test:electron:run -- --mock --bootloader` for the bootloader mock) after any change to `main.tsx`, `session.ts`, `console.ts` or the tabs.
+- Run `npm run check`, `npm test`, `npm run build` and `npm run test:browser`, then prettier on the ported files (below).

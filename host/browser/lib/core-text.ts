@@ -80,7 +80,7 @@ function paramWords(param: CoreParam, translate: Translate): AnyParam {
   });
 }
 
-/** One param of a core message in the language in use (a bank, a nested message, a list, plain text). */
+/** One param of a core message in the language in use (an image target, a nested message, a list, plain text). */
 export function coreParamText(param: CoreParam, translate: Translate = t): string {
   const words = paramWords(param, translate);
   return typeof words === 'object' ? nameText(words, translate) : String(words);
@@ -148,9 +148,8 @@ export function recordedCoreText(
 }
 
 /**
- * A sentence a run file recorded as English with a message beside it (a bank's refusal, the boot facts'
- * why), or one core builds from such a file: the message while it still says `text` and renders, else
- * `text`.
+ * A sentence a run file recorded as English with a message beside it (a refusal, a result), or one core
+ * builds from such a file: the message while it still says `text` and renders, else `text`.
  */
 export function recordedText(message: unknown, text: string, translate: Translate = t): string {
   return recordedCoreText(recordedParam(message, text), text, translate) ?? text;
