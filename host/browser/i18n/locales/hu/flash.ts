@@ -25,7 +25,7 @@ export default {
    * The text under the input. "Boot blocks" are the blocks the device starts through; "settings" the settings block. "A backup from this device" is a file made by Read all flash on this device.
    */
   'restore.detail':
-    'Kihagyja a futó alkalmazást és az egyező blokkokat. Minden mást, a beállításokat és az indítóblokkokat is beleértve, felülírhat. Ennek az eszköznek a mentését használja.',
+    'Kihagyja a futó alkalmazást és az egyező blokkokat. Minden más – a beállításokat és az indítóblokkokat is beleértve – felülírható. Ennek az eszköznek a mentését használja.',
   /** Button: starts the restore (it compares first, then asks). Length-sensitive. */
   'restore.submit': 'Teljes flash írása (4 MB)',
   /** A status line while the comparison is finished and the confirm dialog is waiting. */
@@ -38,9 +38,9 @@ export default {
    * The confirm dialog's text. `{count}` is how many blocks change; the English reads "1 changed 64 KiB blocks" for one block too, give each count its form. `{file}` is the file name in quotes, `{active}` a hex address (the part after "0x" stays as it is).
    */
   'restore.confirm': {
-    one: 'Lecseréli a módosult 64 KB-os blokkokat ({count} db) ezzel a fájllal: „{file}”? A futó alkalmazás megmarad a 0x{active} címen. Még a fájl üres blokkjai is felülírják a meglévő adatokat. Az írás előtt teljes mentés töltődik le. Ne szakítsa meg a tápellátást. A módosítások nem vonhatók vissza automatikusan.',
+    one: 'Lecseréli a módosult 64 KB-os blokkot ({count} db) ezzel a fájllal: „{file}”? A futó alkalmazás megmarad a 0x{active} címen. Még a fájl üres blokkjai is felülírják a meglévő adatokat. Az írás előtt teljes mentés töltődik le. Ne szakítsa meg a tápellátást. A módosítások nem vonhatók vissza automatikusan.',
     other:
-      'Lecseréli a módosult 64 KB-os blokkokat ({count} db) ezzel a fájllal: „{file}”? A futó alkalmazás megmarad a 0x{active} címen. Még a fájl üres blokkjai is felülírják a meglévő adatokat. Az írás előtt teljes mentés töltődik le. Ne szakítsa meg a tápellátást. A módosítások nem vonhatók vissza automatikusan.',
+      'Lecseréli a módosult 64 KB-os blokkokat ({count} db) ezzel a fájllal: „{file}”? A futó alkalmazás megmarad a 0x{active} címen. Még a fájl üres blokkjai is felülírják a meglévő adatokat. Az írás előtt teljes mentés töltődik le. Ne szakítsa meg a tápellátást. A módosítások nem vonhatók vissza automatikusan.',
   },
   /** The confirm dialog's heading and confirm button for the extra question about boot blocks. Length-sensitive. */
   'restore.bootTitle': 'Indítóblokkok feloldása',

@@ -28,7 +28,7 @@ export default {
    * The text under the buttons. `{identify}` and `{read}` are the buttons' own words, already in your language: quote them word for word. "raw" and "firmware-processed" are the two files that are saved.
    */
   'read.detail':
-    '„{identify}” a flash-memóriából választja ki a változatot. „{read}” külön tölti le a nyers és a firmware által feldolgozott fájlokat. Kérés esetén engedélyezze a több letöltést.',
+    'Az „{identify}” gomb a flash-memóriából választja ki a változatot. A „{read}” gomb külön tölti le a nyers és a firmware által feldolgozott fájlokat. Kérés esetén engedélyezze a több letöltést.',
 
   /** Label of the file input: the file to encode into a settings block. */
   'encode.label': 'Beállítások kódolása',

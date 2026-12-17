@@ -33,7 +33,7 @@ export default {
    * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
    */
   'guide.step1':
-    'Használjon 0.4-es USB bulk bootloadert és 0.5-ös vagy újabb alkalmazást. A lemezképek és a beállítások átviteléhez az új CRC32 formátum szükséges. A régebbi USB soros eszközök nem jelennek meg a választóban.',
+    'Használjon 0.4-es USB bulk bootloadert és 0.5-ös vagy újabb alkalmazást. A lemezképek és a beállítások átviteléhez az új CRC32-formátum szükséges. A régebbi USB soros eszközök nem jelennek meg a választóban.',
   /**
    * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
    */

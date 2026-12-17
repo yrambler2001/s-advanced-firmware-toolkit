@@ -132,23 +132,24 @@ export default {
     'Az írás a 0x{addr} címre nincs megerősítve. Újrapróbálás előtt ellenőrizze a CRC-t: {crc}. {error}',
   'write.verifyFailed':
     'A flash-írás ellenőrzése a 0x{addr} címen nem sikerült: várt érték {crc}, kapott érték {actual}. Ellenőrizze a blokkot, és újrapróbálás előtt erősítse meg.',
-  'write.bootLayout': 'Váratlan indítási lánc elrendezés. Az írás megszakítva.',
+  'write.bootLayout': 'Az indítási lánc elrendezése váratlan. Az írás megszakítva.',
 
   /* ---- restore: the whole flash (app.ts) ---- */
   'restore.fileSize': 'Válasszon pontosan 4 MB-os (4 194 304 bájt) nyers flash-lemezképet.',
   'restore.incomplete': 'Hiányos flash-lemezkép.',
-  'restore.bootLayout': 'Váratlan indítási lánc elrendezés.',
+  'restore.bootLayout': 'Az indítási lánc elrendezése váratlan.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */
   'restore.stopped': 'Leállt a 0x{addr} címen; ellenőrzött blokkok: {index} / {total}. {error}',
 
   /* ---- backup: the main bootloader's copy ---- */
-  'backup.bootLayout': 'Váratlan indítási lánc elrendezés. A mentés megszakítva.',
+  'backup.bootLayout': 'Az indítási lánc elrendezése váratlan. A mentés megszakítva.',
   'backup.headerBlank': 'A fő bootloader fejléce üres. A mentés megszakítva.',
 
   /* ---- patch: firmware patches (patches.ts, app.ts) ---- */
   'patch.bytes': 'Érvénytelen patchbájtok.',
   /** `{offset}` is a hex offset inside the firmware (keep it): the bytes there are not what the patch expects. */
-  'patch.editMismatch': 'Firmware-módosítás eltérése itt: {offset}. Írási kísérlet nem történt.',
+  'patch.editMismatch':
+    'A firmware-módosítás nem egyezik itt: {offset}. Írási kísérlet nem történt.',
   'patch.decodedMismatch':
     'A dekódolt firmware nem egyezik a lemezképpel a 0x{addr} címen. A patchelés letiltva.',
   'patch.changed': 'A firmware megváltozott, vagy nem egyezik. Azonosítsa újra.',
