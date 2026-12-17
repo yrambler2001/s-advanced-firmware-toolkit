@@ -45,7 +45,7 @@ export function useConsole() {
     async function snapshot(active: App11) {
         const date = new Date();
         try {
-            const { files, errors, variant } = await active.readSnapshot(setProgress);
+            const { files, errors, variant } = await active.readSnapshot(setProgress); // i18n: core message (the progress lines)
             if (variant) showSettings(variant, true);
             const prefix = errors.length ? "read-partial" : "read";
             session.download(`${prefix}-${timestamp(date)}.zip`, createZip(files, date));

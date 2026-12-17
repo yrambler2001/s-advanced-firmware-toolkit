@@ -36,7 +36,7 @@ export function Flash({ model }: ConsoleProps) {
                     if (!await ask(t("flash:restore.title"), detail)) return false;
                     return !boot.length || ask(t("flash:restore.bootTitle"),
                         t("flash:restore.bootConfirm", { addresses: listComma(boot.map(addr => "0x" + addr)) }));
-                }, backup, setProgress);
+                }, backup, setProgress); // i18n: core message (the progress lines)
                 setProgress(result); // i18n: core message
                 model.monitor.log("sys", result);
             } catch (error) {
