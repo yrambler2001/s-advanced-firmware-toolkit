@@ -94,7 +94,7 @@ export default {
   /**
    * Tab: the device's flash memory as raw 64 KiB blocks (read all, restore, read, check, replace a block). Named inside sentences (`{flash}`), word for word. Length-sensitive tab name.
    */
-  'tab.flash': 'Pomnilnik',
+  'tab.flash': 'Bliskovni pomnilnik',
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Popravek',
   /**
