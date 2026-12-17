@@ -100,7 +100,7 @@ export default {
   /**
    * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Буутлоуд.(Dev)',
+  'tab.bootloader': 'Буутлоудър(Dev)',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

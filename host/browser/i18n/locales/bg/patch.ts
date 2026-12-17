@@ -19,7 +19,7 @@ export default {
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
   'result.checking': 'Проверка на {target:acc}…',
   /** The result line before Identify was pressed. "Both patches" are the two patch rows below. */
-  'result.identify': 'Разпознайте инсталирания фърмуер, за да проверите двата пача.',
+  'result.identify': 'Определете инсталирания фърмуер, за да проверите двата пача.',
   /** The result line: `{patch}` is the matched patch's name ("3.8.1.24 8->32"): keep it. "Patched" = the patch is applied. */
   'result.patched': '{patch} · Фърмуерът с пач е проверен.',
   /** The result line: `{patch}` is a patch name. "Stock" = the original firmware, no patch applied. */
@@ -38,7 +38,7 @@ export default {
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
   'patch.button': 'Прилагане',
   /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */
-  'unpatch.button': 'Премахване',
+  'unpatch.button': 'Отмяна',
   /**
    * The text under the rows. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */

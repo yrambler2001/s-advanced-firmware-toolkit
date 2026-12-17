@@ -30,7 +30,7 @@ export default {
   'activity.connecting': 'Свързване',
   'activity.closing': 'Затваряне',
   'activity.writing': 'Запис',
-  'activity.identifying': 'Разпознаване',
+  'activity.identifying': 'Определяне',
   'activity.checkingFirmware': 'Проверка на фърмуера',
   'activity.receiving': 'Получаване',
   'activity.encoding': 'Кодиране',
