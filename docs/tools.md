@@ -160,6 +160,8 @@ and processed files separately.
   the device and compares it with the raw slot, so a fallback image cannot
   enable a write. Stock firmware enables **Patch**; patched firmware
   enables **Unpatch**. Neither action is available for unknown firmware.
+  Patches 2 and 3 start from the same stock 3.10.1.25 image, so stock
+  firmware enables **Patch** on both rows; a patched image matches one row.
   Both actions re-read the firmware, check each edit and the resulting
   SHA-256, and encode the new plaintext on the device. Confirm the change
   and save the downloaded 64 KiB backup before proceeding. Only Firmware 1

@@ -294,7 +294,7 @@ test("patch list works offline; an unmatched firmware cannot be modified", async
     const source = snapshot();
     const lines = [];
     await main(["patch", "list", "--json"], source, line => lines.push(JSON.parse(line)));
-    assert.deepEqual(lines[0], { 1: "3.8.1.24 8->32", 2: "3.10.1.25 9->18" });
+    assert.deepEqual(lines[0], { 1: "3.8.1.24 8->32", 2: "3.10.1.25 9->18", 3: "3.10.1.25 9->18 D + transfer fix + 4 blank rows" });
     assert.equal(source.device.commands.length, 0);
     await main(["patch", "identify", "--json"], source, line => lines.push(JSON.parse(line)));
     assert.equal(lines[1].state, "unknown");

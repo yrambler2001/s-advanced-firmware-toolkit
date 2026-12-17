@@ -15,7 +15,7 @@ function actionText(command: "boot-firmware" | "reset") {
         ? [t("commands:action.reset.title"), t("commands:action.reset.detail")]
         : [t("commands:quick.bootFirmware"), t("commands:action.bootFirmware.detail")];
 }
-type Match = Pick<FirmwareIdentification, "id" | "patched">;
+type Match = Pick<FirmwareIdentification, "id" | "patched" | "digest">;
 
 export function useConsole() {
     const [block, setBlock] = useState("");
@@ -39,7 +39,7 @@ export function useConsole() {
     }
 
     function showMatch({ id, patched, digest, length }: FirmwareIdentification) {
-        setMatch({ id, patched });
+        setMatch({ id, patched, digest });
         log("sys", `Firmware · ${length} bytes · SHA-256 ${digest}`);
     }
 

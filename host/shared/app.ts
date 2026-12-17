@@ -204,13 +204,15 @@ export class App11 extends UsbSession {
         ];
     }
 
-    async identifyFirmware(patches: PatchMap): Promise<FirmwareIdentification> {
+    // Several patches may share one stock image (patch-map "2" and "3"): `prefer` picks that id when it matches too.
+    async identifyFirmware(patches: PatchMap, prefer?: string): Promise<FirmwareIdentification> {
         const { addr, magic } = imageTargets.firmware;
         const block = await this.readFlashBlock(addr);
         const data = await this.download("dump-firmware");
         const digest = await firmwareDigest(data);
-        const match = Object.entries(patches).find(([, patch]) => patch.length === data.length &&
+        const matches = Object.entries(patches).filter(([, patch]) => patch.length === data.length &&
             (patch.stockSha256 === digest || patch.patchedSha256 === digest));
+        const match = matches.find(([id]) => id === prefer) ?? matches[0];
         if (!match) return { digest, length: data.length };
 
         const [id, patch] = match;
@@ -226,7 +228,7 @@ export class App11 extends UsbSession {
     }
 
     async changeFirmwarePatch(patches: PatchMap, id: string, unpatch: boolean, confirm: Confirm<ImageWrite>, saveBackup: SaveBackup) {
-        const current = await this.identifyFirmware(patches);
+        const current = await this.identifyFirmware(patches, id);
         if (!current.id || current.id !== id || current.patched !== unpatch) {
             throw new DeviceError(ERROR_WORDS.patchChanged());
         }
@@ -254,7 +256,7 @@ export class App11 extends UsbSession {
             }
         });
         if (!approved) return null;
-        const result = await this.identifyFirmware(patches);
+        const result = await this.identifyFirmware(patches, id);
         if (result.digest !== expected || result.block?.some((byte, index) => byte !== block[index])) {
             throw new DeviceError(ERROR_WORDS.patchVerifyFailed(addr));
         }

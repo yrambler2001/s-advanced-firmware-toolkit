@@ -104,12 +104,17 @@ export function Patch({ model }: ConsoleProps) {
         : match.id ? t(match.patched ? "patch:result.patched" : "patch:result.stock", { patch: patchNames[match.id] })
         : t("patch:result.unknown");
 
+    // a stock image another patch also starts from (patch-map "2" and "3") can take either patch
+    function rowMatches(id: string) {
+        return !!match && (id === match.id || (match.patched === false && patchMap[id].stockSha256 === match.digest));
+    }
+
     function identify() {
         run("Checking firmware", async active => showMatch(await active.identifyFirmware(patchMap)));
     }
 
     function change(id: string, unpatch: boolean) {
-        if (!device || match?.id !== id || match.patched !== unpatch) return;
+        if (!device || !rowMatches(id) || match?.patched !== unpatch) return;
         run("Checking firmware", async active => {
             const result = await active.changeFirmwarePatch(patchMap, id, unpatch, ({ addr, crc }) =>
                 unpatch
@@ -127,7 +132,7 @@ export function Patch({ model }: ConsoleProps) {
         <button id="identify-firmware" disabled={disabled} onClick={identify}><Icon name="info" />{t("common:identify")}</button>
         <small id="patch-result" role="status">{result}</small>
         {Object.entries(patchMap).map(([id, patch]) => {
-            const matches = id === match?.id;
+            const matches = rowMatches(id);
             const detail = !match ? t("patch:row.size", { size: patch.length.toLocaleString() })
                 : !matches ? t("patch:row.noMatch") : match.patched ? t("patch:row.patched") : t("patch:row.stock");
             const locked = disabled || !device || !matches;

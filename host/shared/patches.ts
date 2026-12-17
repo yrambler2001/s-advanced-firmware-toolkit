@@ -10,6 +10,7 @@ export const patchMap: PatchMap = definitions;
 export const patchNames: Record<string, string> = {
     "1": "3.8.1.24 8->32",
     "2": "3.10.1.25 9->18",
+    "3": "3.10.1.25 9->18 D + transfer fix + 4 blank rows",
 };
 
 export type FirmwareIdentification = { digest: string; length: number } & (

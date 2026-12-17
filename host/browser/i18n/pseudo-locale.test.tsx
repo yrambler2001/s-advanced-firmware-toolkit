@@ -41,6 +41,7 @@ vi.mock('./languages', async (importOriginal) => {
 import { LANGUAGES } from './languages';
 import { en } from './locales/en';
 import { pseudoText } from './test-pseudo';
+import { patchNames } from '../../shared/patches.ts';
 
 type Shared = typeof import('../../shared/index.ts');
 type FakeBoard = { productId: number; flash: Uint8Array; commands: string[] };
@@ -69,6 +70,10 @@ const STAYS_ENGLISH: readonly { readonly pattern: RegExp; readonly why: string }
   { pattern: /\b0x[0-9A-Fa-f]+\b/g, why: 'hex: addresses, status words' },
   { pattern: /\bcafe:[0-9a-f]{4}\b/g, why: 'USB ids the page names (cafe:4101, cafe:4111)' },
   { pattern: /\b[0-9A-Fa-f]{8,}\b/g, why: 'CRCs and SHA-256 digests, as hex' },
+  {
+    pattern: exactly(Object.values(patchNames)),
+    why: 'patch names whole (`3.10.1.25 9->18 D + transfer fix + 4 blank rows`, host/shared `patchNames`): data',
+  },
   {
     pattern: /\b\d+(?:\.\d+){2,3}\b(?: \d+->\d+)?/g,
     why: 'patch names (`3.8.1.24 8->32`, host/shared `patchNames`): data, the CLI prints them too',
