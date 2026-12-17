@@ -65,7 +65,7 @@ export const DEFAULT_LANGUAGE: LanguageCode = 'en';
 
 export const LANGUAGES: readonly LanguageEntry[] = [
   { code: 'en', name: 'English', load: () => Promise.resolve(en) },
-  // { code: 'cs', name: 'Čeština', load: () => import('./locales/cs').then((m) => m.default) },
+  { code: 'cs', name: 'Čeština', load: () => import('./locales/cs').then((m) => m.default) },
   { code: 'de', name: 'Deutsch', load: () => import('./locales/de').then((m) => m.default) },
   /* Estonian: the terminative, essive, abessive and comitative go on the last name only ("pesa A ja pesaga B"). */
   // {
