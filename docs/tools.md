@@ -85,6 +85,26 @@ Boot blocks (offsets `0x000000`, `0x330000`, `0x340000`) also require
 `--unlock` or a second browser confirmation. **A bad boot block can
 disable USB recovery and require J-Link.**
 
+## USB transfer test
+
+The browser **test** button and CLI `test` command share the default
+`usb_transfer_clr.mjs` exchange. It uses its own binary handshake on interface
+0 with endpoints `01` and `81`. In the browser, disconnect the current session,
+click **test** beside **Connect device**, and choose the intended USB device.
+
+```sh
+npm run --silent app -- test --dry-run
+npm run --silent app -- list --all
+npm run --silent app -- test --device BUS:ADDRESS --verbose
+```
+
+Replace `BUS:ADDRESS` with the address from `list --all`. The test can select
+devices outside the normal app and bootloader list. You can also filter with
+`--vid` and `--pid` in decimal or `0x`-prefixed hex. The CLI requires exactly
+one match. A dry run prints sample packets without accessing USB.
+After sending the final packet, both clients watch for a disconnect for up to
+40 seconds. Use `--wait SECONDS` to change that interval in the CLI.
+
 ## Browser console (WebUSB only)
 
 Run `npm ci` and `npm run build` from

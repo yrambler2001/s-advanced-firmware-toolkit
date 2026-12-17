@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     App11, Bootloader, DeviceError, WebUSBTransport, appAddress, bootloaderProductId,
-    errorMessage, timestamp, usbFilters, type BinaryFile, type Traffic,
+    errorMessage, runTransferTest, timestamp, usbFilters, type BinaryFile, type Traffic,
 } from "../shared/index.ts";
 
 export type Tab = "commands" | "images" | "settings" | "flash" | "patch" | "bootloader";
@@ -128,17 +128,39 @@ export function useSession(invalidate: (activity: string) => void) {
         log("sys", message);
     }
 
-    async function open(onlyBootloader: boolean) {
-        step("Connecting");
-        let port: USBDevice;
+    async function pickDevice(filters: USBDeviceFilter[]) {
         try {
-            const filters = usbFilters(onlyBootloader ? [bootloaderProductId] : undefined);
-            port = await navigator.usb.requestDevice({ filters });
+            return await navigator.usb.requestDevice({ filters });
         } catch (error) {
             if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
             log("sys", "No device selected.");
-            return;
         }
+    }
+
+    function testUsb() {
+        return transaction(async () => {
+            if (session.current) return;
+            step("Testing USB");
+            const port = await pickDevice([]);
+            if (!port) return;
+            let connected = true;
+            function unplug(event: USBConnectionEvent) {
+                if (event.device === port) connected = false;
+            }
+            navigator.usb.addEventListener("disconnect", unplug);
+            try {
+                const { disconnected } = await runTransferTest(port, { log, traffic, isConnected: () => connected });
+                log("sys", disconnected ? "USB test finished. Device disconnected." : "USB test finished. Device stayed connected.");
+            } finally {
+                navigator.usb.removeEventListener("disconnect", unplug);
+            }
+        });
+    }
+
+    async function open(onlyBootloader: boolean) {
+        step("Connecting");
+        const port = await pickDevice(usbFilters(onlyBootloader ? [bootloaderProductId] : undefined));
+        if (!port) return;
         const boot = port.productId === bootloaderProductId;
         const Session = boot ? Bootloader : App11;
         const candidate = new Session(new WebUSBTransport(port), log, traffic);
@@ -230,6 +252,6 @@ export function useSession(invalidate: (activity: string) => void) {
     const disabled = busy || !supported || bootloader;
     return {
         activity, device, busy, disabled, bootloader, notice, setNotice, tab, setTab, monitor,
-        dialog, question, answer, ask, step, connect, disconnect, run, startApp, download, backup,
+        dialog, question, answer, ask, step, connect, disconnect, run, startApp, testUsb, download, backup,
     };
 }

@@ -1,10 +1,11 @@
 import { openAsBlob } from "node:fs";
 import { Argument, Command, CommanderError, Option } from "commander";
 import {
-    App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames, timestamp,
+    App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames,
+    previewTransferTest, runTransferTest, timestamp,
     type BinaryFile, type ImageFormat, type Log,
 } from "../shared/index.ts";
-import { address, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
+import { address, allDevices, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
 import { approve, outputs, requireConsent, save, writeReview, type Options } from "./files.ts";
 
 type Print = (line: string) => void;
@@ -46,8 +47,8 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
         if (!options().quiet) diagnostic(line);
     };
 
-    async function list() {
-        const boards = (await devices(source)).map(board => ({
+    async function list({ all = false } = {}) {
+        const boards = (await (all ? allDevices(source) : devices(source))).map(board => ({
             address: address(board), id: `${board.vendorId.toString(16)}:${board.productId.toString(16)}`, mode: mode(board),
         }));
         output(boards.map(board => `${board.address}\t${board.id}\t${board.mode}`).join("\n"), boards);
@@ -112,7 +113,34 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
         });
     }
 
-    program.command("list").description("list USB bootloaders and apps").action(list);
+    program.command("list").description("list USB bootloaders and apps")
+        .option("--all", "include other USB devices for the transfer test").action(list);
+    program.command("test").description("run the default usb_transfer_clr exchange on one USB device")
+        .option("--vid <id>", "filter by USB vendor ID (decimal or 0x-prefixed hex)", Number)
+        .option("--pid <id>", "filter by USB product ID (decimal or 0x-prefixed hex)", Number)
+        .option("--wait <seconds>", "time to watch for disconnect after m2", Number, 40)
+        .option("--dry", "preview packets without accessing USB (same as --dry-run)")
+        .action(async ({ vid, pid, wait, dry }: { vid?: number; pid?: number; wait: number; dry?: boolean }) => {
+            if (dry || options().dryRun) {
+                const entries = Object.entries(previewTransferTest()).map(([name, bytes]) => [name, Buffer.from(bytes).toString("hex")]);
+                output(entries.map(pair => pair.join(" ")).join("\n"), { status: "dry-run", packets: Object.fromEntries(entries) });
+                return;
+            }
+            const candidates = (await allDevices(source)).filter(board =>
+                (vid === undefined || board.vendorId === vid) && (pid === undefined || board.productId === pid));
+            const board = selectBoard(candidates, "either", options().device);
+            const target = address(board);
+            const result = await runTransferTest(board, {
+                waitSeconds: wait,
+                isConnected: async () => (await allDevices(source)).some(other =>
+                    address(other) === target && other.vendorId === board.vendorId && other.productId === board.productId),
+                log(kind, line) {
+                    if (kind === "sys" || options().verbose) progress(`${kind.toUpperCase()}  ${line}`);
+                },
+            });
+            output(`USB test finished. Device ${result.disconnected ? "disconnected" : "stayed connected"}.`,
+                { status: "finished", address: target, ...result });
+        });
     for (const text of ["ping", "version", "uptime", "help", "jtag-status", "status", "reset", "boot-firmware"]) {
         const required = ["jtag-status", "status", "boot-firmware"].includes(text) ? "app" : "either";
         program.command(text).action(() => command(text, required, text === "reset" || text === "boot-firmware"));

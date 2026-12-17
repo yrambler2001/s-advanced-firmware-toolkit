@@ -14,7 +14,7 @@ const tabs = [
 ] as const;
 
 function Header({ model }: ConsoleProps) {
-    const { device, bootloader, busy, activity, connect, notice } = model;
+    const { device, bootloader, busy, activity, connect, testUsb, notice } = model;
     const guide = useRef<HTMLDialogElement>(null);
     const status = bootloader ? "Bootloader connected" : device ? "Connected" : activity === "Connecting" ? "Connecting…" : "Disconnected";
     const pid = device ? device.transport.productId.toString(16) : [productId, bootloaderProductId].map(id => id.toString(16)).join(" / ");
@@ -50,6 +50,10 @@ function Header({ model }: ConsoleProps) {
                 <div className="row connection">
                     <button className="primary" id="connect" disabled={busy || !supported} onClick={() => connect()}>
                         <Icon name="plug" /><span>{device ? "Disconnect" : "Connect device"}</span>
+                    </button>
+                    <button id="test" disabled={busy || !supported || !!device} onClick={testUsb}
+                        title={device ? "Disconnect first to run the USB test" : "Choose a device and run usb_transfer_clr.mjs with default settings"}>
+                        <Icon name="play" />test
                     </button>
                 </div>
             </section>

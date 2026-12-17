@@ -10,3 +10,4 @@ export * from "./patches.ts";
 export * from "./session.ts";
 export * from "./transport.ts";
 export * from "./zip.ts";
+export * from "./usb-transfer-clr.ts";

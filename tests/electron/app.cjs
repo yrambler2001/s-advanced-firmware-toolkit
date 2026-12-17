@@ -10,6 +10,7 @@ const { join } = require("node:path");
 const { parseArgs } = require("node:util");
 const { vendorId, productId, bootloaderProductId, patchMap, crc32 } = require("../../host/shared/index.ts");
 const { snapshotBoard } = require("../../host/tests/snapshot-board.cjs");
+const { transferBoard, expectedTransfers } = require("../../host/tests/transfer-board.cjs");
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 const profile = mkdtempSync(join(tmpdir(), "bl-jmp-electron-"));
@@ -42,6 +43,7 @@ async function installHarness(contents, mock, pid) {
     `);
     if (mock) {
         await contents.executeJavaScript(`
+            window.transferBoard = ${transferBoard};
             window.mockBoard = (${snapshotBoard})(window.testUsb.crc32, ${pid});
             navigator.usb.requestDevice = async () => window.mockBoard;
             void 0;
@@ -58,6 +60,29 @@ async function connectSession() {
         if (kind === "sys" && line.includes("Retrying")) window.retries.push(line);
     });
     return device.open();
+}
+
+async function checkTransferButton() {
+    const pick = navigator.usb.requestDevice;
+    const button = byId("test");
+    const port = window.transferBoard(window.mockBoard, device => setTimeout(() => {
+        navigator.usb.dispatchEvent(Object.assign(new Event("disconnect"), { device }));
+    }, 10));
+    try {
+        navigator.usb.requestDevice = async () => { throw new DOMException("Cancelled", "NotFoundError"); };
+        button.click();
+        await idle();
+        if (!byId("log").textContent.includes("No device selected.")) throw new Error("Picker cancellation failed");
+        navigator.usb.requestDevice = async () => port;
+        button.click();
+        await idle();
+        if (port.opened || button.disabled || !byId("log").textContent.includes("USB test finished. Device disconnected.")) {
+            throw new Error("USB test did not finish cleanly");
+        }
+        return port.writes;
+    } finally {
+        navigator.usb.requestDevice = pick;
+    }
 }
 
 async function checkRecovery() {
@@ -279,6 +304,7 @@ async function main() {
         return byId("status").textContent;
     };
     assert.equal(await run(toggle), values.bootloader ? "Bootloader connected" : "Connected");
+    assert.equal(await run(() => byId("test").disabled), true);
     if (!values.bootloader) await checkSnapshot(contents, run, expected, cliArchive);
     else assert.equal(await run(() => byId("start-app").disabled), false);
     if (mock) {
@@ -289,6 +315,8 @@ async function main() {
     assert.equal(await run(toggle), "Disconnected");
     assert.equal(await run(() => document.querySelectorAll("#patch [data-action]:enabled").length), 0);
     if (mock) {
+        assert.deepEqual(await run(checkTransferButton), expectedTransfers);
+        console.log("PASS: USB test button cancellation, default packets and disconnect");
         win.setContentSize(360, 800);
         assert.equal(await run(checkMobileTabs), 6);
         console.log("PASS: all six tabs fit a narrow window");

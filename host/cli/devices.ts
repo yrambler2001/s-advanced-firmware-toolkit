@@ -1,10 +1,8 @@
-import { bootloaderProductId, productId, vendorId, WebUSBTransport } from "../shared/index.ts";
+import { bootloaderProductId, productId, vendorId, WebUSBTransport, type TransferDevice } from "../shared/index.ts";
 
-export interface Board extends USBDevice {
+export interface Board extends TransferDevice {
     readonly bus: string;
     readonly address: number;
-    transferIn(endpoint: number, length: number, timeout?: number): Promise<USBInTransferResult>;
-    transferOut(endpoint: number, data: BufferSource, timeout?: number): Promise<USBOutTransferResult>;
 }
 
 export interface DeviceSource {
@@ -18,13 +16,18 @@ export function address(board: Board) {
 }
 
 export function mode(board: Board) {
-    return board.productId === productId ? "app" : "bootloader";
+    if (board.vendorId === vendorId && board.productId === productId) return "app";
+    if (board.vendorId === vendorId && board.productId === bootloaderProductId) return "bootloader";
+    return "other";
+}
+
+export async function allDevices(source?: DeviceSource): Promise<Board[]> {
+    const binding = source ?? (await import("usb")).usb;
+    return binding.getDevices();
 }
 
 export async function devices(source?: DeviceSource) {
-    const binding = source ?? (await import("usb")).usb;
-    return (await binding.getDevices()).filter(board => board.vendorId === vendorId &&
-        (board.productId === productId || board.productId === bootloaderProductId));
+    return (await allDevices(source)).filter(board => mode(board) !== "other");
 }
 
 export function selectBoard(boards: Board[], required: Mode, selector?: string) {
