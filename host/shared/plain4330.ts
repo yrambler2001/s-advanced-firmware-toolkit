@@ -229,8 +229,9 @@ function plainReadme(version: string, source: string, entry: PlainEntry,
         "",
         "The settings pages and calibration are this camera's own: use these images on this camera's board only.",
         "",
-        "Untested on a real plain LPC4330 (checked in an emulator only). The board must boot from SPIFI flash on",
-        "the new chip: see \"Plain-LPC4330 images\" in docs/tools.md.",
+        "Untested on a real plain LPC4330 (checked in an emulator only). The new chip must boot from SPIFI: on the",
+        "HT-201 board the boot pins read all high, which a new LPC4330 (blank OTP) cannot boot from. Pull P2_9, P2_8",
+        "and P1_2 low, or program BOOT_SRC = SPIFI into its OTP: see \"Plain-LPC4330 images\" in docs/tools.md.",
         "",
     ].join("\n");
 }

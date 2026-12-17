@@ -339,15 +339,24 @@ Scan settings were at hand; a real read gives the camera's own pages.
 ### Hardware assumptions and caveats
 
 - **Untested on a real plain LPC4330.**
-- **The board must boot the new chip from SPIFI.** The LPC43S30 needs no boot
-  pins: a fresh one read OTP `BOOT_SRC` = SPIFI (`CUST_CTRL` `0x04000000`). A new LPC4330 most likely has `BOOT_SRC` = 0, and
-  then the ROM boots from the pins P2_9, P2_8, P1_2, P1_1 latched at reset.
-  SPIFI is L, L, L, H. A board that relied on the OTP setting may not strap
-  them; with all four high (the fresh LPC43S30 read `0x1f`) there is no boot
-  source, and P1_1 blinks at 1 Hz. This board's pins were not measured: its
-  chip refused a read-only SWD attach (debug port off). Before fitting, check
-  the four pins' pull resistors. Or program `BOOT_SRC` = SPIFI into the new
-  chip's OTP, which cannot be undone.
+- **As the board is, a new plain LPC4330 will not boot.** The HT-201's
+  LPC43S30 boots SPIFI from its OTP, not from the boot pins. Read over
+  J-Link, without halting, on 2026-12-17:
+  - `PART_ID` `0xa0000a60` (LPC43S30);
+  - `CUST_CTRL` `0x64000000`: `BOOT_SRC` = 2 = SPIFI, key 1 and key 2
+    programmed;
+  - `CREG_BOOTPINS` (`0x40043204`, the pins latched at reset) `0x1f`: P2_9,
+    P2_8, P1_2, P1_1 and P2_7 all high.
+
+  A new LPC4330 most likely has `BOOT_SRC` = 0. Its ROM then takes the boot
+  source from those four pins, and SPIFI needs L, L, L, H. All four high is
+  no boot source: the ROM blinks P1_1 at 1 Hz and resets after 60 s. So before
+  you fit the chip, do one of these:
+  - pull P2_9, P2_8 and P1_2 low (P1_1 stays high);
+  - program `BOOT_SRC` = SPIFI into the new chip's OTP (it cannot be undone).
+
+  The pins' levels now can't be read without changing anything: they are
+  in GPIO mode with the input buffer off.
 - On a plain LPC4330 the debug port is always on, so a J-Link can always
   rewrite the flash.
 - Not checked: a USB update actually refused through the upgrade RPC, and a
