@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One frame-rate measurement of the HT-201 (firmware 3.10.1.25), end to end.
 #
-#   tools/bench/measure.sh <stock|A|B|D|D-no37> <seconds> [--in-flight N] [--no-probe]
+#   tools/bench/measure.sh <stock|A|B|D|D10|D-no37> <seconds> [--in-flight N] [--no-probe]
 #                          [--credit-delay-ms N] [--probe-hz N] [--leave-running] [--label TEXT]
 #
 # --in-flight N: bulk INs the host keeps queued (default 4: the host never makes the
@@ -21,6 +21,8 @@
 # (blank_rows_test.py for 2 s), then close the J-Link: no probe while the camera streams.
 # --in-flash: the form (and with --fix the transfer fix) is in the flashed image (bl-jmp patch
 # "3"): no RAM write; ram_patch.py --identify must name the form, or the run stops.
+# --from FORM (with --in-flash): the flash holds FORM (patch "3": D); ram_patch.py <form> --from FORM
+# then writes the form's changed table bytes into RAM (never flash) after boot-firmware.
 #
 # Power-cycles the camera (USB switch), starts the bl-jmp app, boot-firmware,
 # writes the form into the running table in RAM (ram_patch.py; never flash),
@@ -39,9 +41,9 @@ switch_dir=${SWITCH_DIR:-$root/../../usb-port-switch-rp2040}
 cam_ch=${CAM_CH:-2}
 
 form=${1:-}; seconds=${2:-}
-[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift 2
-probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off; chunklog=; usbport=; nopower=0; hostlog=0; w18once=; inflash=0
+probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off; chunklog=; usbport=; nopower=0; hostlog=0; w18once=; inflash=0; from=
 while [ $# -gt 0 ]; do
     case $1 in
         --no-probe) probe=0 ;;
@@ -58,6 +60,7 @@ while [ $# -gt 0 ]; do
         --hostlog) hostlog=1 ;;
         --w18-once) w18once=$2; shift ;;
         --in-flash) inflash=1 ;;
+        --from) from=$2; shift ;;
         --profile) export BENCH_PROFILE=$2; shift ;;
         --leave-running) leave=1 ;;
         --label) label=-$2; shift ;;
@@ -70,8 +73,9 @@ if [ -n "${BENCH_PROFILE:-}" ]; then
         || { echo "no profile $here/profile-$BENCH_PROFILE.json" >&2; exit 2; }
     case " $forms " in *" $form "*) ;; *) echo "form must be one of: $forms" >&2; exit 2 ;; esac
 else
-    case $form in stock|A|B|D|D-no37) ;; *) echo "form must be stock, A, B, D or D-no37 (a test form)" >&2; exit 2 ;; esac
+    case $form in stock|A|B|D|D10|D-no37) ;; *) echo "form must be stock, A, B, D, D10 or D-no37 (a test form)" >&2; exit 2 ;; esac
 fi
+[ -z "$from" ] || [ "$inflash" = 1 ] || { echo "--from needs --in-flash" >&2; exit 2; }
 [ -x "$py" ] || { echo "no $py: python3 -m venv tools/bench/.venv && tools/bench/.venv/bin/pip install pylink-square pyusb" >&2; exit 2; }
 
 # The bench is shared: stop if another J-Link, switch or camera client runs.
@@ -119,7 +123,7 @@ cycle() {
 
 cat > "$out/run.json" <<EOF
 {"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "fix": $fix, "early_credit": "$early", "profile": "${BENCH_PROFILE:-ht201}", "poke_schedule": "$poke", "raw_windows": "$rawwin",
- "usb_port": "$usbport", "no_power": $nopower, "hostlog": $hostlog, "w18_once": "$w18once", "in_flash": $inflash,
+ "usb_port": "$usbport", "no_power": $nopower, "hostlog": $hostlog, "w18_once": "$w18once", "in_flash": $inflash, "from": "$from",
  "started_utc": "$ts", "bl_jmp_rev": "$(git -C "$root" rev-parse --short HEAD)"}
 EOF
 
@@ -152,8 +156,18 @@ elif [ "$form" = stock ]; then
 elif [ "$inflash" = 1 ]; then
     live=$("$py" "$here/ram_patch.py" --identify 2>&1 || true)
     echo "$live" | tee -a "$out/measure.log" >&2
-    case $live in *"live form: $form "*) log "--in-flash: RAM holds form $form from flash (no RAM write)" ;;
-        *) log "--in-flash: RAM does not hold form $form; power-cycling, stopping"; cycle; exit 1 ;; esac
+    want=${from:-$form}
+    case $live in *"live form: $want "*) log "--in-flash: RAM holds form $want from flash" ;;
+        *) log "--in-flash: RAM does not hold form $want; power-cycling, stopping"; cycle; exit 1 ;; esac
+    if [ -n "$from" ]; then
+        if ! "$py" "$here/ram_patch.py" "$form" --from "$from" --log "$out/ram_patch.json" 2>&1 | tee -a "$out/measure.log" >&2; then
+            log "RAM patch $from -> $form refused or failed; power-cycling, stopping"; cycle; exit 1
+        fi
+        live=$("$py" "$here/ram_patch.py" --identify 2>&1 || true)
+        echo "$live" | tee -a "$out/measure.log" >&2
+        case $live in *"live form: $form "*) log "--from $from: RAM now holds form $form" ;;
+            *) log "--from $from: RAM does not read back as form $form; power-cycling, stopping"; cycle; exit 1 ;; esac
+    fi
 else
     if ! "$py" "$here/ram_patch.py" "$form" --log "$out/ram_patch.json" 2>&1 | tee -a "$out/measure.log" >&2; then
         log "RAM patch refused or failed; stopping (camera left running the stock flash image)"

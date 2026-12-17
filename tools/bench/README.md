@@ -648,3 +648,50 @@ Notes on the table:
   4. stream.py timed out after 1 s and credited again, and the stream went on aligned.
 
   This gave a 1.17 s picture gap and a 21-capture counter step. The Mac's CPU was 70 % idle at the time.
+
+## Patch 2 (D10) on the camera, 2026-12-17
+
+D10 is bl-jmp patch `"2"`: D10 + the transfer fix + 4 blank rows. It was not flashed; patch `"3"` stayed in flash
+(`eb56dab4...`, named by `patch identify` at the start of the second run). `measure.sh --in-flash --from D` boots the
+flashed D, then `ram_patch.py D10 --from D` writes D10's 21 changed table bytes (rows 21-24) into RAM, reads them back
+and resumes (1.05 s halt, before streaming). The fix and +0x18 = 4 come from flash, so this is patch 2 as it would run
+from flash. Patch 3 as flashed (no RAM write) ran straight after.
+
+`--fix` with `--in-flash` writes nothing: measure.sh skips `code_patch.py`, and `code_patch.py --identify` logs the
+fix either way (both runs: "transfer fix in RAM: fix"). It only sets `"fix": 1` in run.json, so it was left off.
+
+```sh
+tools/bench/measure.sh D10 150 --in-flash --from D --in-flight 16 --chunk-log --hostlog --usb-port <HT-201 port> --no-probe --label d10-ram
+tools/bench/measure.sh D 150 --in-flash --in-flight 16 --chunk-log --hostlog --usb-port <HT-201 port> --no-probe --label d-flash
+```
+
+Both: 150 s, 16 in flight, a credit after each frame, no J-Link while streaming, capture period 56.365 ms.
+
+| | D10 in RAM (`173458Z`) | D in flash (`173743Z`) |
+|---|---|---|
+| median fps, all / no shutter | 17.674 / 17.682 | 17.713 / 17.715 |
+| mean fps, steady / no shutter | 13.13 / 14.31 | 14.09 / 15.26 |
+| picture interval p5 / p95 / max (ms) | 54.2 / 115.8 / 678 | 54.1 / 112.7 / 679 |
+| max interval outside shutter events (ms) | 220 | 173 |
+| missed captures (analyze.py) | 11.4 % | 9.3 % |
+| missed publishes (gap_analyze.py) / Mac CPU busy | 14.0 % / 32 % (28-43) | 11.0 % / 29 % (28-29) |
+| the same in the 0-30 % CPU windows | 14.1 % (3 windows) | 11.0 % (9 windows) |
+| last byte > 4 ms late (drift-free) | 11.3 % | 8.0 % |
+| type 37: count, per second | 218, 1.47/s | 140, 0.94/s |
+| type 37 spacing: median / max (ms) | 625 / 1466 | 1071 / 2311 |
+| type 37 spacing in captures: program, mode, histogram | 10, 10: {8: 19, 9: 4, 10: 48, 11: 38, 12: 35, 13: 23, 14: 15, 15: 8, 16: 10, 17-26: 17} | 16, 16: {8: 19, 9-10: 3, 16: 18, 17: 15, 18: 9, 19: 10, 20: 15, 21-41: 50} |
+| shutter events, spacing median, length | 23, 6.9 s, 563-678 ms (10-12 captures) | 22, 5.9 s, 564-620 ms (10-11 captures) |
+| "stalls" (> 3x median, not shutter) | 14 (170-220 ms) | 4 (170-173 ms) |
+| read timeouts; torn or misaligned frames | 0; none | 0; none |
+
+- **The type-37 interval matches 0.564 s on the camera when no capture is missed.** The shortest spacing in the loop
+  is 10 captures (563.8 ms is also the p25); 8-9 only follow a shutter's own type 37. Each missed capture in the loop
+  delays the next type 37 by one capture, as in D (program 16, median 19 captures = 1.07 s). So D10's median is 11
+  captures (625 ms), and its longest gap 1.47 s against D's 2.31 s.
+- **The cost.** The median fps is the same (one capture). The no-shutter mean falls by 0.95 fps (6 %): 0.67 fps is the
+  program (9 of 10 captures against 15 of 16), the rest is more misses. The 32 % against 29 % CPU explains part of that,
+  but not the 0-30 % windows (14.1 against 11.0 %). D10 misses more often just before a type-37 frame: 39 of its 218
+  type-37 frames against 9 of 140 for D. One run each; patch 3's earlier runs spread 7.8-11.4 % missed.
+- **The "stalls" are not host stalls.** They are 3-4 capture intervals; 49 of D10's 51 3-capture intervals span a
+  type-37 frame (a type 37 and one missed capture), and D10 has 1.6x the type-37 frames. Every frame had 13 chunks;
+  no short frames, unknown types or backward counter steps.
