@@ -40,6 +40,11 @@
  *   unit words, as elsewhere on the page.
  *
  * Owner: phase 3 (core messages).
+ *
+ * See the header of common.ts for the words used all over the page. In this namespace "boot chain" is
+ * the blocks the device starts through, "boot block" one of them, "the running app" the app the
+ * device is running now (its block is never written), "backup" a file downloaded before a write, and
+ * "J-Link" the hardware programmer. There are no firmware slots in this page: "slot 1/2" elsewhere are key slots.
  */
 
 import type { NamespaceMessages } from '../../types';
@@ -47,6 +52,9 @@ import type { NamespaceMessages } from '../../types';
 export default {
   /* ---- flash: offsets and addresses (flash.ts), the flash map and CRC replies ---- */
   'flash.address.invalid': 'Enter a hex flash offset or address.',
+  /**
+   * The user typed an address into the console (`read`, `crc`, `write`): flash is 4 MiB in 64 KiB blocks, so only multiples of 0x10000 are valid. Keep the hex values and "KiB" follows the units rule (KB).
+   */
   'flash.address.range':
     'Use a 64 KiB-aligned offset from 0x000000 to 0x3f0000 or its flash address.',
   'flash.crcReply': 'Unexpected flash CRC reply.',
@@ -81,8 +89,10 @@ export default {
   'usb.timeout': 'USB transfer timed out.',
   'usb.headerTooLong': 'USB header too long.',
   'usb.lineEnding': 'Expected a CRLF line ending.',
+  /** Technical: "vendor interface 0" and "bulk endpoints 01 and 81" are USB descriptor names: keep the numbers; translate the words. */
   'usb.interface': 'Expected vendor interface 0 with bulk endpoints 01 and 81.',
   'usb.sessionStart': 'Could not start USB session.',
+  /** The board and the page lost step with each other on USB. */
   'usb.sessionSync': 'USB session synchronization failed.',
   /** `{status}` is the WebUSB transfer status ("stall", "babble"): it stays English. */
   'usb.readFailed': 'USB read failed: {status}.',
@@ -93,6 +103,7 @@ export default {
 
   /* ---- command and download (session.ts) ---- */
   'command.singleLine': 'Use a single line of at most 127 UTF-8 bytes.',
+  /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc': 'Missing transfer CRC32. Update the device app to 0.5 or newer.',
   'download.header': 'Unexpected download size or CRC32 header.',
   'download.crcAt': 'CRC mismatch at 0x{addr}.',
@@ -103,14 +114,18 @@ export default {
 
   /* ---- write: one 64 KiB block (app.ts) ---- */
   'write.fileSize': 'Choose a file of exactly 65,536 bytes.',
+  /** The block the app is running from is never written. */
   'write.activeReadOnly': 'The running app block is read-only.',
   'write.incomplete': 'Incomplete flash block.',
   'write.disconnected': 'Device disconnected before write.',
+  /** The extra unlock a boot block needs did not work. */
   'write.unlockFailed': 'Boot block unlock failed.',
   'write.notReady': 'Expected ready before flash upload.',
   'write.notAcknowledged': 'Unexpected write acknowledgement.',
   'write.uploadCrc': '0x{addr}: upload CRC mismatch before erase. Confirm again to retry.',
-  /** `{error}` is what went wrong while the write was being checked (a code of this namespace, or the browser's own text). */
+  /**
+   * The device did not confirm a write; `{error}` is the reason (a sentence of this namespace, or the browser's own English text). The hex values and CRC stay.
+   */
   'write.unconfirmed': 'Write to 0x{addr} unconfirmed. Verify CRC {crc} before retrying. {error}',
   'write.verifyFailed':
     'Flash write verification failed at 0x{addr}: expected {crc}, got {actual}. Check the block and confirm before retrying.',
@@ -120,6 +135,7 @@ export default {
   'restore.fileSize': 'Choose a raw flash image of exactly 4 MiB (4,194,304 bytes).',
   'restore.incomplete': 'Incomplete flash image.',
   'restore.bootLayout': 'Unexpected boot chain layout.',
+  /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */
   'restore.stopped': 'Stopped at 0x{addr} after {index} of {total} blocks verified. {error}',
 
   /* ---- backup: the main bootloader's copy ---- */
@@ -128,6 +144,7 @@ export default {
 
   /* ---- patch: firmware patches (patches.ts, app.ts) ---- */
   'patch.bytes': 'Invalid patch bytes.',
+  /** `{offset}` is a hex offset inside the firmware (keep it): the bytes there are not what the patch expects. */
   'patch.editMismatch': 'Firmware edit mismatch at {offset}. No write attempted.',
   'patch.decodedMismatch':
     'Decoded firmware does not match the image at 0x{addr}. Patching disabled.',
@@ -155,6 +172,7 @@ export default {
   'result.skippedApp': 'Skipped running app at 0x{active}.',
   /** `{skipped}` is result.skippedApp. */
   'result.allMatch': 'All other blocks already match. {skipped}',
+  /** The restore's result line: `{count}` of `{total}` blocks, then `{skipped}` (result.skippedApp, already in your language). */
   'result.written': 'Written and verified: {count} of {total} blocks. {skipped}',
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',

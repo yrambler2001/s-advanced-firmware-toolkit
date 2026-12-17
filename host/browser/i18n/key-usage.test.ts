@@ -39,10 +39,18 @@ const DYNAMIC: readonly { readonly template: string; readonly keys: readonly str
 ];
 
 /**
- * Keys added ahead of the code that uses them. Remove an entry here the commit its key gets used.
+ * Keys the page's source does not name, kept on purpose. An entry goes the commit its key gets used, or the
+ * commit the key is dropped (the first test does not look at PENDING keys, so a used key listed here is not noticed).
  */
 const PENDING: readonly string[] = [
-  /* No sentence uses it: the Flash restore confirmation says "Replace {count} changed 64 KiB blocks" for one block too, as the English always did (flash:restore.confirm has its own plural entry). Use it, or drop it, when the owner decides (I18N_HANDOFF.md, open questions). */
+  /*
+   * `common:count.blocks` is the plural of "block". No sentence uses it: the Flash restore question says
+   * "Replace {count} changed 64 KiB blocks" for one block too, as the English always did, so it has its own
+   * plural entry (flash:restore.confirm). The generic tests (i18n.test.tsx, languages.test.tsx,
+   * locales.test.ts) take it as their plural key, and a translator translates it with a note that says so.
+   * Open question in I18N_HANDOFF.md: if the owner accepts "1 changed 64 KiB block", `one` of
+   * flash:restore.confirm changes and this key can be used there, or dropped with the tests' fixture.
+   */
   'common:count.blocks',
 ];
 
@@ -67,6 +75,11 @@ describe('the English keys', () => {
         !dynamic.has(key) && !new RegExp(`['"\`]${key.replace(/\./g, '\\.')}['"\`]`).test(SOURCE),
     );
     expect(dead).toEqual([]);
+  });
+
+  it('PENDING names keys that exist', () => {
+    const all = new Set(pageKeys());
+    expect(PENDING.filter((key) => !all.has(key))).toEqual([]);
   });
 
   it('cover every key a template string builds, and every template is still in the source', () => {

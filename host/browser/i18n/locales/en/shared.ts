@@ -2,20 +2,27 @@
  * Namespace `shared`, English source: what several tabs share.
  *
  * Owner: phase 2. Covers what several tabs share: the session's notices (session.ts), the activity names shown in the console's status line, and the sentences the session asks (controls.tsx has no text of its own: each tab names its Submit labels).
+ *
+ * For translators: see the header of common.ts for the words used all over the page.
  */
 
 import type { NamespaceMessages } from '../../types';
 
 export default {
   /* ---- unsupported browser: the notice, and the first line of the USB console log (English there) ---- */
+  /** A notice shown at the top of the page when the browser cannot use WebUSB. "WebUSB", "Chrome" and "Edge" are names: keep them. */
   'unsupported.noWebusb':
     'WebUSB is unavailable. Try Chrome on Android or Chrome or Edge on desktop.',
+  /** A notice: WebUSB needs a secure address. "HTTPS" and "localhost" are technical terms; "Chrome" and "Android" are names. */
   'unsupported.insecure':
     'USB access requires HTTPS or localhost. On Android, open the HTTPS page in Chrome.',
 
   /* ---- activity: what the console is doing, in the USB console's status line. The code compares the English values
    * (`Idle`, `Checking firmware`, ...): only the text shown is translated. One or two words, a noun or a
    * present participle ("Idle", "Writing", "Checking firmware"). ---- */
+  /**
+   * The USB console's status line says what the page is doing: one of these words, always a word or two (a noun or a participle: "Idle", "Writing"). Length-sensitive: it shares a row with the traffic counters.
+   */
   'activity.idle': 'Idle',
   'activity.connecting': 'Connecting',
   'activity.closing': 'Closing',
@@ -34,9 +41,13 @@ export default {
   'activity.startingApp': 'Starting app',
 
   /* ---- the question after a backup downloaded, before a write ---- */
-  /** The confirm dialog's heading (with a question mark added) and its confirm button. */
+  /**
+   * The confirm dialog's heading and its confirm button, asked after a backup file was downloaded and before anything is written ("Continue writing" + the question mark of `app:confirm.title`). Imperative. Length-sensitive: it is a button.
+   */
   'backup.title': 'Continue writing',
-  /** `{file}` is the backup's file name: keep it as it is. */
+  /**
+   * `{file}` is the downloaded backup's file name: keep it. "Cancel" is the dialog's Cancel button (common:cancel): quote it word for word if you name it.
+   */
   'backup.detail':
     'Check that “{file}” finished downloading. Cancel if the backup was blocked or not saved.',
 } as const satisfies NamespaceMessages;
