@@ -17,7 +17,7 @@ export default {
   title: '{target} · <address/>',
   /* The result line under Identify. */
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
-  'result.checking': 'Verifica di {target:gen}…',
+  'result.checking': 'Verifica {target:gen}…',
   /** The result line before Identify was pressed. "Both patches" are the two patch rows below. */
   'result.identify': 'Identifica il firmware installato per controllare entrambe le patch.',
   /** The result line: `{patch}` is the matched patch's name ("3.8.1.24 8->32"): keep it. "Patched" = the patch is applied. */
