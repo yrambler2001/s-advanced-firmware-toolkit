@@ -52,10 +52,10 @@ export default {
    * The confirm dialog's text. `{patch}` is the patch name: keep it. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
    */
   'patch.confirm':
-    'Aplicar {patch} em 0x{addr} (CRC {crc})? Só {target:acc} será alterado. Antes da escrita, será transferida uma cópia de segurança. Mantenha a alimentação ligada.',
+    'Aplicar {patch} em 0x{addr} (CRC {crc})? A alteração afeta apenas {target:acc}. Antes da escrita, será transferida uma cópia de segurança. Mantenha a alimentação ligada.',
   /** The unpatch question's heading and confirm button. Length-sensitive. */
   'unpatch.title': 'Remover patch do firmware',
   /** The confirm dialog's text; same params as `patch.confirm`. */
   'unpatch.confirm':
-    'Remover {patch} de 0x{addr} (CRC {crc})? Só {target:acc} será alterado. Antes da escrita, será transferida uma cópia de segurança. Mantenha a alimentação ligada.',
+    'Remover {patch} de 0x{addr} (CRC {crc})? A alteração afeta apenas {target:acc}. Antes da escrita, será transferida uma cópia de segurança. Mantenha a alimentação ligada.',
 } as const satisfies Translation<'patch', 'pt'>;
