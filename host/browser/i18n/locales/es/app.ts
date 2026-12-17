@@ -38,7 +38,7 @@ export default {
    * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
    */
   'guide.step2':
-    'Cierra los demás clientes USB. Usa **WebUSB** en Chrome o Edge en el ordenador, o Chrome por HTTPS en Android.',
+    'Cierra los demás clientes USB. Usa **WebUSB** en Chrome o Edge en un equipo de escritorio, o Chrome por HTTPS en Android.',
   /**
    * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
    */

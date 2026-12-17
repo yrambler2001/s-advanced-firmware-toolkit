@@ -83,7 +83,7 @@ export default {
    * `{main}` and `{backedUp}` are the two bootloader targets' labels, already in your language; each starts its sentence in English, so give them the nominative. "USB recovery" is the way back into the bootloader over USB.
    */
   'write.detail':
-    'Escribir {main:acc} sustituye el bloque de arranque activo. Una escritura incorrecta puede desactivar la recuperación por USB. Escribir {backedUp:acc} solo sustituye la copia. Usa archivos para este dispositivo y este destino, no actualizaciones de firmware.',
+    'Escribir {main:acc} sustituye el bloque de arranque activo. Una escritura incorrecta puede desactivar la recuperación por USB. Escribir {backedUp:acc} solo sustituye esa copia. Usa archivos para este dispositivo y este destino, no actualizaciones de firmware.',
   /** Button: reviews the write (it opens the confirm dialog; nothing is written yet). Length-sensitive. */
   'write.submit': 'Revisar escritura de imagen',
   /**

@@ -143,8 +143,10 @@ export default {
   'restore.stopped': 'Detenido en 0x{addr} tras verificar {index} de {total} bloques. {error}',
 
   /* ---- backup: the main bootloader's copy ---- */
-  'backup.bootLayout': 'Estructura inesperada de la cadena de arranque. Copia cancelada.',
-  'backup.headerBlank': 'La cabecera del bootloader principal está en blanco. Copia cancelada.',
+  'backup.bootLayout':
+    'Estructura inesperada de la cadena de arranque. Copia de seguridad cancelada.',
+  'backup.headerBlank':
+    'La cabecera del bootloader principal está en blanco. Copia de seguridad cancelada.',
 
   /* ---- patch: firmware patches (patches.ts, app.ts) ---- */
   'patch.bytes': 'Bytes de parche no válidos.',

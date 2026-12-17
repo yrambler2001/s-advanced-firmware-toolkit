@@ -12,7 +12,7 @@ export default {
   /* ---- unsupported browser: the notice, and the first line of the USB console log (English there) ---- */
   /** A notice shown at the top of the page when the browser cannot use WebUSB. "WebUSB", "Chrome" and "Edge" are names: keep them. */
   'unsupported.noWebusb':
-    'WebUSB no está disponible. Prueba Chrome en Android, o Chrome o Edge en el ordenador.',
+    'WebUSB no está disponible. Prueba Chrome en Android, o Chrome o Edge en un equipo de escritorio.',
   /** A notice: WebUSB needs a secure address. "HTTPS" and "localhost" are technical terms; "Chrome" and "Android" are names. */
   'unsupported.insecure':
     'El acceso USB requiere HTTPS o localhost. En Android, abre la página HTTPS en Chrome.',
