@@ -43,7 +43,15 @@ case $form in stock|A|B|D) ;; *) echo "form must be stock, A, B or D" >&2; exit 
 [ -x "$py" ] || { echo "no $py: python3 -m venv tools/bench/.venv && tools/bench/.venv/bin/pip install pylink-square pyusb" >&2; exit 2; }
 
 # The bench is shared: stop if another J-Link, switch or camera client runs.
-busy=$(pgrep -fl -i "jlink|seek-fps|usbcmd|switch.js|picotool" || true)
+# The J-Link DLL leaves JLinkGUIServerExe running for about 5 s after its user exits
+# (a previous run's probe), so wait up to 20 s for a match to clear before refusing.
+# Our own ancestors (a shell whose command line names this pattern) do not count.
+ancestors=" $(p=$$; while [ "${p:-1}" -gt 1 ]; do printf '%s ' "$p"; p=$(ps -o ppid= -p "$p" | tr -d ' '); done)"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    busy=$(pgrep -fl -i "jlink|seek-fps|usbcmd|switch.js|picotool" | awk -v a="$ancestors" 'index(a, " " $1 " ") == 0' || true)
+    [ -z "$busy" ] && break
+    sleep 2
+done
 if [ -n "$busy" ]; then echo "bench busy, not starting:" >&2; echo "$busy" >&2; exit 3; fi
 
 ts=$(date -u +%Y%m%dT%H%M%SZ)

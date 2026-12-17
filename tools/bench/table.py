@@ -37,6 +37,7 @@ def row(run: Path) -> list:
         f"{t37['per_second']}/s; {t37c}; max {t37['longest_without_ms']} ms",
         f"{len(S['shutter_events'])}",
         f"{ctr['jumps']} ({ctr['missed_pct_of_captures']} %)",
+        ", ".join(f"{k.split()[0] if not k.startswith('host') else 'read stall'} {v}" for k, v in ctr.get("jump_cause_hist", {}).items()) or "-",
         f"{probe.get('row_restarts_seen', '-')}",
         f"{cancels}",
         f"{len(S['stalls'])} / {len(S['read_timeouts'])}",
@@ -47,7 +48,7 @@ def row(run: Path) -> list:
 
 HEAD = ["run", "form", "in flight", "probe", "median picture interval / fps", "mean fps, no shutter",
         "mean fps, steady", "picture gaps (captures x n)", "type 37: rate; spacing (captures x n); longest gap",
-        "shutter events", "counter jumps (missed %)", "row restarts (probe)", "latch cancels",
+        "shutter events", "counter jumps (missed %)", "jump causes", "row restarts (probe)", "latch cancels",
         "stalls / timeouts", "capture ms (camera)", "pictures per s, median (min-max)"]
 
 

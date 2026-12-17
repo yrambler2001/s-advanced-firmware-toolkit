@@ -29,6 +29,7 @@ from collections import Counter
 from pathlib import Path
 
 PICTURE, REFERENCE = 3, 37
+GAP_MS = 25  # a chunk gap over this inside a frame is a host read stall (device pacing: ~10 ms)
 HERE = Path(__file__).resolve().parent
 
 
@@ -185,6 +186,16 @@ def analyze(run: Path, form: str) -> dict:
                           "probe": [{k: q[k] for k in ("row", "substep", "latch", "dispatch", "pending", "frame_valid", "cancel_count")}
                                     for q in near][:8],
                           "s_after_shutter": round((a["t"] - last_shutter_t) / 1e9, 2) if last_shutter_t else None})
+    for j in jumps:
+        # A host that stops reading for longer than ~3 line batches (4 buffers, a batch every
+        # ~4 ms) starves the capture: an empty record, pending_count 2, the next publish missed.
+        # A credit later than the blanking (~20 ms) misses a publish one capture on.
+        if j["prev_frame_max_chunk_gap_ms"] > GAP_MS:
+            j["cause"] = "host read stall in the previous frame"
+        elif j["host_credit_ms_after_prev"] > 15:
+            j["cause"] = "late credit"
+        else:
+            j["cause"] = "unexplained"
     steps = Counter(b["fc"] - a["fc"] for a, b in zip(W, W[1:]))
     missed = sum(j["excess"] for j in jumps)
     S["counter"] = {
@@ -192,6 +203,7 @@ def analyze(run: Path, form: str) -> dict:
         "jumps": len(jumps), "missed_captures": missed,
         "missed_pct_of_captures": round(100 * missed / fc_span, 3) if fc_span else None,
         "jump_hist_excess": dict(sorted(Counter(j["excess"] for j in jumps).items())),
+        "jump_cause_hist": dict(Counter(j["cause"] for j in jumps)),
         "jump_transition_hist": dict(Counter(j["transition"] for j in jumps)),
         "jump_loop_pos_hist": dict(sorted(Counter(j["loop_pos"] for j in jumps).items(), key=lambda kv: (kv[0] is None, kv[0] or 0))),
         "jumps_within_2s_of_shutter": sum(1 for j in jumps if j["s_after_shutter"] is not None and j["s_after_shutter"] <= 2),
@@ -206,7 +218,7 @@ def analyze(run: Path, form: str) -> dict:
     gaps = [f["gap_us"] * 1000 for f in W]
     S["host"] = {"in_flight": stream.get("in_flight", 1), "credit_after_last_byte_ms": stats_ms(turn),
                  "frame_transfer_ms": stats_ms(xfer), "max_chunk_gap_per_frame_ms": stats_ms(gaps),
-                 "frames_with_chunk_gap_over_8ms": sum(1 for g in gaps if g > 8e6)}
+                 f"frames_with_chunk_gap_over_{GAP_MS}ms": sum(1 for g in gaps if g > GAP_MS * 1e6)}
 
     # per-second totals (secondary)
     secs = Counter(int((W[i]["t"] - W[0]["t"]) // 1_000_000_000) for i in pics)
@@ -271,11 +283,11 @@ def text(S: dict) -> str:
          f"intervals spanning type 37: {S['intervals_spanning_type37']['intervals_ms'].get('count')}, median {S['intervals_spanning_type37']['intervals_ms'].get('median')} ms, captures {S['intervals_spanning_type37']['hist_captures']}",
          f"type 37: {t37['count']} ({t37['per_second']}/s), spacing ms median {t37['intervals_ms'].get('median')} min {t37['intervals_ms'].get('min')} max {t37['intervals_ms'].get('max')}, captures {t37['hist_captures']} (program {t37['expected_captures']}), longest without {t37['longest_without_ms']} ms",
          f"capture period: camera clock {c['camera_clock_median_ms']} ms ({c['capture_hz']} Hz), host clock {c['host_clock_ms']} ms; {c['captures']} captures",
-         f"counter: steps {ctr['steps_all_pairs']}; jumps beyond the program {ctr['jumps']} ({ctr['missed_captures']} captures, {ctr['missed_pct_of_captures']} %), excess hist {ctr['jump_hist_excess']}, transitions {ctr['jump_transition_hist']}, loop position {ctr['jump_loop_pos_hist']}, within 2 s of shutter {ctr['jumps_within_2s_of_shutter']}",
+         f"counter: steps {ctr['steps_all_pairs']}; jumps beyond the program {ctr['jumps']} ({ctr['missed_captures']} captures, {ctr['missed_pct_of_captures']} %), excess hist {ctr['jump_hist_excess']}, causes {ctr['jump_cause_hist']}, transitions {ctr['jump_transition_hist']}, loop position {ctr['jump_loop_pos_hist']}, within 2 s of shutter {ctr['jumps_within_2s_of_shutter']}",
          f"frames per capture {ctr['frames_per_capture']} (program, steady {ctr['expected_frames_per_capture_steady']})",
          f"stalls (>3x median, not shutter) {len(S['stalls'])}: " + "; ".join(f"{s['start_s']}s {s['length_ms']}ms cancel {s['probe_cancel_count']}" for s in S["stalls"][:10]),
          f"read timeouts {len(S['read_timeouts'])}; end {S['end_reason']}",
-         f"host: credit after last byte ms median {S['host']['credit_after_last_byte_ms'].get('median')} max {S['host']['credit_after_last_byte_ms'].get('max')}; transfer ms median {S['host']['frame_transfer_ms'].get('median')}; longest chunk gap per frame ms median {S['host']['max_chunk_gap_per_frame_ms'].get('median')} p99 {S['host']['max_chunk_gap_per_frame_ms'].get('p99')} max {S['host']['max_chunk_gap_per_frame_ms'].get('max')}, frames with a gap > 8 ms {S['host']['frames_with_chunk_gap_over_8ms']}",
+         f"host: credit after last byte ms median {S['host']['credit_after_last_byte_ms'].get('median')} max {S['host']['credit_after_last_byte_ms'].get('max')}; transfer ms median {S['host']['frame_transfer_ms'].get('median')}; longest chunk gap per frame ms median {S['host']['max_chunk_gap_per_frame_ms'].get('median')} p99 {S['host']['max_chunk_gap_per_frame_ms'].get('p99')} max {S['host']['max_chunk_gap_per_frame_ms'].get('max')}, frames with a gap > {GAP_MS} ms {S['host'][f'frames_with_chunk_gap_over_{GAP_MS}ms']}",
          f"per-second pictures (secondary): median {S['per_second_pictures']['median']} min {S['per_second_pictures']['min']} max {S['per_second_pictures']['max']}"]
     if "probe" in S:
         pr = S["probe"]

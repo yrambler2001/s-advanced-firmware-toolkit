@@ -87,3 +87,57 @@ and 18.
   captures are not armed, and the row restarts at substep 0.
 - **What the probe shows.** It catches this as `pending_count` 2, then 1, then 0, with the latch at 1:
   the credit was there.
+
+## Results, 2026-12-17
+
+The HT-201 ran 3.10.1.25 (stock flash `5e90e272`). Each form was in RAM only. Every run was 120 s
+with the camera still, in IP mode 8, on a Mac (Python host). "If" is the number of bulk INs in flight.
+
+| form | if | probe | median interval -> fps | mean fps, no shutter | picture gaps (captures x n) | type 37 per s; spacing (captures x n); longest gap | counter jumps (missed %) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| stock | 4 | on | 143.49 ms -> **6.97** | 6.91 | 2x711 3x4 4x3 5x1 10x19 | 1.74; 8x196, 9-12x7; 864 ms | 8 (0.73 %) |
+| stock | 4 | off | 143.49 ms -> **6.97** | 6.92 | 2x714 3x1 4x5 10x19 | 1.73; 8x197, 9-10x6; 717 ms | 6 (0.67 %) |
+| A | 4 | on | 71.99 ms -> **13.89** | 10.99 | 1x857 **2x269** 3-5x16 10-12x19 | 2.63; 5x272, 6-10x14; 721 ms | 21 (2.13 %) |
+| B | 4 | on | 71.78 ms -> **13.93** | 12.25 | 1x1104 2x167 3-4x4 10x19 | 1.73; 8x195, 9-11x8; 789 ms | 8 (0.67 %) |
+| D | 4 | on | 71.76 ms -> **13.94** | 13.04 | 1x1278 2x78 3-4x8 10x18 | 0.93; 16x80, **18-26x10**; 1865 ms | 14 (1.40 %) |
+| D | 16 | on | 71.77 ms -> **13.93** | 13.15 | 1x1288 2x78 3x2 10-11x19 | 0.95; 16x85, 17-23x7; 1650 ms | 9 (0.55 %) |
+| stock | 1 | on | 143.50 ms -> **6.97** | 6.75 | 2x675 4x23 10-13x19 | 1.69; 8x171, 9-12x26; 861 ms | 26 (3.04 %) |
+| stock | 1 | off | 143.50 ms -> **6.97** | 6.73 | 2x671 3-4x26 10-13x19 | 1.68; 8x173, 10-14x24; 1004 ms | 27 (3.23 %) |
+| A | 1 | on | 72.34 ms -> **13.82** | 10.82 | 1x834 2x253 3-5x28 10-13x19 | 2.57; 5x253, 6-11x29; 787 ms | 34 (3.84 %) |
+| D | 1 | on | 71.76 ms -> **13.94** | 12.58 | 1x1208 2x67 3-4x36 10-14x18 | 0.87; 16x51, **17-27x33**; 1941 ms | 41 (4.87 %) |
+| stock again | 4 | on | 143.49 ms -> **6.97** | 6.90 | 2x711 3-6x7 10-11x19 | 1.74; 8x195, 9-11x8; 811 ms | 8 (0.79 %) |
+
+**What held in every run:**
+
+- **The capture period.** The camera clock gave 71.737 ms per capture (13.94 Hz). The emulator
+  gives 56.56 ms (17.68 Hz).
+- **The flat-field.** About every 5 s it took 10 captures (718 ms), with frame types
+  37, 6, 1, 39, 37. There were 18 to 19 flat-fields per 120 s.
+- **The latch cancel count** stayed 0. There were no read timeouts, and the stream never stopped.
+- **The probe never halted the core.** With the probe off, the run gave the same median and the same
+  jump count.
+
+**What the runs show:**
+
+- **Why stock reads about 7 fps.** Stock publishes a picture every 2 captures, and the real capture
+  is 71.7 ms, not the emulator's 56.6 ms: 2 x 71.7 ms = 143.5 ms, or 6.97 fps.
+- **Why A's readout jumps.** One picture interval in four spans the type-37 frame and is 2 captures
+  (143.5 ms). The other three are 1 capture (71.8 ms). A per-interval readout therefore swings
+  between 13.9 and 7.0 fps.
+- **B and D are steadier.** The 2-capture gap comes once per 8 captures in B and once per 16 in D.
+- **Why counter jumps happen.** Each jump is a publish the firmware did not arm, followed by a row
+  restart. The probe sees `pending_count` 2, then 1, then 0, with the latch at 1 (the credit was
+  there): 24 of 26, 28 of 34 and 37 of 41 jumps with 1 in flight. The cause is the host. Most jumps
+  follow a frame during which the host stopped reading for 25 to 55 ms, which starved the 4 line
+  buffers. A credit later than the ~20 ms blanking also loses a 1-capture publish.
+- **D's caveat is real on a host.** A row restart stretches D's 16-capture loop. With 1 in flight, 33
+  of 84 loops were stretched, and type 37 came 0.87 per second with gaps up to 1.94 s. With a host
+  that queues the whole frame, 7 of 92 loops were stretched (0.95 per second, up to 1.65 s).
+
+**The website's seek-fps checker on the same camera, as a cross-check.** It reads one bulk IN at a
+time and processes each frame in JavaScript before it sends the next credit. Over 5 s each run:
+
+- Stock: per-second medians 5.0 to 6.9 fps. It received 35 frames, where the table gives about 43.6:
+  about 80 %.
+- D: per-second medians 11.0 to 13.7 fps. It received 48 frames, where a capture rate of 13.94
+  gives 69.7: about 69 %.
