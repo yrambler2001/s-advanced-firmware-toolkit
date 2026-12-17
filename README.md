@@ -32,6 +32,19 @@ reconnect to the app (`cafe:4111`). Only one USB client can connect at a time.
 For an offline page, run `npm run build` and open `dist/app.html`. Deploy
 `dist/web/` over HTTPS for a hosted console.
 
+The console is in English, Čeština, Deutsch, Eesti, Español, Français,
+Italiano, Latviešu, Lietuvių, Magyar, Polski, Português (European), Română,
+Slovenčina, Slovenščina, Srpski, Български, Русский, Українська and 简体中文.
+It opens in your browser's language, or in English when the console does not
+have it. The language switch next to **Connection guide** picks another one,
+and this browser remembers it. To link to one language, add `?lang=` and the
+language's code (`en`, `cs`, `de`, `et`, `es`, `fr`, `it`, `lv`, `lt`, `hu`,
+`pl`, `pt`, `ro`, `sk`, `sl`, `sr`, `bg`, `ru`, `uk` or `zh-Hans`):
+`https://yrambler2001.github.io/s-advanced-firmware-toolkit/?lang=de` opens
+the console in German. The CLI, the USB console log and the board's replies
+stay in English. [host/browser/i18n/README.md](host/browser/i18n/README.md)
+explains how the translations work and how to add a language.
+
 ## Use the CLI
 
 ```sh
