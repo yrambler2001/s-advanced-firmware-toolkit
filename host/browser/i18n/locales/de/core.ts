@@ -31,7 +31,7 @@
  *   (`{status}`) and a command (`{command}`).
  * - Still English inside a translated sentence: `{error}` when the failure is
  *   a browser or USB stack message (the browser's own text), and what the
- *   device replied (the page shows the device's `error: …` replies as they
+ *   device replied (the page shows the device's `error: …` replies as they
  *   are, with no key here).
  * - Capitals: keep the English's. A template that starts lower case is said
  *   inside another sentence; one that starts upper case stands alone.
@@ -57,7 +57,7 @@ export default {
    * The user typed an address into the console (`read`, `crc`, `write`): flash is 4 MiB in 64 KiB blocks, so only multiples of 0x10000 are valid. Keep the hex values and "KiB" follows the units rule (KB).
    */
   'flash.address.range':
-    'Verwenden Sie einen auf 64 KB ausgerichteten Offset von 0x000000 bis 0x3f0000 oder die zugehörige Flash-Adresse.',
+    'Verwenden Sie einen auf 64 KB ausgerichteten Offset von 0x000000 bis 0x3f0000 oder die zugehörige Flash-Adresse.',
   'flash.crcReply': 'Unerwartete Flash-CRC-Antwort.',
   'flash.mapUnexpected': 'Unerwartete Flash-Map.',
   'flash.mapInvalid': 'Ungültige Flash-Map.',
@@ -79,11 +79,11 @@ export default {
   'image.encodedExpected': 'Ein kodiertes Image oder ein vollständiger 64-KB-Block wurde erwartet.',
   'image.destination': 'Wählen Sie ein Schreibziel.',
   'image.backupRequired': 'Zum Schreiben eines Images ist eine Sicherung nötig.',
-  'image.fileSize': 'Wählen Sie eine Datei mit 1 bis 65.536 Bytes.',
+  'image.fileSize': 'Wählen Sie eine Datei mit 1 bis 65.536 Bytes.',
   'image.format': 'Wählen Sie ein Eingabeformat.',
   'image.type': 'Wählen Sie einen Image-Typ.',
-  'image.encodeSize': 'Wählen Sie ein Image mit 1 bis 65.024 Bytes.',
-  'image.variantSize': 'Variante {variant} erfordert genau {size} Bytes.',
+  'image.encodeSize': 'Wählen Sie ein Image mit 1 bis 65.024 Bytes.',
+  'image.variantSize': 'Variante {variant} erfordert genau {size} Bytes.',
 
   /* ---- usb: the USB stack and the shape of a reply (transport.ts, session.ts) ---- */
   'usb.disconnected': 'USB-Gerät getrennt.',
@@ -98,15 +98,15 @@ export default {
   /** `{status}` is the WebUSB transfer status ("stall", "babble"): it stays English. */
   'usb.readFailed': 'USB-Lesen fehlgeschlagen: {status}.',
   'usb.uploadCancelled': 'USB-Upload abgebrochen.',
-  'usb.writeFailed': 'USB-Schreiben fehlgeschlagen: {written} von {length} Bytes ({status}).',
+  'usb.writeFailed': 'USB-Schreiben fehlgeschlagen: {written} von {length} Bytes ({status}).',
   /** `{command}` is the command typed to the device ("read 14030000"): it stays English. */
-  'usb.readTimeout': 'Zeitüberschreitung bei {command} nach {received} von {size} Bytes.',
+  'usb.readTimeout': 'Zeitüberschreitung bei {command} nach {received} von {size} Bytes.',
 
   /* ---- command and download (session.ts) ---- */
   'command.singleLine': 'Verwenden Sie eine einzelne Zeile mit höchstens 127 UTF-8-Bytes.',
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
-    'Übertragungs-CRC32 fehlt. Aktualisieren Sie die App auf dem Gerät auf 0.5 oder neuer.',
+    'Übertragungs-CRC32 fehlt. Aktualisieren Sie die App auf dem Gerät auf Version 0.5 oder neuer.',
   'download.header': 'Unerwartete Download-Größe oder unerwarteter CRC32-Header.',
   'download.crcAt': 'CRC-Abweichung bei 0x{addr}.',
   'download.crcFor': 'CRC-Abweichung bei {command}.',
@@ -115,7 +115,7 @@ export default {
   'upload.size': 'Unerwartete Upload-Größe.',
 
   /* ---- write: one 64 KiB block (app.ts) ---- */
-  'write.fileSize': 'Wählen Sie eine Datei mit genau 65.536 Bytes.',
+  'write.fileSize': 'Wählen Sie eine Datei mit genau 65.536 Bytes.',
   /** The block the app is running from is never written. */
   'write.activeReadOnly': 'Der Block der laufenden App ist schreibgeschützt.',
   'write.incomplete': 'Unvollständiger Flash-Block.',
@@ -136,7 +136,7 @@ export default {
   'write.bootLayout': 'Unerwartetes Layout der Boot-Kette. Schreiben abgebrochen.',
 
   /* ---- restore: the whole flash (app.ts) ---- */
-  'restore.fileSize': 'Wählen Sie ein rohes Flash-Image mit genau 4 MB (4.194.304 Bytes).',
+  'restore.fileSize': 'Wählen Sie ein rohes Flash-Image mit genau 4 MB (4.194.304 Bytes).',
   'restore.incomplete': 'Unvollständiges Flash-Image.',
   'restore.bootLayout': 'Unerwartetes Layout der Boot-Kette.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */
@@ -174,8 +174,8 @@ export default {
   'progress.readingBlock': 'Block {number} von {total} wird gelesen · 0x{addr}',
   'progress.writingBlock': 'Block {number} von {total} wird geschrieben · 0x{addr}',
   /** `{target}` is the image target inside a sentence ("firmware 1", "main bootloader"). */
-  'progress.decoding': 'Dekodiere {target:acc} …',
-  'progress.decodingSettings': 'Dekodiere Einstellungen …',
+  'progress.decoding': '{target:nom} wird dekodiert …',
+  'progress.decodingSettings': 'Einstellungen werden dekodiert …',
 
   /* ---- result: how a run ends, and the parts of a quick read that failed ---- */
   'result.cancelled': 'Abgebrochen. Keine Blöcke geschrieben.',

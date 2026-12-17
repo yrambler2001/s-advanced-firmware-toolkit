@@ -15,20 +15,20 @@ export default {
   /**
    * Label of the variant choice. "Key B (slot 2)": the settings are encoded with Key B, kept in key slot 2 (a KEY slot, not a firmware slot). Keep "B" and "2".
    */
-  'variant.label': 'Einstellungsvariante · Schlüssel B (Platz 2)',
+  'variant.label': 'Einstellungsvariante · Schlüssel B (Schlüsselplatz 2)',
   /** An option. `{variant}` is 1 or 2; `{size}` the size in bytes (the unit follows your language: README, Units). */
-  'variant.option': 'Variante {variant} · {size} B',
+  'variant.option': 'Variante {variant} · {size} B',
   /** A line under the choice. `{offset}` is a hex flash offset and `{addr}` the CPU address of the same place: keep both. */
   location: 'Flash-Offset 0x{offset} · CPU-Adresse 0x{addr}',
   /** Button: downloads the settings as raw and firmware-processed files. A verb. Named word for word in `read.detail` (`{read}`). Length-sensitive. */
   'read.button': 'Einstellungen lesen',
   /** The result line after Identify or a full read (also logged in English). `{variant}` is 1 or 2 and `{size}` a number of bytes. */
-  'result.detected': 'Variante {variant} erkannt · {size} B im Flash.',
+  'result.detected': 'Variante {variant} erkannt · {size} B im Flash.',
   /**
    * The text under the buttons. `{identify}` and `{read}` are the buttons' own words, already in your language: quote them word for word. "raw" and "firmware-processed" are the two files that are saved.
    */
   'read.detail':
-    '„{identify}“ wählt die Variante anhand des Flash aus. „{read}“ lädt Roh- und firmwareverarbeitete Dateien getrennt herunter. Erlauben Sie mehrere Downloads, falls Sie dazu aufgefordert werden.',
+    '„{identify}“ wählt die Variante anhand des Flash-Speichers aus. „{read}“ lädt Roh- und firmwareverarbeitete Dateien getrennt herunter. Erlauben Sie mehrere Downloads, falls Sie dazu aufgefordert werden.',
 
   /** Label of the file input: the file to encode into a settings block. */
   'encode.label': 'Einstellungen kodieren',

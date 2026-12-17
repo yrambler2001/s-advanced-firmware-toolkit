@@ -13,7 +13,7 @@ import type { Translation } from '../../types';
 export default {
   /* ---- read all ---- */
   /** Button: reads the whole flash into one file. Length-sensitive. */
-  'readAll.button': 'Gesamten Flash lesen (4 MB)',
+  'readAll.button': 'Gesamten Flash lesen (4 MB)',
   /** The text under the button. "CRC-checked": each block is verified with its checksum. */
   'readAll.detail': 'Alle 64 Blöcke, auch die laufende App, als eine CRC-geprüfte Datei speichern.',
 
@@ -26,7 +26,7 @@ export default {
   'restore.detail':
     'Überspringt die laufende App und übereinstimmende Blöcke. Alles andere, auch Einstellungen und Boot-Blöcke, kann ersetzt werden. Verwenden Sie eine Sicherung von diesem Gerät.',
   /** Button: starts the restore (it compares first, then asks). Length-sensitive. */
-  'restore.submit': 'Gesamten Flash schreiben (4 MB)',
+  'restore.submit': 'Gesamten Flash schreiben (4 MB)',
   /** A status line while the comparison is finished and the confirm dialog is waiting. */
   'restore.compared': 'Vergleich abgeschlossen. Warten auf Bestätigung.',
   /** A status line after the restore stopped on an error shown in the notice. */
@@ -47,7 +47,7 @@ export default {
    * `{addresses}` is a list of hex addresses, already joined in your language. "USB recovery" is the way back over USB; "J-Link" a hardware programmer: keep the name.
    */
   'restore.bootConfirm':
-    'Zusätzlich wird ersetzt: {addresses}. Ein fehlerhaftes Image oder ein unterbrochenes Schreiben kann die USB-Wiederherstellung deaktivieren und J-Link erforderlich machen.',
+    'Zusätzlich wird ersetzt: {addresses}. Ein fehlerhaftes Image oder ein unterbrochenes Schreiben kann die USB-Recovery deaktivieren und J-Link erforderlich machen.',
 
   /* ---- one block ---- */
   /**
@@ -73,7 +73,7 @@ export default {
   'replace.label': 'Gesamten Block ersetzen',
   /** The comma in "65,536" is the English thousands separator: use your language's. */
   'replace.detail':
-    'Erfordert genau 65.536 Bytes. Lassen Sie die Stromversorgung angeschlossen, bis die Prüfung abgeschlossen ist.',
+    'Erfordert genau 65.536 Bytes. Lassen Sie die Stromversorgung angeschlossen, bis die Prüfung abgeschlossen ist.',
   /** Button: reviews the write (opens the confirm dialog; nothing is written yet). Length-sensitive. */
   'replace.submit': 'Schreiben prüfen',
   /** The confirm dialog's heading and confirm button. Length-sensitive. */
@@ -82,5 +82,5 @@ export default {
    * The confirm dialog's text. `{block}` is the chosen option's text as the block list shows it (hex offset and address, perhaps with a name): keep it as it is. `{file}` the file's name, `{crc}` a checksum.
    */
   'replace.confirm':
-    '{block} löschen und alle 65.536 Bytes durch „{file}“ (CRC {crc}) ersetzen. Vor dem Schreiben wird eine Sicherung des aktuellen Blocks heruntergeladen. Lassen Sie die Stromversorgung angeschlossen.',
+    '{block} wird gelöscht und alle 65.536 Bytes werden durch „{file}“ (CRC {crc}) ersetzt. Vor dem Schreiben wird eine Sicherung des aktuellen Blocks heruntergeladen. Lassen Sie die Stromversorgung angeschlossen.',
 } as const satisfies Translation<'flash', 'de'>;

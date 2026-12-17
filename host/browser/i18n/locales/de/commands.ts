@@ -32,7 +32,7 @@ export default {
    * The text under the Read button. "ZIP" is a file format. "4 MiB" is the flash size (write MB in your language, README: Units). "Firmware", "main bootloader" and "settings" are image targets: `common:target.*`. "auto-detected" refers to the settings variant.
    */
   'quick.readDetail':
-    'Lädt eine ZIP-Datei mit Zeitstempel herunter: das ursprüngliche 4-MB-Flash-Abbild sowie die dekodierte Firmware, den Haupt-Bootloader und die automatisch erkannten Einstellungen.',
+    'Lädt eine ZIP-Datei mit Zeitstempel herunter: das ursprüngliche 4-MB-Flash-Image sowie die dekodierte Firmware, den Haupt-Bootloader und die automatisch erkannten Einstellungen.',
 
   /** Heading of the group of device actions (the two below). */
   'actions.title': 'Geräteaktionen',

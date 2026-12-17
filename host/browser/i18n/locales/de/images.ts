@@ -38,7 +38,7 @@ export default {
    * The confirm dialog's text (the question). `{source}`, `{addr}` are hex addresses and `{crc}` a checksum: keep them. A "jump stub" is the small piece of code in the backed-up bootloader's place that starts the installed app; "the original factory bootloader backup" is what would be replaced.
    */
   'backup.confirm':
-    'Alle 64 KB von 0x{source} nach 0x{addr} kopieren (CRC {crc})? Dabei wird möglicherweise die ursprüngliche Werks-Sicherung des Bootloaders durch einen Jump-Stub ersetzt. Die bisherige Sicherung wird vor dem Schreiben heruntergeladen. Lassen Sie die Stromversorgung angeschlossen.',
+    'Alle 64 KB von 0x{source} nach 0x{addr} kopieren (CRC {crc})? Dabei wird möglicherweise die ursprüngliche Werks-Sicherung des Bootloaders durch einen Jump-Stub ersetzt. Die bisherige Sicherung wird vor dem Schreiben heruntergeladen. Lassen Sie die Stromversorgung angeschlossen.',
 
   /* ---- encode ---- */
   /** Label of the choice list: what kind of image to encode. */
@@ -46,15 +46,15 @@ export default {
   /**
    * An option: a firmware image encoded with Key A, kept in key slot 1 (the number in brackets is the KEY slot). Translate "Firmware" and "Key" ("slot" as a key slot); keep "A" and "1". Length-sensitive: an option in a narrow list.
    */
-  'encode.firmware': 'Firmware · Schlüssel A (Platz 1)',
+  'encode.firmware': 'Firmware · Schlüssel A (Schlüsselplatz 1)',
   /** An option: a firmware update image, encoded with Key B, kept in key slot 2. Same rules as the one above. Length-sensitive. */
-  'encode.update': 'Firmware-Update · Schlüssel B (Platz 2)',
+  'encode.update': 'Firmware-Update · Schlüssel B (Schlüsselplatz 2)',
   /** An option: a bootloader image encoded with Key A (key slot 1). Same rules. Length-sensitive. */
-  'encode.bootloader': 'Bootloader · Schlüssel A (Platz 1)',
+  'encode.bootloader': 'Bootloader · Schlüssel A (Schlüsselplatz 1)',
   /** Not visible: the screen-reader name of the file input. A plaintext image is a readable, not yet encoded, image file. */
   'encode.file': 'Klartext-Image',
   /** Text under the file input: the allowed file size, 1 to 65,024 bytes (the comma is the English thousands separator: use your language's). */
-  'encode.detail': 'Wählen Sie eine Klartextdatei mit 1–65.024 Bytes.',
+  'encode.detail': 'Wählen Sie eine Klartextdatei mit 1–65.024 Bytes.',
   /** Button. A verb: turns the chosen plaintext file into an encoded image and downloads it. */
   'encode.submit': 'Image kodieren',
 
@@ -83,7 +83,7 @@ export default {
    * `{main}` and `{backedUp}` are the two bootloader targets' labels, already in your language; each starts its sentence in English, so give them the nominative. "USB recovery" is the way back into the bootloader over USB.
    */
   'write.detail':
-    'Das Schreiben auf {main:acc} ersetzt den aktiven Boot-Block. Ein fehlerhaftes Schreiben kann die USB-Wiederherstellung deaktivieren. Das Schreiben auf {backedUp:acc} ersetzt nur die Sicherung. Verwenden Sie Dateien für dieses Gerät und dieses Ziel, keine Firmware-Updates.',
+    'Das Schreiben auf {main:acc} ersetzt den aktiven Boot-Block. Ein fehlerhaftes Schreiben kann die USB-Recovery deaktivieren. Das Schreiben auf {backedUp:acc} ersetzt nur die Sicherung. Verwenden Sie Dateien für dieses Gerät und dieses Ziel, keine Firmware-Updates.',
   /** Button: reviews the write (it opens the confirm dialog; nothing is written yet). Length-sensitive. */
   'write.submit': 'Image-Schreiben prüfen',
   /**
@@ -112,5 +112,5 @@ export default {
    * `{addr}` is a hex address. "The active boot chain" is the blocks the device starts through; "USB recovery" the way back over USB; "J-Link" a hardware programmer: keep the name.
    */
   'boot.detail':
-    '0x{addr} gehört zur aktiven Boot-Kette. Ein fehlerhaftes Schreiben kann die USB-Wiederherstellung deaktivieren und J-Link erforderlich machen.',
+    '0x{addr} gehört zur aktiven Boot-Kette. Ein fehlerhaftes Schreiben kann die USB-Recovery deaktivieren und J-Link erforderlich machen.',
 } as const satisfies Translation<'images', 'de'>;

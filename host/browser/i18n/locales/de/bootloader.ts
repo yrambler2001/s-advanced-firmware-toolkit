@@ -22,7 +22,7 @@ export default {
    */
   'status.app': 'Die App läuft. Mit „{commands}“ → „{reset}“ kehren Sie zum Bootloader zurück.',
   /** `LPC4330 bootloader` is the name the device picker shows: keep it as it is. */
-  'status.none': 'Wählen Sie nach einem Reset LPC4330 bootloader in der Geräteauswahl.',
+  'status.none': 'Wählen Sie nach einem Reset „LPC4330 bootloader“ in der Geräteauswahl.',
   /** Button: connects the USB bootloader only (the bootloader appears in the browser's device picker). Length-sensitive. */
   connect: 'Bootloader verbinden',
 
