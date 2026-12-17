@@ -17,7 +17,7 @@ export default {
   /**
    * Button: reads the firmware image; the hex address of Firmware 1 follows the label in a `code` tag. Length-sensitive: it shares a row with the two other read buttons on a phone.
    */
-  'read.firmware': 'Nolasīt aparātprogrammatūru',
+  'read.firmware': 'Nolasīt firmware',
   /**
    * Button, like `read.firmware`: `{target}` is the main bootloader or the backed-up bootloader in its sentence form ("main bootloader"), already in your language; give it the case a verb "read" takes. Length-sensitive.
    */

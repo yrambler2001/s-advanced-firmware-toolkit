@@ -37,13 +37,13 @@ export default {
   /** Heading of the group of device actions (the two below). */
   'actions.title': 'Ierīces darbības',
   /** Button, and the confirm dialog's heading and confirm button: starts the installed firmware from the app. Length-sensitive. */
-  'quick.bootFirmware': 'Sāknēt programmaparatūru',
+  'quick.bootFirmware': 'Sāknēt firmware',
   /**
    * Button, and named word for word inside sentences (`{reset}` in the Bootloader tab): resets the device so it returns to the USB bootloader. Length-sensitive.
    */
   'quick.reset': 'Atiestatīt',
   /** The text of the confirm dialog for `quick.bootFirmware`. */
-  'action.bootFirmware.detail': 'Tas atvienos lietotni un palaidīs instalēto programmaparatūru.',
+  'action.bootFirmware.detail': 'Tas atvienos lietotni un palaidīs instalēto firmware.',
   /** The confirm dialog's heading (with a question mark added) and its confirm button for Reset. Imperative; length-sensitive. */
   'action.reset.title': 'Atiestatīt ierīci',
   /** The text of the confirm dialog for Reset: "the board" is the device; "the bootloader" is its USB bootloader mode. */
