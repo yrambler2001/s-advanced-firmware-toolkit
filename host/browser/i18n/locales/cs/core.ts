@@ -124,7 +124,7 @@ export default {
   'write.notReady': 'Před odesláním do flash se očekával stav „připraven“.',
   'write.notAcknowledged': 'Neočekávané potvrzení zápisu.',
   'write.uploadCrc':
-    '0x{addr}: neshoda CRC odesílání před smazáním. Potvrďte znovu a zkuste to znovu.',
+    '0x{addr}: neshoda CRC odesílání před smazáním. Pro nový pokus potvrďte znovu.',
   /**
    * The device did not confirm a write; `{error}` is the reason (a sentence of this namespace, or the browser's own English text). The hex values and CRC stay.
    */
@@ -156,7 +156,7 @@ export default {
   'patch.changedBeforeBackup': 'Firmware se změnil před zálohou. Rozpoznejte ho znovu.',
   'patch.changedDuringConfirm': 'Firmware se změnil během potvrzování. Rozpoznejte ho znovu.',
   'patch.verifyFailed':
-    'Ověření firmwaru na 0x{addr} selhalo. Zkontrolujte blok a zkuste to znovu.',
+    'Ověření firmwaru na 0x{addr} selhalo. Před dalším pokusem zkontrolujte blok.',
 
   /* ---- settings ---- */
   'settings.empty': 'Blok nastavení je prázdný. Varianta zůstala beze změny.',

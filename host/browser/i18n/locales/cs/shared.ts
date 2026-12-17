@@ -52,5 +52,5 @@ export default {
    * `{file}` is the downloaded backup's file name: keep it. "Cancel" is the dialog's Cancel button (common:cancel): quote it word for word if you name it.
    */
   'backup.detail':
-    'Zkontrolujte, že se soubor „{file}“ dostahoval. Pokud byla záloha zablokována nebo se neuložila, zápis zrušte.',
+    'Zkontrolujte, zda se stahování souboru „{file}“ dokončilo. Pokud byla záloha zablokována nebo se neuložila, zápis zrušte.',
 } as const satisfies Translation<'shared', 'cs'>;
