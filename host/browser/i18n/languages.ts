@@ -93,12 +93,12 @@ export const LANGUAGES: readonly LanguageEntry[] = [
   { code: 'sk', name: 'Slovenčina', load: () => import('./locales/sk').then((m) => m.default) },
   { code: 'sl', name: 'Slovenščina', load: () => import('./locales/sl').then((m) => m.default) },
   /* Serbian in Latin script (gajica), the ekavian standard: `sr-Latn`; `sr-Cyrl` browsers match it by the primary subtag. */
-  // {
-  //   code: 'sr',
-  //   htmlLang: 'sr-Latn',
-  //   name: 'Srpski',
-  //   load: () => import('./locales/sr').then((m) => m.default),
-  // },
+  {
+    code: 'sr',
+    htmlLang: 'sr-Latn',
+    name: 'Srpski',
+    load: () => import('./locales/sr').then((m) => m.default),
+  },
   // { code: 'bg', name: 'Български', load: () => import('./locales/bg').then((m) => m.default) },
   { code: 'ru', name: 'Русский', load: () => import('./locales/ru').then((m) => m.default) },
   { code: 'uk', name: 'Українська', load: () => import('./locales/uk').then((m) => m.default) },
