@@ -79,6 +79,10 @@ const STAYS_ENGLISH: readonly { readonly pattern: RegExp; readonly why: string }
     why: 'names of technologies and programs',
   },
   {
+    pattern: /\bUnexpected command: [\w-]+/g,
+    why: "what the mock board throws for a command it does not serve: an error with no code shows as it is (README, 'What stays English')",
+  },
+  {
     pattern: /\berror: [a-z]+(?: [a-z]+)*/g,
     why: 'what the device itself replies (`error: image validation 0x…`) shows as it is inside a translated sentence',
   },
@@ -637,6 +641,27 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
         ),
       );
     }
+    expectNone();
+  });
+
+  it('a read that stops, and an error with no code, show their line and the error as it is', async () => {
+    const { shared } = await open();
+    await connect();
+    spies.push(
+      vi
+        .spyOn(shared.App11.prototype, 'readSnapshot')
+        .mockRejectedValue(new shared.DeviceError(shared.ERROR_WORDS.usbTimeout())),
+    );
+    await command('read');
+    await idle();
+    expect(element('#read-progress').textContent).toBe(pseudoText(en.commands['read.stopped']));
+    audit('read stopped');
+    spies.pop()?.mockRestore();
+    /* The mock board throws for a command it does not serve: no code, so the notice is that text. */
+    await press('[data-command="uptime"]');
+    await idle();
+    expect(element('#notice').textContent).toBe('Unexpected command: uptime');
+    audit('error with no code');
     expectNone();
   });
 
