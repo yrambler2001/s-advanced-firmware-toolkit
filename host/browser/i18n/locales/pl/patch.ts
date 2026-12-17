@@ -36,7 +36,7 @@ export default {
   /** A patch row's state: the installed firmware is the original. A label (an adjective). */
   'row.stock': 'Oryginalny',
   /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
-  'row.temperature': '1 klatka na {every} (co {seconds} s) służy do pomiaru temperatury; oryginalny firmware: 1 na {stockEvery} ({stockSeconds} s).',
+  'row.temperature': '1 klatka na {every} (co {seconds} s) służy do pomiaru temperatury i nie jest wyświetlana; oryginalny firmware: 1 na {stockEvery} ({stockSeconds} s).',
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
   'patch.button': 'Załataj',
   /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */

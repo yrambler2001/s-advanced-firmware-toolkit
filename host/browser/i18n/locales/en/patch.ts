@@ -35,8 +35,8 @@ export default {
   'row.patched': 'Patched',
   /** A patch row's state: the installed firmware is the original. A label (an adjective). */
   'row.stock': 'Stock',
-  /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
-  'row.temperature': '1 frame in {every} ({seconds} s apart) is used to measure temperature; stock: 1 in {stockEvery} ({stockSeconds} s).',
+  /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with; that frame is not a picture and is not shown. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
+  'row.temperature': '1 frame in {every} ({seconds} s apart) is used to measure temperature and is not shown on screen; stock: 1 in {stockEvery} ({stockSeconds} s).',
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
   'patch.button': 'Patch',
   /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */

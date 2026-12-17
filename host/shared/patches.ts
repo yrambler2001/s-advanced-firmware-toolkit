@@ -27,7 +27,7 @@ export function temperatureText(patch: Patch) {
     if (!patch.temperatureFrameEvery || !patch.temperatureFrameSeconds) return "";
     const stock = patch.stockTemperatureFrameEvery && patch.stockTemperatureFrameSeconds
         ? `; stock: 1 in ${patch.stockTemperatureFrameEvery} (${patch.stockTemperatureFrameSeconds.toFixed(2)} s)` : "";
-    return `1 frame in ${patch.temperatureFrameEvery} (${patch.temperatureFrameSeconds.toFixed(2)} s apart) is used to measure temperature${stock}.`;
+    return `1 frame in ${patch.temperatureFrameEvery} (${patch.temperatureFrameSeconds.toFixed(2)} s apart) is used to measure temperature and is not shown on screen${stock}.`;
 }
 
 export type FirmwareIdentification = { digest: string; length: number } & (
