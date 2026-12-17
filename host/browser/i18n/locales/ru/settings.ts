@@ -41,7 +41,7 @@ export default {
   /** Heading of the write form for settings. */
   'write.heading': 'Запись настроек',
   /** Not visible: the screen-reader name of the format choice. */
-  'write.formatLabel': 'Формат входных настроек',
+  'write.formatLabel': 'Формат входных данных настроек',
   /** An option: the file holds decoded pages, which the connected device encodes before writing. */
   'write.plaintext': 'Декодированные страницы · закодировать на этом устройстве',
   /** An option: the file is an already encoded 64 KiB settings block. */
