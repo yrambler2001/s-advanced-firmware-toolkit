@@ -1,0 +1,81 @@
+{
+  "comment": "Seek Compact PRO FF 4.18.2.0, native frame program (no RAM forms). Runs as a flat copy at 0x10000000 (code and data). Addresses: FW-V1 targets/compact_pro_ff_18hz_4_18_2_0 (image_layout.ld, linker_aliases.ld, src/stubs.c, include/fw_globals.h) and docs/TELEMETRY_ROWS_4_18.md.",
+  "firmware": "4.18.2.0-FF",
+  "length": 44808,
+  "base": "0x10000000",
+  "boot": "direct",
+  "stockSha256": "48f0ebfd3f55d1dc4aee16f693eedd11c2d5cbbe88f4ca200a90c8ea1b19e735",
+  "rowTable": {
+    "offset": "0xA228",
+    "rowBytes": 54,
+    "rows": 28
+  },
+  "guards": [],
+  "forms": {
+    "stock": {
+      "description": "4.18.2.0 as shipped: mode-8 row 20 (count 1, loops to itself) publishes a type-3 picture on every capture; no type-0x25 frame; flat-field detour 20-21-12-14-18-19-20",
+      "sha256": "48f0ebfd3f55d1dc4aee16f693eedd11c2d5cbbe88f4ca200a90c8ea1b19e735",
+      "capturesPerLoop": 1,
+      "picturesPerLoop": 1,
+      "type37PerLoop": 0,
+      "pictureStep": 1,
+      "edits": []
+    }
+  },
+  "probe_fields": {
+    "comment": "name: [address, bytes]. 4.18 has no pending_count, frame_valid or cmd_ImageData cancel cells; flags14 carries the error/busy bits.",
+    "sgpio_fc": [
+      "0x1000C310",
+      4
+    ],
+    "row": [
+      "0x1000AF46",
+      1
+    ],
+    "substep": [
+      "0x1000AF45",
+      1
+    ],
+    "flags14": [
+      "0x1000AF44",
+      2
+    ],
+    "dispatch": [
+      "0x1000AF48",
+      1
+    ],
+    "profile_state": [
+      "0x1000AF40",
+      4
+    ],
+    "state_fc": [
+      "0x1000AF4C",
+      4
+    ],
+    "interval_index": [
+      "0x1000AF50",
+      1
+    ],
+    "interval_count": [
+      "0x1000AF52",
+      2
+    ],
+    "latch": [
+      "0x1000C724",
+      4
+    ],
+    "ip_mode": [
+      "0x1000CC1C",
+      2
+    ],
+    "w18": [
+      "0x1000CBAC",
+      2
+    ],
+    "w1a": [
+      "0x1000CBAE",
+      2
+    ]
+  },
+  "probe": {}
+}

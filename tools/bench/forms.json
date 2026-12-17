@@ -16,7 +16,8 @@
       "capturesPerLoop": 8,
       "picturesPerLoop": 4,
       "edits": [],
-      "type37PerLoop": 1
+      "type37PerLoop": 1,
+      "pictureStep": 2
     },
     "A": {
       "description": "Form A (patch-map entry 2): rows 22-24 count 1, loop 5 captures, pictures 1,1,1,2 captures apart",
@@ -119,5 +120,12 @@
       "size": 2,
       "src": "g_ip_mode / g_stream_driver_profile; image_layout.ld:466,895"
     }
-  }
+  },
+  "guards": [
+    ["0x1AF0", "01"],
+    ["0x1AF4", "eeee172501"],
+    ["0x1B2A", "ffff100301"],
+    ["0x1BFE", "02"],
+    ["0x1C02", "ffff000002"]
+  ]
 }

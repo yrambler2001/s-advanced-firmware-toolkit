@@ -15,6 +15,7 @@ running firmware's RAM, never into flash, so a power cycle brings back the stock
 | `table.py <run>...` | A Markdown table over several runs. |
 | `blank_rows_test.py` | A **sensor-setting TEST**, RAM only. It polls like `probe.py` and, on a schedule, sets settings word +0x18 (0x10003C3C and 0x10003C7C) to 4 or 76. No other value or word is accepted, and +0x1A is never written. A power cycle restores 76. Use it through `measure.sh --poke-schedule`. |
 | `blank_rows_analyze.py <run>` | Splits a `blank_rows_test` run at the poke times. It gives each condition's timing (through `analyze.py`) and its picture statistics from the raw frames, and writes the mean-frame and difference images to `<run>/images/`. |
+| `profile-cpro-4.18.2.0.json` | A second profile: the Seek Compact PRO FF 4.18.2.0. It holds the probe fields and the native frame program, and it boots directly (no bl-jmp chain). Select it with `measure.sh --profile cpro-4.18.2.0` or `BENCH_PROFILE=cpro-4.18.2.0`. `forms.json` stays the HT-201 default. |
 | `regs.py` | Reads the CGU and the firmware's RAM settings pages over J-Link without halting. These two are safe while the camera streams. Other blocks are opt-in (`--only`); read one at a time. |
 
 ## Setup
@@ -235,3 +236,50 @@ under 4.
     stretched to as many as 37 captures, and the longest gap without type 37 was 2.1 s.
 - **The images.** Each run's `<run>/images/` holds `mean_w18_76.png`, `mean_w18_4.png`,
   `diff_4_minus_76.png` and `diff_centred_4_minus_76.png`, plus 16-bit PGMs.
+
+## Compact PRO FF 4.18.2.0 on the bench, 2026-12-17
+
+**The board.** A Compact PRO board with a Spansion S25FL032P flash (JEDEC 01 02 15 4D; SR1 0x00, no
+block protection).
+
+- **Flashing.** I wrote the whole 4.18.2.0-FF dump with `tools/jlink/flash.sh <dump> 0x14000000`
+  (7 ranges, 2 MB, differed; "Verify successful").
+- **The check.** A halted read (`r`, `h`, `savebin` 4 MiB) was byte-identical to the dump.
+- **Enumeration.** After a USB connection was reseated, the board enumerates as 289D:0011 at high
+  speed.
+
+**Read live (no halt), matching FW-V1 `targets/compact_pro_ff_18hz_4_18_2_0`:**
+
+- **The image.** It runs as a flat copy at 0x10000000. Its decrypted image is `48f0ebfd`.
+- **IP mode** 8.
+- **The settings.** Page 0 (0x1000CB94): +0x18 = 4 (forced in `src/helpers.c:336`); +0x1A = 336.
+- **The frame program.** Mode-8 row 20 (0x1000A660, `01 14 14 00 ffff 200301`) is count 1, loops to
+  itself and publishes a type-3 picture on every capture. The 0xEEEE type-0x25 rows are never
+  reached, so no type-37 frame comes.
+- **The probe cells** are in the profile. 4.18 has no `cmd_ImageData` cancel count or time, no
+  `pending_count` and no `frame_valid`.
+
+| run (150 s, probe on) | capture | median | mean fps, no shutter | missed captures | jumps | flat-fields | stalls / timeouts |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 4.18.2.0, 16 in flight | 56.561 ms | 17.67 fps | 16.25 | 7.2 % | 190, all 1 capture | 34 (every 2-4 s) | 0 / 0 |
+| 4.18.2.0, 4 in flight | 56.561 ms | 17.67 fps | 16.17 | 7.6 % | 199 | 34 | 0 / 0 |
+| HT-201 D, +0x18 = 4, 16 in flight | 56.365 ms | 17.7 fps | 14.9-15.0 | 10.7-11.8 % | all 1 capture | | 4-5 / 0 |
+
+**How the miss rate depends on the credit delay.** Each row is a publish one capture after the
+previous one, grouped by the host's credit delay after the frame's last byte.
+
+| credit delay | < 0.25 ms | 0.25-0.5 ms | 0.5-1 ms | >= 2 ms |
+| --- | --- | --- | --- | --- |
+| 4.18.2.0 | 5.8-6.0 % | 8.3-9.0 % | 10.0-11.3 % | 50-52 % |
+| HT-201 D at 4 | 7.2 % | 11.4-13.9 % | 15-16 % | 52-65 % |
+
+**Reading:**
+
+- **The same mechanism on both builds: host timing.** With 4 blank rows, the host's credit has to
+  land inside ~0.85 ms of blanking.
+- **The HT-201 misses more at the same delay** (INFERRED cause). A source diff points at:
+  - its arm gate (endpoint busy, `pending_count`);
+  - `cmd_ImageData`'s always-cancel-then-increment;
+  - 4 line buffers against 4.18's 6.
+- **The comparison is not exactly matched.** The HT-201 runs also saved raw frames and polled two
+  more words.

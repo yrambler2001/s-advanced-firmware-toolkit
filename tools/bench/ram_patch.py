@@ -60,7 +60,8 @@ def main() -> int:
         s.halt()
         try:
             guard_bad = []
-            for off, hx in GUARDS:
+            guards = [(hexint(o), h) for o, h in forms["guards"]] if "guards" in forms else GUARDS
+            for off, hx in guards:
                 if any(off + i in sites for i in range(len(hx) // 2)):
                     continue  # a form edits this byte (the D-no37 test form edits row 20)
                 got = s.read8(base + off, len(hx) // 2).hex()

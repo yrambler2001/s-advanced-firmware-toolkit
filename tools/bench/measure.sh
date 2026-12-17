@@ -7,6 +7,7 @@
 # --in-flight N: bulk INs the host keeps queued (default 4: the host never makes the
 # camera wait; 1: one read at a time, as the website's seek-fps checker reads).
 # --raw-windows 'a-b,...': also save raw frames (all non-pictures, pictures in the windows).
+# --profile NAME: another build's profile, tools/bench/profile-NAME.json (default: forms.json, the HT-201).
 # --poke-schedule 't:v,...': SENSOR-SETTING TEST, runs blank_rows_test.py in place of the
 # probe: settings word +0x18 (RAM only) set to v (4 or 76) at t s after the probe starts.
 #
@@ -27,7 +28,7 @@ switch_dir=${SWITCH_DIR:-$root/../../usb-port-switch-rp2040}
 cam_ch=${CAM_CH:-2}
 
 form=${1:-}; seconds=${2:-}
-[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift 2
 probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=
 while [ $# -gt 0 ]; do
@@ -38,13 +39,20 @@ while [ $# -gt 0 ]; do
         --in-flight) inflight=$2; shift ;;
         --poke-schedule) poke=$2; shift ;;
         --raw-windows) rawwin=$2; shift ;;
+        --profile) export BENCH_PROFILE=$2; shift ;;
         --leave-running) leave=1 ;;
         --label) label=-$2; shift ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
     shift
 done
-case $form in stock|A|B|D|D-no37) ;; *) echo "form must be stock, A, B, D or D-no37 (a test form)" >&2; exit 2 ;; esac
+if [ -n "${BENCH_PROFILE:-}" ]; then
+    forms=$(python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['forms']))" "$here/profile-$BENCH_PROFILE.json") \
+        || { echo "no profile $here/profile-$BENCH_PROFILE.json" >&2; exit 2; }
+    case " $forms " in *" $form "*) ;; *) echo "form must be one of: $forms" >&2; exit 2 ;; esac
+else
+    case $form in stock|A|B|D|D-no37) ;; *) echo "form must be stock, A, B, D or D-no37 (a test form)" >&2; exit 2 ;; esac
+fi
 [ -x "$py" ] || { echo "no $py: python3 -m venv tools/bench/.venv && tools/bench/.venv/bin/pip install pylink-square pyusb" >&2; exit 2; }
 
 # The bench is shared: stop if another J-Link, switch or camera client runs.
@@ -86,20 +94,28 @@ EOF
 cycle() { (cd "$switch_dir" && node switch.js cycle "$cam_ch" 2000) >> "$out/measure.log"; sleep 3; }
 
 cat > "$out/run.json" <<EOF
-{"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "poke_schedule": "$poke", "raw_windows": "$rawwin",
+{"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "profile": "${BENCH_PROFILE:-ht201}", "poke_schedule": "$poke", "raw_windows": "$rawwin",
  "started_utc": "$ts", "bl_jmp_rev": "$(git -C "$root" rev-parse --short HEAD)"}
 EOF
 
+# boot: "bl-jmp" (the HT-201: bootloader -> start-app -> boot-firmware) or "direct" (a Seek
+# camera whose own bootloader starts the firmware at power-up), from the profile.
+boot=bl-jmp
+[ -n "${BENCH_PROFILE:-}" ] && boot=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('boot', 'bl-jmp'))" "$here/profile-$BENCH_PROFILE.json")
 log "power-cycling camera (channel $cam_ch)"
 cycle
-wait_for cafe:4101 20 || { log "no USB bootloader after the power cycle"; exit 1; }
-log "bootloader up; starting the app"
-app bootloader start-app --yes >> "$out/measure.log" 2>&1
-wait_for cafe:4111 15 || { log "app did not enumerate"; exit 1; }
-app patch identify >> "$out/measure.log" 2>&1 || true
-log "boot-firmware"
-app boot-firmware --yes >> "$out/measure.log" 2>&1
-wait_camera 20 || { log "the Seek firmware did not enumerate"; exit 1; }
+if [ "$boot" = direct ]; then
+    wait_camera 25 || { log "the Seek firmware did not enumerate"; exit 1; }
+else
+    wait_for cafe:4101 20 || { log "no USB bootloader after the power cycle"; exit 1; }
+    log "bootloader up; starting the app"
+    app bootloader start-app --yes >> "$out/measure.log" 2>&1
+    wait_for cafe:4111 15 || { log "app did not enumerate"; exit 1; }
+    app patch identify >> "$out/measure.log" 2>&1 || true
+    log "boot-firmware"
+    app boot-firmware --yes >> "$out/measure.log" 2>&1
+    wait_camera 20 || { log "the Seek firmware did not enumerate"; exit 1; }
+fi
 sleep 1
 
 if [ "$form" = stock ]; then
@@ -129,9 +145,13 @@ rc=0
 if [ -n "$probe_pid" ]; then sleep 1; kill -TERM "$probe_pid" 2>/dev/null || true; wait "$probe_pid" 2>/dev/null || true; fi
 
 if [ "$leave" = 0 ]; then
-    log "power-cycling camera back to the bootloader"
+    log "power-cycling camera"
     cycle
-    wait_for cafe:4101 20 || log "WARNING: no USB bootloader after the final power cycle"
+    if [ "$boot" = direct ]; then
+        wait_camera 25 || log "WARNING: the camera did not enumerate after the final power cycle"
+    else
+        wait_for cafe:4101 20 || log "WARNING: no USB bootloader after the final power cycle"
+    fi
 fi
 python3 "$here/analyze.py" "$out" --form "$form"
 log "done: $out"

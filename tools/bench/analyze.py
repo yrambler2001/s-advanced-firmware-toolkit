@@ -78,14 +78,17 @@ def load_probe(run: Path):
         return [{k: int(v) for k, v in r.items()} for r in csv.DictReader(f)]
 
 
-def expected_step(form: str, prev_type: int, cur_type: int) -> int:
-    if form == "stock" and prev_type == PICTURE and cur_type == PICTURE:
-        return 2
+def expected_step(fdef: dict, prev_type: int, cur_type: int) -> int:
+    """Captures from one received frame to the next in the steady loop (forms.json pictureStep:
+    the HT-201's stock table publishes a picture every 2nd capture)."""
+    if prev_type == PICTURE and cur_type == PICTURE:
+        return fdef.get("pictureStep", 1)
     return 1
 
 
 def analyze(run: Path, form: str) -> dict:
-    forms = json.load(open(HERE / "forms.json"))
+    from benchlib import load_forms
+    forms = load_forms()
     fdef = forms["forms"].get(form, {})
     loop = fdef.get("capturesPerLoop")
     frames = load_frames(run)
@@ -178,7 +181,7 @@ def analyze(run: Path, form: str) -> dict:
         if a["type"] not in (PICTURE, REFERENCE):
             last_shutter_t = a["t"]
         step = b["fc"] - a["fc"]
-        exp = expected_step(form, a["type"], b["type"])
+        exp = expected_step(fdef, a["type"], b["type"])
         in_ffc = a["type"] not in (PICTURE, REFERENCE) or b["type"] not in (PICTURE, REFERENCE)
         if step > exp and not in_ffc:
             pos = (a["fc"] - last_ref_fc) if last_ref_fc is not None else None
@@ -187,7 +190,7 @@ def analyze(run: Path, form: str) -> dict:
                           "transition": f"{a['type']}->{b['type']}", "loop_pos": pos,
                           "host_credit_ms_after_prev": round((b["credit"] - a["t"]) / 1e6, 3),
                           "prev_frame_max_chunk_gap_ms": round(a["gap_us"] / 1000, 2),
-                          "probe": [{k: q[k] for k in ("row", "substep", "latch", "dispatch", "pending", "frame_valid", "cancel_count")}
+                          "probe": [{k: q[k] for k in ("row", "substep", "latch", "dispatch", "pending", "frame_valid", "cancel_count", "flags14") if k in q}
                                     for q in near][:8],
                           "s_after_shutter": round((a["t"] - last_shutter_t) / 1e9, 2) if last_shutter_t else None})
     for j in jumps:
@@ -213,7 +216,7 @@ def analyze(run: Path, form: str) -> dict:
         "jumps_within_2s_of_shutter": sum(1 for j in jumps if j["s_after_shutter"] is not None and j["s_after_shutter"] <= 2),
         "jump_list": jumps[:200],
         "frames_per_capture": round(len(W) / fc_span, 4) if fc_span else None,
-        "expected_frames_per_capture_steady": (round((fdef["picturesPerLoop"] + fdef.get("type37PerLoop", 1)) / loop, 4) if loop and form != "stock" else (0.625 if form == "stock" else None)),
+        "expected_frames_per_capture_steady": round((fdef["picturesPerLoop"] + fdef.get("type37PerLoop", 1)) / loop, 4) if loop else None,
     }
 
     # host timing

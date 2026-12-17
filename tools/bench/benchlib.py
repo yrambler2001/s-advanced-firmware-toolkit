@@ -12,7 +12,13 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FORMS_PATH = HERE / "forms.json"
+FORMS_PATH = HERE / "forms.json"  # the HT-201 (3.10.1.25) profile
+
+
+def profile_path() -> Path:
+    """forms.json (HT-201), or profile-<BENCH_PROFILE>.json for another build."""
+    name = os.environ.get("BENCH_PROFILE", "")
+    return HERE / f"profile-{name}.json" if name else FORMS_PATH
 
 DHCSR = 0xE000EDF0
 S_HALT = 1 << 17
@@ -21,8 +27,8 @@ SEEK_VID = 0x289D
 PRO_PID = 0x0011
 
 
-def load_forms(path: Path = FORMS_PATH) -> dict:
-    with open(path) as f:
+def load_forms(path: Path | None = None) -> dict:
+    with open(path or profile_path()) as f:
         return json.load(f)
 
 

@@ -27,6 +27,19 @@ FIELDS = [
 ]
 
 
+def poll_fields(s: JLinkSession, fields: dict) -> dict:
+    """A profile's probe_fields ({name: [address, bytes]}), one read each; the standard
+    columns a profile lacks read as 0, so analyze.py works on every profile."""
+    t0 = time.monotonic_ns()
+    row = {k: 0 for k in FIELDS}
+    for name, (addr, n) in fields.items():
+        row[name] = int.from_bytes(s.read8(hexint(addr), n), "little")
+    row["halted"] = int(s.halted())
+    t1 = time.monotonic_ns()
+    row["t_mono_ns"], row["read_us"] = (t0 + t1) // 2, (t1 - t0) // 1000
+    return row
+
+
 def poll(s: JLinkSession, a: dict) -> dict:
     t0 = time.monotonic_ns()
     st = s.read8(a["capture_state"], 0x4C)
@@ -67,8 +80,11 @@ def main() -> int:
     args = ap.parse_args()
     hz = min(args.hz, 20.0)
 
-    probe = load_forms()["probe"]
-    a = {k: hexint(v["addr"]) for k, v in probe.items() if isinstance(v, dict)}
+    forms = load_forms()
+    pf = {k: v for k, v in forms.get("probe_fields", {}).items() if isinstance(v, list)}
+    a = {k: hexint(v["addr"]) for k, v in forms["probe"].items() if isinstance(v, dict)}
+    read = (lambda s: poll_fields(s, pf)) if pf else (lambda s: poll(s, a))
+    fields = FIELDS + [k for k in pf if k not in FIELDS]
 
     stop = False
 
@@ -81,18 +97,18 @@ def main() -> int:
 
     with JLinkSession() as s:
         if args.once:
-            for k, v in poll(s, a).items():
+            for k, v in read(s).items():
                 print(f"{k:15s} {v}")
             return 0
         f = open(args.out, "w", newline="") if args.out else sys.stdout
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         period = 1e9 / hz
         start = time.monotonic_ns()
         n = 0
         while not stop:
             try:
-                w.writerow(poll(s, a))
+                w.writerow(read(s))
             except Exception as e:  # keep polling through a transient probe error
                 print(f"probe: read failed: {e}", file=sys.stderr)
             n += 1
