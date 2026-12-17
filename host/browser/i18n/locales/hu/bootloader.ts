@@ -16,7 +16,7 @@ export default {
   /* The status line; the one that fits the connection is shown. */
   /** The tab's status line when the bootloader is connected. "The installed app" is the app stored in flash at the address shown below. */
   'status.bootloader':
-    'Bootloader felismerve. A többi eszköz használatához indítsa el a telepített alkalmazást.',
+    'Bootloader felismerve. A további funkciók használatához indítsa el a telepített alkalmazást.',
   /**
    * The status line when the app is connected. `{commands}` is the Commands tab's name and `{reset}` the Reset button's label (the arrow between them reads "in the tab, the button"): quote both word for word.
    */

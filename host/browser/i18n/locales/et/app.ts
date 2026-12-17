@@ -53,7 +53,7 @@ export default {
    * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
    */
   'guide.backups':
-    'Lugemise, kodeerimise ja varundamise failid laaditakse automaatselt alla. Enne jätkamist kontrollige, et iga varukoopia on salvestatud. Toorploki kirjutamine laadib enne programmeerimist alla ka eelmise ploki.',
+    'Lugemise, kodeerimise ja varundamise failid laaditakse automaatselt alla. Enne jätkamist kontrollige, kas iga varukoopia on salvestatud. Toorploki kirjutamine laadib enne programmeerimist alla ka eelmise ploki.',
   /**
    * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
    */

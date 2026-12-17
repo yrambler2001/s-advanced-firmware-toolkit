@@ -43,22 +43,22 @@ export default {
    * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
    */
   'guide.step3':
-    'Kattintson ide: **{connect}**, és jelölje ki az eszközt. Újraindítás után USB bootloaderként jelenik meg (`{id}`). A konzol ellenőrzi a verziót, és automatikusan megnyitja ezt a fület: **{bootloaderTab}**.',
+    'Kattintson az **{connect}** gombra, és jelölje ki az eszközt. Újraindítás után USB bootloaderként jelenik meg (`{id}`). A konzol ellenőrzi a verziót, és automatikusan megnyitja a **{bootloaderTab}** fület.',
   /**
    * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
    */
   'guide.step4':
-    'Ha a bootloader csatlakoztatva van, kattintson ide, majd erősítse meg: **{startApp}**. Várja meg, amíg az USB újra csatlakozik, majd válassza ki az alkalmazást (`{id}`) ezzel: **{connect}**.',
+    'Ha a bootloader csatlakoztatva van, kattintson az **{startApp}** gombra, és erősítse meg. Várja meg, amíg az USB újra csatlakozik, majd az **{connect}** gombbal válassza ki az alkalmazást (`{id}`).',
   /**
    * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
    */
   'guide.backups':
-    'A kiolvasások, kódolások és mentések automatikusan letöltődnek. Folytatás előtt ellenőrizze, hogy minden mentés sikeresen elmentődött-e. A nyers blokkírás is letölti a korábbi blokkot a programozás előtt.',
+    'A kiolvasások, kódolások és mentések automatikusan letöltődnek. Folytatás előtt ellenőrizze, hogy minden mentés sikeresen elmentődött-e. A nyers blokkok írása is letölti a korábbi blokkot a programozás előtt.',
   /**
    * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
    */
   'guide.retries':
-    'A kiolvasás és a kódolás legfeljebb háromszor próbálkozik. Ha az írás nyugtázása elvész, a konzol az újabb írás helyett ellenőrzi a blokk CRC-jét. Ha nem tudja ellenőrizni a blokkot, ellenőrizze Ön, mielőtt újabb írást erősítene meg.',
+    'A kiolvasásra és a kódolásra legfeljebb három próbálkozás jut. Ha az írás nyugtázása elvész, a konzol az újabb írás helyett ellenőrzi a blokk CRC-jét. Ha nem tudja ellenőrizni a blokkot, ellenőrizze saját maga, mielőtt újabb írást erősítene meg.',
   /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
   'guide.close': 'Értem',
 

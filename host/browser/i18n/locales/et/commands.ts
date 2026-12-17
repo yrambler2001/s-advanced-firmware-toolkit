@@ -32,7 +32,7 @@ export default {
    * The text under the Read button. "ZIP" is a file format. "4 MiB" is the flash size (write MB in your language, README: Units). "Firmware", "main bootloader" and "settings" are image targets: `common:target.*`. "auto-detected" refers to the settings variant.
    */
   'quick.readDetail':
-    'Laadib alla ajatempliga ZIP-faili, milles on algne 4 MB välkmälu ning dekodeeritud püsivara, peamine alglaadur ja automaatselt tuvastatud sätted.',
+    'Laadib alla ajatempliga ZIP-faili, milles on algne 4 MB välkmälu kujutis ning dekodeeritud püsivara, peamine alglaadur ja automaatselt tuvastatud sätted.',
 
   /** Heading of the group of device actions (the two below). */
   'actions.title': 'Seadme toimingud',

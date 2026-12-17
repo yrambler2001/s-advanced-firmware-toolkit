@@ -32,7 +32,7 @@ export default {
    * The text under the Read button. "ZIP" is a file format. "4 MiB" is the flash size (write MB in your language, README: Units). "Firmware", "main bootloader" and "settings" are image targets: `common:target.*`. "auto-detected" refers to the settings variant.
    */
   'quick.readDetail':
-    'Atsisiunčia ZIP failą su laiko žyma, kuriame yra originali 4 MB flash atmintis ir dekoduota mikroprograma, pagrindinė paleidyklė bei automatiškai aptikti nustatymai.',
+    'Atsisiunčia ZIP failą su laiko žyma, kuriame yra originalus 4 MB flash atminties atvaizdas ir dekoduota mikroprograma, pagrindinė paleidyklė bei automatiškai aptikti nustatymai.',
 
   /** Heading of the group of device actions (the two below). */
   'actions.title': 'Įrenginio veiksmai',
