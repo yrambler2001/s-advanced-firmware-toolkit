@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { App11, Bootloader, DeviceError, WebUSBTransport, flashAddress } = require("../tools/app-11/usb.js");
 const { crc32 } = require("node:zlib");
+const { createHash } = require("node:crypto");
+const patchMap = require("../tools/app-11/patch-map.js");
 
 const bytes = text => new TextEncoder().encode(text);
 const binary = length => Uint8Array.from({ length }, (_, index) => index % 256);
@@ -153,6 +155,102 @@ test("invalid sizes, device errors and short reads never yield files", async () 
 const layout = bytes("active 143e0000 boot 14000000 14330000 14340000\r\n");
 const block = binary(65536);
 const blockCrc = crc32(block).toString(16).padStart(8, "0");
+
+function patchFixture(id) {
+    const { length, edits } = patchMap[id];
+    function image(side) {
+        const data = binary(length);
+        for (const edit of edits) data.set(Buffer.from(edit[side], "hex"), Number(edit.offset));
+        const digest = createHash("sha256").update(data).digest("hex");
+        const encoded = new Uint8Array(length + 16);
+        encoded.set(Buffer.from(digest.slice(0, 32), "hex"));
+        encoded.set(data, 16);
+        const raw = binary(65536);
+        raw.set(encoded);
+        const trailer = id === "1" ? 0xbfc0 : 0xffc0;
+        raw.set(bytes("CODE"), trailer);
+        new DataView(raw.buffer).setUint32(trailer + 4, encoded.length, true);
+        const encode = [bytes(`ready ${length}\r\n`), header(encoded), encoded];
+        const read = [header(raw), raw, header(data), data, ...encode];
+        return { data, digest, raw, encode, read, crc: bytes(`crc ${checksum(raw)}\r\n`) };
+    }
+    const stock = image("before");
+    const patched = image("after");
+    const entry = { length, edits, stockSha256: stock.digest, patchedSha256: patched.digest };
+    return { stock, patched, patches: { ...patchMap, [id]: entry } };
+}
+
+test("both patch rows identify and reverse exact images, preserving all bytes after the container", async () => {
+    assert.deepEqual(Object.keys(patchMap), ["1", "2"]);
+    for (const id of Object.keys(patchMap)) {
+        const { stock, patched, patches } = patchFixture(id);
+        for (const unpatch of [false, true]) {
+            const [source, target] = unpatch ? [patched, stock] : [stock, patched];
+            const crc = checksum(target.raw);
+            const { device, writes } = await session(...source.read, ...source.read, ...target.encode,
+                layout, source.crc, header(source.raw), source.raw, source.crc,
+                bytes(`ready\r\nok: wrote 65536 bytes at 0x14030000, crc ${crc}\r\n`), target.crc, ...target.read);
+            const match = await device.identifyFirmware(patches);
+            assert.equal(match.id, id);
+            assert.equal(match.patched, unpatch);
+            assert.deepEqual(writes.slice(0, 2), [bytes("read 14030000\n"), bytes("dump-firmware\n")]);
+            const steps = [];
+            const result = await device.changeFirmwarePatch(patches, id, unpatch, details => {
+                assert.equal(details.addr, "14030000");
+                assert.equal(details.crc, crc);
+                steps.push("confirm");
+                return true;
+            }, backup => {
+                assert.deepEqual(backup, ["backup-0x14030000", source.raw]);
+                assert.ok(!writes.some(data => data.length === 65536));
+                steps.push("backup");
+            });
+            assert.deepEqual(steps, ["confirm", "backup"]);
+            assert.equal(result.patched, !unpatch);
+            assert.equal(result.digest, target.digest);
+            assert.deepEqual(writes.filter(data => data.length === 65536), [target.raw]);
+            assert.deepEqual(writes.filter(data => data.length === target.data.length),
+                [source.data, source.data, target.data, target.data]);
+            await device.close();
+        }
+    }
+});
+
+test("unknown hashes, fallback firmware and stale patch actions cannot authorize a write", async () => {
+    const { stock, patched, patches } = patchFixture("1");
+    const { device, writes } = await session(...stock.read.slice(0, 4),
+        header(patched.raw), patched.raw, ...stock.read.slice(2), ...stock.read, ...stock.read);
+    assert.equal((await device.identifyFirmware(patchMap)).id, undefined);
+    await assert.rejects(device.identifyFirmware(patches), /does not match the image at 0x14030000/);
+    for (const [id, unpatch] of [["2", false], ["1", true]]) {
+        await assert.rejects(device.changeFirmwarePatch(patches, id, unpatch, assert.fail, assert.fail), /Identify again/);
+    }
+    assert.ok(!writes.some(data => data.length === 65536));
+    await device.close();
+});
+
+test("patch map byte and result mismatches stop before encoding the replacement", async () => {
+    const { stock, patches } = patchFixture("2");
+    const { device, writes } = await session(...stock.read, ...stock.read);
+    const change = () => device.changeFirmwarePatch(patches, "2", false, assert.fail, assert.fail);
+    const entry = patches["2"];
+    entry.edits = [{ ...entry.edits[0], before: "ff" }];
+    await assert.rejects(change(), /edit mismatch/);
+    entry.edits = patchMap["2"].edits.slice(1);
+    await assert.rejects(change(), /SHA-256/);
+    assert.equal(writes.length, 8);
+    await device.close();
+});
+
+test("cancellation and a changed block during backup stop before programming", async () => {
+    const { stock, patched, patches } = patchFixture("1");
+    const prepare = [...stock.read, ...patched.encode, layout, stock.crc];
+    const { device, writes } = await session(...prepare, ...prepare, header(stock.raw), stock.raw, patched.crc);
+    assert.equal(await device.changeFirmwarePatch(patches, "1", false, () => false, assert.fail), null);
+    await assert.rejects(device.changeFirmwarePatch(patches, "1", false, () => true, () => {}), /during confirmation/);
+    assert.ok(!writes.some(data => data.length === 65536));
+    await device.close();
+});
 
 test("a stalled read resynchronizes and retries just that block", async context => {
     const { device, writes } = await session(header(block), block.slice(0, 65024),

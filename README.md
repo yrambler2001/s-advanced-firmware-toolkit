@@ -598,6 +598,17 @@ and processed files separately.
   must have the matching trailer and are written unchanged. Use only images
   for this device and destination: structural checks cannot authenticate the
   ciphertext or distinguish a firmware update from a short flash image.
+- **Patch → Identify** checks Firmware 1 at `0x14030000` against the
+  [embedded patch map](tools/app-11/patch-map.js). The decoded length and
+  SHA-256 must match exactly. The browser also re-encodes the image on
+  the device and compares it with the raw slot, so a fallback image cannot
+  enable a write. Stock firmware enables **Patch**; patched firmware
+  enables **Unpatch**. Neither action is available for unknown firmware.
+  Both actions re-read the firmware, check each edit and the resulting
+  SHA-256, and encode the new plaintext on the device. Confirm the change
+  and save the downloaded 64 KiB backup before proceeding. Only Firmware 1
+  is written, preserving its trailer and padding. The browser verifies
+  the raw block and decoded firmware after writing.
 - **Settings → Identify** reads and CRC-checks the block at `0x141c0000`
   without writing. Two populated 64-byte pages indicate variant 1; one
   followed by erased bytes (`0xff`) indicates variant 2. The rest of the
@@ -767,7 +778,9 @@ two) must match the reference SHA-256 and return `pong` afterward. The
 midpoint reconnect is deliberate. App mode also tests rejection of a
 corrupted encoder upload, round-trips the identified settings, and clicks
 **Read** to verify the timestamped ZIP, its CRCs, flash hash and decoded
-file sizes. This requires decodable firmware, main bootloader and settings.
+file sizes. It checks the **Patch** tab's enabled actions against the ZIP's
+decoded firmware hash without applying any patch. This requires decodable
+firmware, main bootloader and settings.
 
 ## Gotchas
 

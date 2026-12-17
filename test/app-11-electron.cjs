@@ -9,6 +9,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { parseArgs } = require("node:util");
 const { vendorId, productId, bootloaderProductId } = require("../tools/app-11/usb.js");
+const patchMap = require("../tools/app-11/patch-map.js");
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 const profile = mkdtempSync(join(tmpdir(), "bl-jmp-electron-"));
@@ -80,6 +81,16 @@ async function clickRead() {
     return window.retries.splice(0);
 }
 
+async function checkPatchTab() {
+    document.querySelector('nav [aria-controls="patch"]').click();
+    const enabled = () => Array.from(document.querySelectorAll("#patch [data-action]:enabled"),
+        button => [button.closest("[data-patch]").dataset.patch, button.dataset.action]);
+    if (byId("patch").hidden || enabled().length) throw new Error("Invalid initial patch controls");
+    await byId("identify-firmware").onclick();
+    if (!byId("notice").hidden) throw new Error(byId("notice").textContent);
+    return { enabled: enabled(), status: byId("patch-result").textContent };
+}
+
 async function checkSnapshot(contents, run, expected) {
     const destination = join(profile, "snapshot.zip");
     const download = new Promise((resolve, reject) => {
@@ -106,6 +117,15 @@ async function checkSnapshot(contents, run, expected) {
         assert.equal(entry("settings-" + variant + "-" + kind + ".bin").length, variant === "1" ? 128 : 64);
     }
     console.log("PASS: timestamped snapshot, ZIP CRCs, flash hash and decoded files", retries);
+    const digest = sha256(entry("firmware.bin"));
+    const actions = [];
+    for (const [id, patch] of Object.entries(patchMap)) {
+        if (digest === patch.stockSha256) actions.push([id, "patch"]);
+        if (digest === patch.patchedSha256) actions.push([id, "unpatch"]);
+    }
+    const result = await run(checkPatchTab);
+    assert.deepEqual(result.enabled, actions);
+    console.log("PASS: read-only Patch tab identification", result.status);
 }
 
 async function main() {
@@ -162,6 +182,7 @@ async function main() {
     }
     if (!values.bootloader) await checkSnapshot(contents, run, expected);
     await run(() => connect.onclick());
+    assert.equal(await run(() => document.querySelectorAll("#patch [data-action]:enabled").length), 0);
 }
 
 const deadline = setTimeout(() => {

@@ -37,6 +37,10 @@ const imageTargets = {
     "2": { name: "Settings variant 2", addr: "141c0000", size: 64 },
 };
 
+const trailerSpan = 0x4000;
+const trailerSize = 64;
+const trailerOffset = length => Math.ceil(length / trailerSpan) * trailerSpan - trailerSize;
+
 function imageBlock(target, data) {
     const { magic, metadata, size, name } = imageTargets[target];
     if (size) {
@@ -50,13 +54,10 @@ function imageBlock(target, data) {
         throw new DeviceError("The encoded image header is blank.");
     }
     const tag = new TextEncoder().encode(magic);
-    const span = 0x4000;
-    const trailerSize = 64;
     const validLength = length => length >= 528 && length <= 65040 && (length - 16) % 512 === 0;
-    const trailerOffset = length => Math.ceil(length / span) * span - trailerSize;
     if (data.length === blockSize) {
         const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-        for (let offset = span - trailerSize; offset < blockSize; offset += span) {
+        for (let offset = trailerSpan - trailerSize; offset < blockSize; offset += trailerSpan) {
             const length = view.getUint32(offset + 4, true);
             if (validLength(length) && trailerOffset(length) === offset &&
                 tag.every((byte, index) => byte === data[offset + index])) return data;
@@ -71,6 +72,30 @@ function imageBlock(target, data) {
     new DataView(block.buffer).setUint32(offset + 4, data.length, true);
     block.set(metadata.match(/../g).map(pair => parseInt(pair, 16)), offset + 8);
     return block;
+}
+
+async function firmwareDigest(data) {
+    const digest = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function editFirmware(data, edits, unpatch) {
+    const output = new Uint8Array(data);
+    const bytes = hex => {
+        if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) throw new DeviceError("Invalid patch bytes.");
+        return Uint8Array.from(hex.match(/../g), pair => parseInt(pair, 16));
+    };
+    for (const edit of edits) {
+        const offset = Number(edit.offset);
+        const from = bytes(unpatch ? edit.after : edit.before);
+        const to = bytes(unpatch ? edit.before : edit.after);
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset + from.length > output.length ||
+            from.length !== to.length || from.some((byte, index) => byte !== output[offset + index])) {
+            throw new DeviceError(`Firmware edit mismatch at ${edit.offset}. No write attempted.`);
+        }
+        output.set(to, offset);
+    }
+    return output;
 }
 
 function flashAddress(value) {
@@ -547,6 +572,63 @@ class App11 extends UsbSession {
             [`settings-${target}-decoded`, data.slice(0, size)],
             [`settings-${target}-processed`, data.slice(size)],
         ];
+    }
+
+    async identifyFirmware(patches) {
+        const { addr, magic } = imageTargets.firmware;
+        const block = await this.readFlashBlock(addr);
+        const data = await this.download("dump-firmware");
+        const digest = await firmwareDigest(data);
+        const match = Object.entries(patches).find(([, patch]) => patch.length === data.length &&
+            (patch.stockSha256 === digest || patch.patchedSha256 === digest));
+        if (!match) return { digest, length: data.length };
+
+        const [id, patch] = match;
+        const encoded = await this.encodeData("firmware", new Blob([data]));
+        const offset = trailerOffset(encoded.length);
+        const view = new DataView(block.buffer, block.byteOffset, block.byteLength);
+        if (this.decoder.decode(block.subarray(offset, offset + 4)) !== magic ||
+            view.getUint32(offset + 4, true) !== encoded.length ||
+            encoded.some((byte, index) => byte !== block[index])) {
+            throw new DeviceError(`Decoded firmware does not match the image at 0x${addr}. Patching disabled.`);
+        }
+        return { id, patched: digest === patch.patchedSha256, digest, length: data.length, data, block };
+    }
+
+    async changeFirmwarePatch(patches, id, unpatch, confirm, saveBackup) {
+        const current = await this.identifyFirmware(patches);
+        if (!current.id || current.id !== id || current.patched !== unpatch) {
+            throw new DeviceError("Firmware changed or does not match. Identify again.");
+        }
+        const patch = patches[id];
+        const output = editFirmware(current.data, patch.edits, unpatch);
+        const expected = unpatch ? patch.stockSha256 : patch.patchedSha256;
+        if (await firmwareDigest(output) !== expected) {
+            throw new DeviceError("Patch result failed SHA-256 verification. No write attempted.");
+        }
+        const encoded = await this.encodeData("firmware", new Blob([output]));
+        const block = current.block.slice();
+        block.set(encoded);
+        const { addr } = imageTargets.firmware;
+        let approved = false;
+        await this.writeImage("firmware", new Blob([block]), "encoded", async details => {
+            approved = await confirm(details);
+            return approved;
+        }, async backup => {
+            if (backup[1].some((byte, index) => byte !== current.block[index])) {
+                throw new DeviceError("Firmware changed before backup. Identify again.");
+            }
+            await saveBackup(backup);
+            if (await this.blockCrc(addr) !== crc32(current.block)) {
+                throw new DeviceError("Firmware changed during confirmation. Identify again.");
+            }
+        });
+        if (!approved) return null;
+        const result = await this.identifyFirmware(patches);
+        if (result.digest !== expected || result.block?.some((byte, index) => byte !== block[index])) {
+            throw new DeviceError(`Firmware verification failed at 0x${addr}. Check the block before retrying.`);
+        }
+        return result;
     }
 
     async identifySettings() {

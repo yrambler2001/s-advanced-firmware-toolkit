@@ -13,6 +13,10 @@ const supported = window.isSecureContext && !!navigator.usb?.requestDevice;
 const commands = ["ping", "version", "uptime", "help", "jtag-status", "status", "echo", "flash-map"];
 const blockSelect = byId("block");
 const settingsResult = byId("settings-result");
+const patchRows = document.querySelectorAll("[data-patch]");
+const patchName = id => byId(`patch-name-${id}`).textContent;
+byId("patch-address").textContent = `0x${imageTargets.firmware.addr}`;
+let patchMatch = null;
 const blockLabels = new Map();
 for (const [target, { name, addr, magic }] of Object.entries(imageTargets)) {
     if (!magic) continue;
@@ -85,6 +89,7 @@ function traffic(direction, length) {
 
 function setBusy(activity) {
     if (!device || activity === "Identifying" || activity === "Writing") settingsResult.textContent = "";
+    if (!device || activity === "Writing" || activity === "Checking firmware") patchMatch = null;
     busy = !!activity;
     byId("activity").textContent = activity || "Idle";
     statusLabel.classList.toggle("online", !!device);
@@ -96,6 +101,7 @@ function setBusy(activity) {
     for (const control of document.querySelectorAll(".pane button, .pane input, .pane select, #prompt button")) {
         control.disabled = busy || !supported || bootloader || (!device && control.closest(".actions") !== null);
     }
+    updatePatchRows(activity);
     promptInput.disabled = !supported || bootloader;
     connectBootloader.hidden = !!device;
     startApp.disabled = busy || !bootloader;
@@ -354,6 +360,48 @@ function showSettingsVariant(variant) {
 byId("identify-settings").onclick = () => run("Identifying", async active => {
     showSettingsVariant(await active.identifySettings());
 });
+
+function updatePatchRows(activity) {
+    byId("patch-result").textContent = activity === "Checking firmware" ? "Checking Firmware 1…"
+        : !patchMatch ? "Identify the installed firmware to check both patches."
+        : patchMatch.id ? `${patchName(patchMatch.id)} · ${patchMatch.patched ? "Patched" : "Stock"} firmware verified.`
+        : "Unknown firmware. Neither patch matches.";
+    for (const row of patchRows) {
+        const id = row.dataset.patch;
+        const matches = id === patchMatch?.id;
+        row.querySelector("small").textContent = !patchMatch ? `${patchMap[id].length.toLocaleString()} bytes`
+            : !matches ? "No match" : patchMatch.patched ? "Patched" : "Stock";
+        for (const button of row.querySelectorAll("button")) {
+            button.disabled = busy || !supported || !(device instanceof App11) || !matches ||
+                patchMatch.patched !== (button.dataset.action === "unpatch");
+        }
+    }
+}
+
+function showPatchResult({ id, patched, digest, length }) {
+    patchMatch = { id, patched };
+    log("sys", `Firmware · ${length} bytes · SHA-256 ${digest}`);
+}
+
+byId("identify-firmware").onclick = () => run("Checking firmware", async active => {
+    showPatchResult(await active.identifyFirmware(patchMap));
+});
+for (const row of patchRows) {
+    const id = row.dataset.patch;
+    for (const button of row.querySelectorAll("button")) {
+        const unpatch = button.dataset.action === "unpatch";
+        button.onclick = () => run("Checking firmware", async active => {
+            const result = await active.changeFirmwarePatch(patchMap, id, unpatch, ({ addr, crc }) => {
+                setBusy("Reviewing");
+                return ask(unpatch ? "Unpatch firmware" : "Patch firmware",
+                    `${unpatch ? "Remove" : "Apply"} ${patchName(id)} at 0x${addr} (CRC ${crc})? ` +
+                    "Only Firmware 1 will change. A backup will download before writing. Keep power connected.");
+            }, downloadBackup);
+            if (result) showPatchResult(result);
+        });
+    }
+}
+
 for (const button of document.querySelectorAll("[data-dump]")) {
     button.onclick = () => {
         const target = button.dataset.dump === "settings" ? byId("variant").value : button.dataset.dump;
