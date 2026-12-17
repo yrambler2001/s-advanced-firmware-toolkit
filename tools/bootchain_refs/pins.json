@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-06",
+  "generated": "2026-12-17",
   "units": {
     "device_c1": {
       "factory_first64_sha256": "d81773c652c58232ecd243b7d3023964904c430d74606a5fec3e62cac950c521",
@@ -24,7 +24,7 @@
       "block0_full_sha256": "5a9b0661dc707cda6e4eba0a9792e7d3e9695566e4f58ee4259440635595d225",
       "stage1": {
         "path": "bootloader-jmp/bl-14000000.bin",
-        "sha256": "8cb658bd657650df53db10e1418a978d3227bafaa7806547f951395d7b30b179",
+        "sha256": "aed2fdd76fead0d4b2636b8a7468770d24055867a1eaabab5f052ab9952d9ba7",
         "built_by": "make bootloader-jmp/bl-14000000.bin (gitignored build output, pinned zig)"
       }
     }
@@ -32,11 +32,11 @@
   "bootchain": {
     "blmain": {
       "path": "bootloader-main/blmain.bin",
-      "sha256": "2d70173f60e9c999b7ab115230e52fa56c4031ca23e91a1ebb90f72272c38fb1"
+      "sha256": "56bd86c26eec8ba94a9f3e0da8e5d89b7457b200f6ccc62c503aa745792bed08"
     },
     "blapp": {
       "path": "bootloader-app/bootloader-app.bin",
-      "sha256": "ea02fd997726e34529d53ccafcc2db957dcb0672e3ea73a6052dfbefe68213b5",
+      "sha256": "f1a5c76e560d09d98f136c29c71a2af2ee1de9a443e6217da7843c751e1f9f0f",
       "note": "Rebuilt with address-based boot and CREG5 JTAG access setup at startup."
     }
   }
