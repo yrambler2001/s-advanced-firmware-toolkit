@@ -182,6 +182,9 @@ function patchFixture(id) {
 
 test("every patch row identifies and reverses exact images, preserving all bytes after the container", async () => {
     assert.deepEqual(Object.keys(patchMap), ["1", "2", "3"]);
+    for (const { edits } of Object.values(patchMap)) {
+        for (const edit of edits) assert.match(edit.comment, /^[^\n]{10,140}$/, edit.offset);
+    }
     for (const id of Object.keys(patchMap)) {
         const { stock, patched, patches } = patchFixture(id);
         for (const unpatch of [false, true]) {

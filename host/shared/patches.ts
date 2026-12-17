@@ -3,7 +3,9 @@ import type { Bytes } from "./files.ts";
 import { ERROR_WORDS } from "./words.ts";
 import definitions from "./patch-map.json" with { type: "json" };
 
-export type Patch = typeof definitions["1"];
+// Each edit's `comment` says what it changes and why (one line); editFirmware ignores it.
+export type PatchEdit = { offset: string; before: string; after: string; comment?: string };
+export type Patch = Omit<typeof definitions["1"], "edits"> & { edits: PatchEdit[] };
 export type PatchMap = Record<string, Patch>;
 
 export const patchMap: PatchMap = definitions;
