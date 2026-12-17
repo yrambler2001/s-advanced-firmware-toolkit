@@ -58,8 +58,8 @@ export default {
   'flash.address.range':
     'Izmantojiet uz 64 KB izlīdzinātu nobīdi no 0x000000 līdz 0x3f0000 vai tai atbilstošu zibatmiņas adresi.',
   'flash.crcReply': 'Neparedzēta zibatmiņas CRC atbilde.',
-  'flash.mapUnexpected': 'Neparedzēta zibatmiņas karte.',
-  'flash.mapInvalid': 'Nederīga zibatmiņas karte.',
+  'flash.mapUnexpected': 'Neparedzēts zibatmiņas sadalījums.',
+  'flash.mapInvalid': 'Nederīgs zibatmiņas sadalījums.',
 
   /* ---- bootloader ---- */
   'bootloader.versionReply': 'Tika gaidīta sāknētāja versijas atbilde.',
@@ -102,10 +102,10 @@ export default {
   'usb.readTimeout': '{command}: beidzies laiks pēc {received} no {size} B.',
 
   /* ---- command and download (session.ts) ---- */
-  'command.singleLine': 'Izmantojiet vienu rindu, ne garāku par 127 UTF-8 baitiem.',
+  'command.singleLine': 'Izmantojiet vienu rindu ar ne vairāk kā 127 UTF-8 baitiem.',
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
-    'Trūkst pārsūtes CRC32. Atjauniniet ierīces lietotni uz versiju 0.5 vai jaunāku.',
+    'Trūkst pārsūtīšanas CRC32. Atjauniniet ierīces lietotni uz versiju 0.5 vai jaunāku.',
   'download.header': 'Neparedzēts lejupielādes izmērs vai CRC32 galvene.',
   'download.crcAt': 'CRC nesakrīt adresē 0x{addr}.',
   'download.crcFor': 'CRC nesakrīt komandai {command}.',
