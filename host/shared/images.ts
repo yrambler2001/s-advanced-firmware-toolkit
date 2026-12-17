@@ -2,6 +2,8 @@ import { blockSize, flashBase } from "./constants.ts";
 import { DeviceError } from "./errors.ts";
 import type { Bytes } from "./files.ts";
 import type { BlockWrite } from "./flash.ts";
+import type { TargetId } from "./message.ts";
+import { ERROR_WORDS } from "./words.ts";
 
 export interface ImageWrite extends BlockWrite {
     name: string;
@@ -47,18 +49,18 @@ const trailerSize = 64;
 export const trailerOffset = (length: number) => Math.ceil(length / trailerSpan) * trailerSpan - trailerSize;
 
 export function imageBlock(target: string, data: Bytes) {
-    const { magic, metadata, size, name } = imageTargets[target];
+    const { magic, metadata, size } = imageTargets[target];
     if (size) {
         if (data.length !== blockSize || data.subarray(size).some(byte => byte !== 0xff) ||
             data.subarray(size - 64, size).every(byte => byte === 0xff)) {
-            throw new DeviceError(`${name} requires a 64 KiB block with ${size} encoded bytes and 0xff padding.`);
+            throw new DeviceError(ERROR_WORDS.imageSettingsBlock(target as TargetId, size));
         }
         return data;
     }
     if (data.subarray(0, 16).every(byte => byte === 0xff)) {
-        throw new DeviceError("The encoded image header is blank.");
+        throw new DeviceError(ERROR_WORDS.imageHeaderBlank());
     }
-    if (!magic || !metadata) throw new DeviceError("Missing image metadata.");
+    if (!magic || !metadata) throw new DeviceError(ERROR_WORDS.imageMetadataMissing());
     const tag = new TextEncoder().encode(magic);
     const validLength = (length: number) => length >= 528 && length <= 65040 && (length - 16) % 512 === 0;
     if (data.length === blockSize) {
@@ -68,9 +70,9 @@ export function imageBlock(target: string, data: Bytes) {
             if (validLength(length) && trailerOffset(length) === offset &&
                 tag.every((byte, index) => byte === data[offset + index])) return data;
         }
-        throw new DeviceError(`Expected a ${magic} trailer for this image. Check the destination and file.`);
+        throw new DeviceError(ERROR_WORDS.imageTrailerExpected(magic));
     }
-    if (!validLength(data.length)) throw new DeviceError("Expected an encoded image or a full 64 KiB block.");
+    if (!validLength(data.length)) throw new DeviceError(ERROR_WORDS.imageEncodedExpected());
     const block = new Uint8Array(blockSize).fill(0xff);
     const offset = trailerOffset(data.length);
     block.set(data);

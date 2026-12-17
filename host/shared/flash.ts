@@ -1,5 +1,6 @@
 import { blockSize, flashBase, flashSize } from "./constants.ts";
 import { DeviceError } from "./errors.ts";
+import { ERROR_WORDS } from "./words.ts";
 
 export interface FlashLayout {
     active: string;
@@ -23,11 +24,11 @@ export interface BootloaderBackup {
 }
 
 export function flashAddress(value: string) {
-    if (!/^(?:0x)?[0-9a-f]{1,8}$/i.test(value)) throw new DeviceError("Enter a hex flash offset or address.");
+    if (!/^(?:0x)?[0-9a-f]{1,8}$/i.test(value)) throw new DeviceError(ERROR_WORDS.flashAddressInvalid());
     const parsed = parseInt(value, 16);
     const offset = parsed >= flashBase ? parsed - flashBase : parsed;
     if (offset >= flashSize || offset % blockSize) {
-        throw new DeviceError("Use a 64 KiB-aligned offset from 0x000000 to 0x3f0000 or its flash address.");
+        throw new DeviceError(ERROR_WORDS.flashAddressRange());
     }
     return (flashBase + offset).toString(16);
 }

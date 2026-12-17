@@ -1,9 +1,10 @@
 import { blockSize, flashBase, flashSize, maxAttempts } from "./constants.ts";
 import { crc32 } from "./crc32.ts";
-import { DeviceError, errorMessage, ProtocolError, TransferTimeout, UploadMismatch } from "./errors.ts";
+import { DeviceError, errorMessage, ProtocolError, TransferTimeout, UploadMismatch, UsbError } from "./errors.ts";
 import type { BinaryFile, Bytes, Progress } from "./files.ts";
 import { flashAddress } from "./flash.ts";
 import type { WebUSBTransport } from "./transport.ts";
+import { ERROR_WORDS, PROGRESS_WORDS } from "./words.ts";
 
 export type Log = (kind: "tx" | "rx" | "sys", message: string) => void;
 export type Traffic = (direction: "tx" | "rx", length: number) => void;
@@ -11,7 +12,7 @@ export type Traffic = (direction: "tx" | "rx", length: number) => void;
 export async function waitForTransfer<Result>(operation: Promise<Result>, timeoutMs = 30000) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new TransferTimeout("USB transfer timed out.")), timeoutMs);
+        timer = setTimeout(() => reject(new TransferTimeout(ERROR_WORDS.usbTimeout())), timeoutMs);
     });
     try {
         return await Promise.race([operation, timeout]);
@@ -53,7 +54,7 @@ export abstract class UsbSession {
     async resync() {
         this.buffer = new Uint8Array();
         await this.waitFor(this.close());
-        if (this.detached) throw new Error("USB device disconnected.");
+        if (this.detached) throw new UsbError(ERROR_WORDS.usbDisconnected());
         await this.waitFor(this.transport.open());
     }
 
@@ -82,7 +83,7 @@ export abstract class UsbSession {
         const deadline = Date.now() + 30000;
         do {
             const remaining = deadline - Date.now();
-            if (remaining <= 0) throw new TransferTimeout("USB transfer timed out.");
+            if (remaining <= 0) throw new TransferTimeout(ERROR_WORDS.usbTimeout());
             this.buffer = await this.waitFor(this.transport.read(), remaining);
         } while (!this.buffer.length);
         this.traffic("rx", this.buffer.length);
@@ -94,12 +95,12 @@ export abstract class UsbSession {
             await this.fill();
             const end = this.buffer.indexOf(10);
             const count = end < 0 ? this.buffer.length : end;
-            if (bytes.length + count > 1024) throw new Error("USB header too long.");
+            if (bytes.length + count > 1024) throw new UsbError(ERROR_WORDS.usbHeaderTooLong());
             bytes.push(...this.buffer.subarray(0, count));
             this.buffer = this.buffer.subarray(count + (end >= 0 ? 1 : 0));
             if (end >= 0) break;
         }
-        if (bytes.pop() !== 13) throw new Error("Expected a CRLF line ending.");
+        if (bytes.pop() !== 13) throw new UsbError(ERROR_WORDS.usbLineEnding());
         let reply = this.decoder.decode(new Uint8Array(bytes));
         if (!command.startsWith("echo ") && reply.startsWith("error:")) {
             if (reply === "error: upload CRC mismatch") throw new UploadMismatch(reply);
@@ -113,7 +114,7 @@ export abstract class UsbSession {
     async command(command: string) {
         const bytes = this.encoder.encode(command + "\n");
         if (bytes.length > 128 || /[\r\n\0]/.test(command)) {
-            throw new DeviceError("Use a single line of at most 127 UTF-8 bytes.");
+            throw new DeviceError(ERROR_WORDS.commandLine());
         }
         const send = async () => {
             this.log("tx", command);
@@ -130,17 +131,17 @@ export abstract class UsbSession {
 
     async receiveData(header: string, command: string, expectedSize?: number) {
         if (/^data \d+$/.test(header)) {
-            throw new ProtocolError("Missing transfer CRC32. Update the device app to 0.5 or newer.");
+            throw new ProtocolError(ERROR_WORDS.downloadMissingCrc());
         }
         const match = /^data (\d+) ([0-9a-f]{8})$/.exec(header);
         const size = match && Number(match[1]);
         if (!size || (expectedSize ? size !== expectedSize : size > 0x20000 || size % 512)) {
-            throw new Error("Unexpected download size or CRC32 header.");
+            throw new UsbError(ERROR_WORDS.downloadHeader());
         }
         const data = await this.readBytes(size, command);
         if (crc32(data) !== match[2]) {
-            const where = command.startsWith("read ") ? `at 0x${command.slice(5)}` : `for ${command}`;
-            throw new Error(`CRC mismatch ${where}.`);
+            throw new UsbError(command.startsWith("read ") ? ERROR_WORDS.downloadCrcAt(command.slice(5)) :
+                ERROR_WORDS.downloadCrcFor(command));
         }
         return data;
     }
@@ -153,7 +154,7 @@ export abstract class UsbSession {
                 await this.fill();
             } catch (error) {
                 if (error instanceof TransferTimeout) {
-                    throw new TransferTimeout(`${command} timed out after ${received} of ${size} bytes.`);
+                    throw new TransferTimeout(ERROR_WORDS.usbReadTimeout(command, received, size));
                 }
                 throw error;
             }
@@ -171,7 +172,7 @@ export abstract class UsbSession {
 
     async download(command: string, expectedSize?: number) {
         const addr = command.startsWith("read ") ? command.slice(5) : null;
-        if (!addr && !command.startsWith("dump-")) throw new DeviceError("Expected a read command.");
+        if (!addr && !command.startsWith("dump-")) throw new DeviceError(ERROR_WORDS.downloadReadCommand());
         return this.retryRead(command, async () =>
             this.receiveData(await this.command(command), command, addr ? blockSize : expectedSize));
     }
@@ -185,7 +186,7 @@ export abstract class UsbSession {
         const command = `crc ${flashAddress(value)}`;
         return this.retryRead(command, async () => {
             const match = /^crc ([0-9a-f]{8})$/.exec(await this.command(command));
-            if (!match) throw new Error("Unexpected flash CRC reply.");
+            if (!match) throw new UsbError(ERROR_WORDS.flashCrcReply());
             return match[1];
         });
     }
@@ -194,7 +195,8 @@ export abstract class UsbSession {
         const image = new Uint8Array(flashSize);
         for (let offset = 0; offset < flashSize; offset += blockSize) {
             const addr = (flashBase + offset).toString(16);
-            progress(`Reading block ${offset / blockSize + 1} of ${flashSize / blockSize} · 0x${addr}`);
+            const message = PROGRESS_WORDS.readingBlock(offset / blockSize + 1, flashSize / blockSize, addr);
+            progress(message.text, message);
             image.set(await this.readFlashBlock(addr), offset);
         }
         return image;

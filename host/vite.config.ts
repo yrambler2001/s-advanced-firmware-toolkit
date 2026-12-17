@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
     const standalone = mode === "standalone";
     return {
         root: resolve(import.meta.dirname, "browser"),
+        resolve: { alias: { "@": resolve(import.meta.dirname, "browser") } },
         base: "./",
         plugins: [react(), standalone && viteSingleFile({ outputFileName: "app.html" })],
         build: {

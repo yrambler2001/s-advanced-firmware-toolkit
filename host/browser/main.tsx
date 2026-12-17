@@ -1,42 +1,47 @@
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { appAddress, bootloaderProductId, productId, vendorId } from "../shared/index.ts";
 import { useConsole, type ConsoleProps } from "./console.ts";
-import { supported } from "./session.ts";
+import { activityText, supported } from "./session.ts";
 import { Icon } from "./controls.tsx";
 import { Images, Settings } from "./images.tsx";
 import { Flash, Patch } from "./flash.tsx";
+import { LanguageSwitch } from "./components/LanguageSwitch";
+import { followLanguageChoice, initI18n, useT } from "./i18n";
 import "./style.css";
 
 const tabs = [
-    ["commands", "terminal", "Commands"], ["images", "chip", "Images"], ["settings", "sliders", "Settings"],
-    ["flash", "folder", "Flash"], ["patch", "patch-icon", "Patch"], ["bootloader", "play", "Bootloader"],
+    ["commands", "terminal"], ["images", "chip"], ["settings", "sliders"],
+    ["flash", "folder"], ["patch", "patch-icon"], ["bootloader", "play"],
 ] as const;
 
 function Header({ model }: ConsoleProps) {
     const { device, bootloader, busy, activity, connect, testUsb, repick, pickAgain, notice } = model;
+    const { t, rich } = useT();
     const guide = useRef<HTMLDialogElement>(null);
-    const status = bootloader ? "Bootloader connected" : device ? "Connected" : activity === "Connecting" ? "Connecting…" : "Disconnected";
+    const status = bootloader ? t("app:status.bootloader") : device ? t("app:status.connected")
+        : activity === "Connecting" ? t("app:status.connecting") : t("app:status.disconnected");
     const pid = device ? device.transport.productId.toString(16) : [productId, bootloaderProductId].map(id => id.toString(16)).join(" / ");
     return <>
         <header>
             <div className="wrap row">
                 <span className="logo"><Icon name="pulse" /></span>
-                <div className="brand"><strong>app</strong><span className="subtitle">Device console</span> <span className="byline">by yrambler2001</span></div>
-                <button id="guide" className="plain" onClick={() => guide.current?.showModal()}><Icon name="book" />Connection guide</button>
+                <div className="brand"><strong>app</strong><span className="subtitle">{t("app:header.subtitle")}</span> <span className="byline">{t("app:header.byline", { author: "yrambler2001" })}</span></div>
+                <button id="guide" className="plain" onClick={() => guide.current?.showModal()}><Icon name="book" />{t("app:header.guide")}</button>
+                <LanguageSwitch />
             </div>
         </header>
         <dialog ref={guide} id="instructions">
-            <h2>Connection guide</h2>
+            <h2>{t("app:guide.title")}</h2>
             <ol>
-              <li>Use USB bulk bootloader 0.4 and app 0.5 or newer. Image and settings transfers require the new CRC32 format. Older USB serial devices won't appear in the picker.</li>
-              <li>Close other USB clients. Use <b>WebUSB</b> in Chrome or Edge on desktop, or Chrome over HTTPS on Android.</li>
-              <li>Choose <b>Connect device</b> and select the board. After a reset, it appears as the USB bootloader (<code>cafe:4101</code>). The console checks the version and opens <b>Bootloader</b> automatically.</li>
-              <li>If the bootloader is connected, choose <b>Start app</b> and confirm. Wait for USB to reconnect, then use <b>Connect device</b> to select the app (<code>cafe:4111</code>).</li>
+              <li>{t("app:guide.step1")}</li>
+              <li>{rich("app:guide.step2")}</li>
+              <li>{rich("app:guide.step3", { params: { connect: t("app:connect.connect"), id: "cafe:4101", bootloaderTab: t("app:tab.bootloader") } })}</li>
+              <li>{rich("app:guide.step4", { params: { startApp: t("common:startApp"), connect: t("app:connect.connect"), id: "cafe:4111" } })}</li>
             </ol>
-            <p>Reads, encodes and backups download automatically. Check that each backup was saved before continuing. Raw block writes also download the previous block before programming.</p>
-            <p>Reads and encodes get up to three attempts. If a write acknowledgement is lost, the console checks the block CRC instead of writing again. If it cannot verify the block, check it before confirming another write.</p>
-            <form method="dialog"><button className="primary">Got it</button></form>
+            <p>{t("app:guide.backups")}</p>
+            <p>{t("app:guide.retries")}</p>
+            <form method="dialog"><button className="primary">{t("app:guide.close")}</button></form>
         </dialog>
         <div className="wrap">
             <section className="hero panel">
@@ -49,14 +54,14 @@ function Header({ model }: ConsoleProps) {
                 </div>
                 <div className="row connection">
                     <button className="primary" id="connect" disabled={busy || !supported} onClick={() => connect()}>
-                        <Icon name="plug" /><span>{device ? "Disconnect" : "Connect device"}</span>
+                        <Icon name="plug" /><span>{device ? t("app:connect.disconnect") : t("app:connect.connect")}</span>
                     </button>
                     <button id="test" disabled={busy || !supported || !!device} onClick={testUsb}
-                        title={device ? "Disconnect first to run the USB test" : "Choose a device and run usb_transfer_clr.mjs with default settings"}>
-                        <Icon name="play" />test
+                        title={device ? t("app:usbTest.disconnectFirst") : t("app:usbTest.description")}>
+                        <Icon name="play" />{t("app:usbTest.label")}
                     </button>
                     {repick && <button id="repick" className="primary" disabled={!supported} onClick={pickAgain}>
-                        <Icon name="plug" />Select device
+                        <Icon name="plug" />{t("app:usbTest.selectDevice")}
                     </button>}
                 </div>
             </section>
@@ -67,6 +72,7 @@ function Header({ model }: ConsoleProps) {
 
 function Commands({ model }: ConsoleProps) {
     const { tab, device, execute, disabled, prompt, progress } = model;
+    const { t } = useT();
     function quick(command: string, icon: string, label: string, action = false) {
         return <button data-command={command} disabled={disabled || (action && !device)}
             aria-describedby={command === "read" ? "read-detail" : undefined} onClick={() => execute(command)}>
@@ -79,42 +85,43 @@ function Commands({ model }: ConsoleProps) {
         prompt.current.focus();
     }
     return <div id="commands" className="pane" hidden={tab !== "commands"}>
-        <h2>Quick commands</h2>
+        <h2>{t("commands:quick.title")}</h2>
         <div className="grid quick">
-            {quick("ping", "pulse", "Ping")}
-            {quick("version", "info", "Version")}
-            {quick("uptime", "clock", "Uptime")}
-            {quick("jtag-status", "chip", "JTAG status")}
-            <button id="echo" disabled={disabled} onClick={echo}><Icon name="chat-icon" />Echo</button>
-            {quick("help", "help", "Help")}
-            {quick("read", "download", "Read")}
+            {quick("ping", "pulse", t("commands:quick.ping"))}
+            {quick("version", "info", t("commands:quick.version"))}
+            {quick("uptime", "clock", t("commands:quick.uptime"))}
+            {quick("jtag-status", "chip", t("commands:quick.jtagStatus"))}
+            <button id="echo" disabled={disabled} onClick={echo}><Icon name="chat-icon" />{t("commands:quick.echo")}</button>
+            {quick("help", "help", t("commands:quick.help"))}
+            {quick("read", "download", t("commands:quick.read"))}
         </div>
-        <small id="read-detail">Download a timestamped ZIP with the original 4 MiB flash and decoded firmware, main bootloader and auto-detected settings.</small>
+        <small id="read-detail">{t("commands:quick.readDetail")}</small>
         <small id="read-progress" role="status">{progress}</small>
         <hr />
-        <h2>Device actions</h2>
+        <h2>{t("commands:actions.title")}</h2>
         <div className="grid actions">
-            {quick("boot-firmware", "play", "Boot firmware", true)}
-            {quick("reset", "reset", "Reset", true)}
+            {quick("boot-firmware", "play", t("commands:quick.bootFirmware"), true)}
+            {quick("reset", "reset", t("commands:quick.reset"), true)}
         </div>
     </div>;
 }
 
 function BootloaderTab({ model }: ConsoleProps) {
     const { tab, bootloader, device, busy, connect, startApp } = model;
-    const status = bootloader ? "Bootloader detected. Start the installed app to use the other tools."
-        : device ? "The app is running. Use Commands → Reset to return to the bootloader."
-        : "After a reset, select LPC4330 bootloader in the device picker.";
+    const { t, rich } = useT();
+    const status = bootloader ? t("bootloader:status.bootloader")
+        : device ? t("bootloader:status.app", { commands: t("app:tab.commands"), reset: t("commands:quick.reset") })
+        : t("bootloader:status.none");
     return <div id="bootloader" className="pane" hidden={tab !== "bootloader"}>
-        <h2>USB bootloader · <code>cafe:4101</code></h2>
+        <h2>{rich("bootloader:title", { params: { id: "cafe:4101" } })}</h2>
         <small id="boot-status" role="status">{status}</small>
         <button id="connect-bootloader" hidden={!!device} disabled={busy || !supported || !!device} onClick={() => connect(true)}>
-            <Icon name="plug" />Connect bootloader
+            <Icon name="plug" />{t("bootloader:connect")}
         </button>
         <hr />
-        <h2>Installed app · <code id="app-address">{appAddress}</code></h2>
-        <button id="start-app" className="primary" disabled={busy || !bootloader} onClick={startApp}><Icon name="play" />Start app</button>
-        <small>Starts the image in this slot without writing flash. After USB reconnects, choose <b>Connect device</b> and select the app (<code>cafe:4111</code>).</small>
+        <h2>{rich("bootloader:app.title", { slots: { address: () => <code id="app-address">{appAddress}</code> } })}</h2>
+        <button id="start-app" className="primary" disabled={busy || !bootloader} onClick={startApp}><Icon name="play" />{t("common:startApp")}</button>
+        <small>{rich("bootloader:app.detail", { params: { connect: t("app:connect.connect"), id: "cafe:4111" } })}</small>
     </div>;
 }
 
@@ -131,11 +138,12 @@ const Log = memo(function Log({ rows }: Pick<ConsoleProps["model"]["monitor"], "
 
 function Monitor({ model }: ConsoleProps) {
     const { execute, disabled, bootloader, activity, prompt, monitor: { copy, clear, rows, totals } } = model;
-    return <section className="monitor panel" aria-label="USB console">
+    const { t } = useT();
+    return <section className="monitor panel" aria-label={t("app:monitor.title")}>
         <div className="bar row">
-            <Icon name="terminal" /><h2>USB console</h2>
-            <button className="plain" id="copy" aria-label="Copy log" title="Copy log" onClick={copy}><Icon name="copy-icon" /></button>
-            <button className="plain" id="clear" aria-label="Clear log" title="Clear log" onClick={clear}><Icon name="trash" /></button>
+            <Icon name="terminal" /><h2>{t("app:monitor.title")}</h2>
+            <button className="plain" id="copy" aria-label={t("app:monitor.copy")} title={t("app:monitor.copy")} onClick={copy}><Icon name="copy-icon" /></button>
+            <button className="plain" id="clear" aria-label={t("app:monitor.clear")} title={t("app:monitor.clear")} onClick={clear}><Icon name="trash" /></button>
         </div>
         <Log rows={rows} />
         <form id="prompt" className="row" onSubmit={event => {
@@ -143,12 +151,12 @@ function Monitor({ model }: ConsoleProps) {
             if (prompt.current) execute(prompt.current.value.trimStart());
         }}>
             <span aria-hidden="true">›</span>
-            <input id="command" ref={prompt} aria-label="Command" placeholder="Enter a command…" autoComplete="off"
+            <input id="command" ref={prompt} aria-label={t("app:monitor.command")} placeholder={t("app:monitor.placeholder")} autoComplete="off"
                 spellCheck={false} required disabled={!supported || bootloader} />
-            <button aria-label="Send command" title="Send command" disabled={disabled}><Icon name="arrow" /></button>
+            <button aria-label={t("app:monitor.send")} title={t("app:monitor.send")} disabled={disabled}><Icon name="arrow" /></button>
         </form>
         <div className="stats row">
-            <span id="activity">{activity}</span>
+            <span id="activity">{activityText(activity)}</span>
             <span>↑ TX <b id="tx">{totals.tx.toLocaleString()} B</b></span>
             <span>↓ RX <b id="rx">{totals.rx.toLocaleString()} B</b></span>
         </div>
@@ -158,15 +166,19 @@ function Monitor({ model }: ConsoleProps) {
 function App() {
     const model = useConsole();
     const { tab, setTab, dialog, question, answer } = model;
+    const { t, lang } = useT();
+    useEffect(() => {
+        document.title = t("app:documentTitle");
+    }, [lang]);
     return <>
         <Header model={model} />
         <main className="wrap">
             <div className="workspace">
-                <section className="panel controls" aria-label="Device controls">
-                    <nav aria-label="Tools">
-                        {tabs.map(([id, icon, name]) =>
+                <section className="panel controls" aria-label={t("app:controls.label")}>
+                    <nav aria-label={t("app:nav.label")}>
+                        {tabs.map(([id, icon]) =>
                             <button key={id} aria-controls={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
-                                <Icon name={icon} />{name}
+                                <Icon name={icon} />{t(`app:tab.${id}`)}
                             </button>)}
                     </nav>
                     <Commands model={model} />
@@ -180,12 +192,18 @@ function App() {
             </div>
         </main>
         <dialog id="confirm" ref={dialog} onClose={answer}>
-            <h2>{question?.title}?</h2><p>{question?.detail}</p>
+            <h2>{t("app:confirm.title", { title: question?.title ?? "" })}</h2><p>{question?.detail}</p>
             <form method="dialog" className="row">
-                <button value="cancel">Cancel</button><button value="ok" className="primary">{question?.title}</button>
+                <button value="cancel">{t("common:cancel")}</button><button value="ok" className="primary">{question?.title}</button>
             </form>
         </dialog>
     </>;
 }
+
+/* The language is picked and loaded before the first render (i18n), so a page opened in another language
+   never shows English first. A language that fails to load leaves English; initI18n never rejects. */
+await initI18n();
+/* A language picked in another tab of the page applies here too. */
+followLanguageChoice();
 
 createRoot(document.getElementById("root")!).render(<App />);

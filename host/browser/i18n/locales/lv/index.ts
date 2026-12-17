@@ -1,0 +1,31 @@
+/**
+ * Latviešu (lv): every namespace, translated from ../en. Loaded on demand (its own chunk) when the
+ * reader picks it. See ../../README.md, "How to add a language". The reader is addressed with the polite plural imperative (Izmantojiet, as in seek's lv) in sentences and the infinitive on buttons (Pievienot ierīci, Atcelt); „…“ go around button and tab names inside a sentence; numbers are grouped with a no-break space (65 536) and joined to their unit (KB, MB, B) with one; the ellipsis is attached. Names are declined (nom, gen, dat, acc, loc; ins is "ar" + the accusative as a whole phrase). Seek's words: aparātprogrammatūra, sāknētājs, rezerves kopija, attēls, ielāps, zibatmiņa, atjaunot (flash Restore); key slots are "krātuve" (seek's "slots" is a firmware bank); encode/decode are kodēt/dekodēt (not seek's atšifrēt); USB recovery is "USB atkopšana" against the flash "atjaunošana".
+ */
+
+import type { Dictionary } from '../../types';
+import app from './app';
+import bootloader from './bootloader';
+import commands from './commands';
+import common from './common';
+import core from './core';
+import flash from './flash';
+import images from './images';
+import patch from './patch';
+import settings from './settings';
+import shared from './shared';
+
+const lv: Dictionary = {
+  common,
+  app,
+  core,
+  shared,
+  commands,
+  images,
+  settings,
+  flash,
+  patch,
+  bootloader,
+};
+
+export default lv;

@@ -1,8 +1,13 @@
-# LPC4330 SPIFI boot chain with a USB bootloader
+# S Advanced Firmware Toolkit
 
-This repository contains the MCU boot chain, a combined USB app, and a browser
-console and CLI that share the same TypeScript library. Run commands from the
-repository root. Building or starting the console does not program a board.
+[![CI](https://github.com/yrambler2001/s-advanced-firmware-toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yrambler2001/s-advanced-firmware-toolkit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[Launch Web Console](https://yrambler2001.github.io/s-advanced-firmware-toolkit/)** · [CLI and browser guide](docs/tools.md) · [Flashing instructions](docs/flashing.md)
+
+Back up flash, inspect settings and update LPC4330 firmware over USB using
+the WebUSB console or CLI. The toolkit includes the SPIFI boot chain, a USB
+app and the TypeScript library shared by both interfaces.
 
 Supported patches: `3.8.1.24` (8 → 32) and `3.10.1.25` (9 → 18).
 
@@ -27,7 +32,13 @@ Browser walkthrough:
 
 ## Run the console
 
-Use Node.js 22.18+ (22 LTS) or 24.2+.
+**Website:** <https://yrambler2001.github.io/s-advanced-firmware-toolkit/>
+
+Open the website in Chrome or Edge without installing Node.js. Building or
+opening the console does not program a board.
+
+To run it locally, use Node.js 22.18+ (22 LTS) or 24.2+ and run these commands
+from the repository root:
 
 ```sh
 npm ci
@@ -41,6 +52,19 @@ reconnect to the app (`cafe:4111`). Only one USB client can connect at a time.
 
 For an offline page, run `npm run build` and open `dist/app.html`. Deploy
 `dist/web/` over HTTPS for a hosted console.
+
+The console is in English, Čeština, Deutsch, Eesti, Español, Français,
+Italiano, Latviešu, Lietuvių, Magyar, Polski, Português (European), Română,
+Slovenčina, Slovenščina, Srpski, Български, Русский, Українська and 简体中文.
+It opens in your browser's language, or in English when the console does not
+have it. The language switch next to **Connection guide** picks another one,
+and this browser remembers it. To link to one language, add `?lang=` and the
+language's code (`en`, `cs`, `de`, `et`, `es`, `fr`, `it`, `lv`, `lt`, `hu`,
+`pl`, `pt`, `ro`, `sk`, `sl`, `sr`, `bg`, `ru`, `uk` or `zh-Hans`):
+`https://yrambler2001.github.io/s-advanced-firmware-toolkit/?lang=de` opens
+the console in German. The CLI, the USB console log and the board's replies
+stay in English. [host/browser/i18n/README.md](host/browser/i18n/README.md)
+explains how the translations work and how to add a language.
 
 ## Use the CLI
 
