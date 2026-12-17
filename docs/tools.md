@@ -128,7 +128,9 @@ and processed files separately.
   fails, the ZIP is marked `partial` and includes `errors.txt` instead of
   substituting raw data. A transfer CRC mismatch or transport failure that
   persists after retries stops the download without producing a ZIP.
-  Use `read <address>` as before for a single raw block.
+  Use `read <address>` as before for a single raw block. For known
+  firmware the ZIP also holds `plain-lpc4330/`: see
+  [Plain-LPC4330 images](#plain-lpc4330-images).
 - **Images → Read image** authenticates and decrypts on the device and
   returns only the decoded payload. **Read main bootloader** reads `0x14000000`. **Read backed-up bootloader** reads
   `0x143f0000`. **Read firmware** scans from `0x14030000`, then falls back
@@ -191,6 +193,165 @@ finishes. Restore a raw backup through **Flash** at the address in its filename.
 Run `npm test`, `npm run test:browser` and
 `tools/.venv/bin/python tests/test_usb_bulk.py` (after `tools/usb/usb.sh --list`)
 to exercise the host tools without a board.
+
+## Plain-LPC4330 images
+
+**Read** (**Commands → Read** and the CLI's `read`) also builds 4 MB flash
+images for this camera's own board after its LPC43S30 is replaced by a plain
+LPC4330, when the firmware it decoded is a known version. They go in the
+ZIP's `plain-lpc4330/` folder, with a `README.txt` that lists each image, its
+firmware and image SHA-256, and how to flash it. Nothing else changes:
+
+- **Known firmware:** `plain-lpc4330/<version>-stock.bin`,
+  `plain-lpc4330/<version>-patch-<id>.bin`, `plain-lpc4330/README.txt`.
+- **Unknown firmware** (or firmware that did not decode): no images; the ZIP
+  is exactly what it was before.
+- **Known firmware whose images cannot be built** (for example, the settings
+  did not decode): no images, `notes.txt` says why. The read itself still
+  succeeds and is not `partial`.
+
+The line under **Read** (the CLI's output, and `plain` in `--json`) says
+which of the three happened. The builder is `host/shared/plain4330.ts`; the
+browser and the CLI call it from the same `readSnapshot`.
+
+**Why.** The HT-201 (3.10.1.25) and the Seek Scan (3.8.1.24) use the
+LPC43S30: the boot ROM decrypts the Seek bootloader with an OTP key, and the
+firmware slots and settings pages are AES-encrypted with per-chip keys. A
+plain LPC4330 has no AES engine and no keys. Its boot ROM sees no header in
+the encrypted block 0, and its ROM AES calls return "not supported" and leave
+the buffer as it was. The Read already decodes the firmware and the settings
+on the camera's own chip, so the images need no input beyond the read.
+Compact and Compact PRO boards are plain LPC4330s already and are not in the
+table.
+
+### Known firmware and variants
+
+`host/shared/plain4330-map.json`; each entry is hash-locked: the stock
+SHA-256, every edit's before-bytes, and each variant's resulting firmware
+SHA-256.
+
+| Version | Camera | Stock firmware SHA-256 | Settings at `0x141c0000` | Images |
+| --- | --- | --- | --- | --- |
+| 3.10.1.25 | HT-201 | `5e90e272…` | variant 1, 128 bytes | stock, patch 2, patch 3 |
+| 3.8.1.24 | Seek Scan | `7f08ed0f…` | variant 2, 64 bytes | stock, patch 1 |
+
+After the chip swap, `patch apply` cannot work: it decrypts and re-encrypts
+the slot with the AES engine. So the ZIP carries **one image per known
+variant** of the version: stock, plus each bl-jmp patch for it
+(`patch-map.json`). Every image is built from the stock plaintext. If the
+camera holds a patched build, it is first reverted in memory with the
+patch's before-bytes, then each variant's patch is applied. The HT-A1 is not
+in the table: no decrypted image of it exists.
+
+### Firmware edits for a chip without AES
+
+Applied after the variant's patch; none overlaps a patch-map edit. The
+offsets are image offsets.
+
+| Version | Offset | Before → after | What |
+| --- | --- | --- | --- |
+| 3.10.1.25 | `0x865A` | `01f0edfb` → `00bf00bf` | settings load: no `aes_cbc_decrypt`, the pages are read as plaintext |
+| 3.10.1.25 | `0x9D46` | `1022` → `20e0` | `fw_image_verify`: no CMAC, the slot header's length is returned. Required: unpatched, the slot search reads an uninitialised stack buffer |
+| 3.10.1.25 | `0x7006` | `04d9` → `00bf` | firmware update: always refused (`0x50000`) |
+| 3.8.1.24 | `0x2106` | `03f083f9` → `00bf00bf` | settings load: no `aes_cbc_decrypt` |
+| 3.8.1.24 | `0x531E` | `1022` → `20e0` | `fw_image_verify`: no CMAC |
+| 3.8.1.24 | `0x0A72` | `04d9` → `00bf` | firmware update: always refused |
+
+**USB firmware updates are refused** on every image. To change the firmware,
+flash another image with a J-Link.
+
+### The image
+
+Each image is the read's `flash.bin` with:
+
+| Flash | Content |
+| --- | --- |
+| `0x14000000` block | the plain-loader at 0 (`0x20`–`0x3ff` erased: the firmware reads `0x14000218` as a key cell); the dump's `BOOT` footer at `0x3fc0` kept; the rest erased |
+| `0x14030000` | firmware 1 as a plaintext slot: header, firmware, `CODE` trailer |
+| `0x14040000`–`0x1407ffff` | erased (firmware 2 and 3) |
+| `0x141c0000` block | the decoded settings pages (`settings-N-decoded.bin`, not `-processed`: the firmware pins +0x18/+0x1A itself), the rest erased |
+| everything else | as read: factory data, region 10, calibration, bl-jmp's blocks |
+
+The settings and calibration are this camera's own, so **the images are for
+this camera's board only**. Region 10 (`0x14080000`) holds page 0 only and
+differs from page 1, so it is not used for settings.
+
+**Flash** a whole image at offset 0 (`0x14000000`) with a J-Link:
+`tools/jlink/flash.sh plain-lpc4330/3.10.1.25-patch-3.bin 0x14000000`.
+Save a full read of the flash first.
+
+### The plain-loader and the slot format
+
+[`firmware/bootloader/plain/`](../firmware/bootloader/plain/), stage 1 for
+the plain LPC4330: 1,468 bytes, SHA-256 `5a05206b…`. It is built with the
+pinned Zig of bootloader-jmp, so the bytes are reproducible.
+`host/shared/plain-loader.ts` is the committed copy the host embeds: `make`
+fails when it differs from the build, and
+`make -C firmware/bootloader/plain host` rewrites it.
+
+The boot ROM finds no image header (word 0 is a stack pointer) and runs the
+vector table in place. The loader is `firmware/app/boot_firmware.c` without
+the AES:
+
+1. It scans `0x14030000`–`0x1408ffff` in 16 KB steps for a plaintext slot.
+2. It checks the header, the trailer (`CODE`, the length, the u16 at +50
+   with even parity) and the CRC-32.
+3. It copies the firmware to `0x10000000`.
+4. It sets VTOR and MSP and enters the reset vector with r0 = the slot's
+   address: the hand-off the Seek bootloader gives.
+
+It leaves the clocks and SPIFI as the ROM sets them, as the Seek bootloader
+does. With no slot it waits in `wfi`.
+
+| Slot offset | Bytes | Content |
+| --- | --- | --- |
+| `+0x00` | 2 | `25 00` |
+| `+0x02` | 2 | chunks: firmware length / 512, u16 LE |
+| `+0x04` | 4 | `PLN1` (with no MAC, it keeps an encrypted slot from being taken for a plaintext one) |
+| `+0x08` | 4 | CRC-32 (zlib's) of the firmware, u32 LE |
+| `+0x0C` | 4 | `ff ff ff ff` |
+| `+0x10` | chunks × 512 | the decrypted firmware |
+| span − 64 | 64 | `CODE`, 16 + length (u32 LE), the version's 56 bytes of metadata |
+
+The span is 16 + length rounded up to 16 KB. The header, the CRC and the
+trailer are computed; the table stores only the trailer's metadata.
+
+### Checked in the emulator only
+
+Images built by this code from a 3.10.1.25 read, and from the Seek Scan
+corpus dump, ran in FW-V1's emulator with the OTP part ID of a plain LPC4330
+(`0xa0000a30`), no mock bootloader and no settings stand-in hooks. The boot
+went ROM → plain-loader → firmware; each enumerated (`289d:0011` PIR324,
+`289d:0010` PIR206), GetFirmwareInfo reported the version, and each streamed
+64 of 64 frames:
+
+| Image | Median rate | Temperature frame (type 0x25) |
+| --- | --- | --- |
+| 3.10.1.25 stock | 8.840 Hz | every 8 captures |
+| 3.10.1.25 patch 2 | 17.680 Hz | every 10 |
+| 3.10.1.25 patch 3 | 17.680 Hz | every 16 |
+| 3.8.1.24 stock | 8.065 Hz (= the encrypted dump with the mock bootloader) | — |
+| 3.8.1.24 patch 1 | 32.258 Hz | — |
+
+The Scan run used the dump's region-10 page as its settings, as no decoded
+Scan settings were at hand; a real read gives the camera's own pages.
+
+### Hardware assumptions and caveats
+
+- **Untested on a real plain LPC4330.**
+- **The board must boot the new chip from SPIFI.** The LPC43S30 needs no boot
+  pins: a fresh one read OTP `BOOT_SRC` = SPIFI (`CUST_CTRL` `0x04000000`). A new LPC4330 most likely has `BOOT_SRC` = 0, and
+  then the ROM boots from the pins P2_9, P2_8, P1_2, P1_1 latched at reset.
+  SPIFI is L, L, L, H. A board that relied on the OTP setting may not strap
+  them; with all four high (the fresh LPC43S30 read `0x1f`) there is no boot
+  source, and P1_1 blinks at 1 Hz. This board's pins were not measured: its
+  chip refused a read-only SWD attach (debug port off). Before fitting, check
+  the four pins' pull resistors. Or program `BOOT_SRC` = SPIFI into the new
+  chip's OTP, which cannot be undone.
+- On a plain LPC4330 the debug port is always on, so a J-Link can always
+  rewrite the flash.
+- Not checked: a USB update actually refused through the upgrade RPC, and a
+  warm reset (RPC 89) going back through the loader.
 
 ## Shell tools
 

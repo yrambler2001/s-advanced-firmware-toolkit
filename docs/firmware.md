@@ -49,6 +49,12 @@ bootloader-app's vector table and starts it as if from reset: `MSP` = word 0,
 `VTOR`, `CONTROL` = 0, `LR` = `0xFFFFFFFF`, interrupts off and un-pended
 (`start_image()` in `firmware/common/boot_common.h`). It never starts the app slot.
 
+**`firmware/bootloader/plain/`**, the plain-loader: stage 1 for a camera
+board whose LPC43S30 was replaced by a plain LPC4330. It is not part of
+`build/flash-4mb.bin`. The Read ZIP's plain-LPC4330 images hold it in block 0
+(see [Plain-LPC4330 images](tools.md#plain-lpc4330-images)). It is built with
+the same pinned Zig; `host/shared/plain-loader.ts` is its committed copy.
+
 The [USB bootloader](../firmware/bootloader/usb/) runs after reset. Its
 [command reference](usb-protocol.md#usb-bootloader) describes slot uploads,
 raw flash operations and starting an image.
