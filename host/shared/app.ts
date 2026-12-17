@@ -1,24 +1,26 @@
 import { blockSize, flashBase, flashSize, maxAttempts } from "./constants.ts";
 import { crc32 } from "./crc32.ts";
-import { DeviceError, errorMessage, ProtocolError, UploadMismatch } from "./errors.ts";
+import { DeviceError, errorMessage, ProtocolError, UploadMismatch, UsbError } from "./errors.ts";
 import type { BinaryFile, Bytes, Confirm, Progress, SaveBackup } from "./files.ts";
 import { flashAddress, type BlockWrite, type BootloaderBackup, type FlashLayout, type FlashWrite } from "./flash.ts";
 import { imageBlock, imageTargets, trailerOffset, type ImageFormat, type ImageWrite, type SettingsVariant } from "./images.ts";
 import { editFirmware, firmwareDigest, type FirmwareIdentification, type PatchMap } from "./patches.ts";
 import { UsbSession } from "./session.ts";
+import { ERROR_WORDS, PROGRESS_WORDS, RESULT_WORDS } from "./words.ts";
+import type { CoreMessage, TargetId } from "./message.ts";
 
 export class App11 extends UsbSession {
     versionReply(reply: string) {
-        if (!reply.startsWith("app-11 ")) throw new ProtocolError("Expected an app version reply.");
+        if (!reply.startsWith("app-11 ")) throw new ProtocolError(ERROR_WORDS.appVersionReply());
         return reply.replace(/^app-11 /, "app ");
     }
 
     async upload(command: string, input: Bytes, expectedSize: number) {
-        if (!command.startsWith("encode-")) throw new DeviceError("Expected an encode command.");
+        if (!command.startsWith("encode-")) throw new DeviceError(ERROR_WORDS.uploadCommand());
         const request = `${command} ${crc32(input)}`;
         return this.retryRead(command, async () => {
             const header = await this.command(request);
-            if (header !== `ready ${input.length}`) throw new ProtocolError("Unexpected upload size.");
+            if (header !== `ready ${input.length}`) throw new ProtocolError(ERROR_WORDS.uploadSize());
             await this.write(input);
             this.log("tx", `${input.length} bytes sent`);
             return this.receiveData(await this.line(), command, expectedSize);
@@ -28,23 +30,23 @@ export class App11 extends UsbSession {
     async flashMap() {
         const layout = await this.command("flash-map");
         const match = /^active ([0-9a-f]{8}) boot ([0-9a-f]{8} [0-9a-f]{8} [0-9a-f]{8})$/.exec(layout);
-        if (!match) throw new Error("Unexpected flash map.");
+        if (!match) throw new UsbError(ERROR_WORDS.flashMapUnexpected());
         const active = match[1];
         const boot = match[2].split(" ");
         const addresses = [active, ...boot];
         if (new Set(addresses).size !== addresses.length || addresses.some(addr => flashAddress(addr) !== addr)) {
-            throw new DeviceError("Invalid flash map.");
+            throw new DeviceError(ERROR_WORDS.flashMapInvalid());
         }
         return { active, boot };
     }
 
     async writeBlock(value: string, file: Blob, confirm: Confirm<BlockWrite>, saveBackup?: SaveBackup) {
         const addr = flashAddress(value);
-        if (file.size !== blockSize) throw new DeviceError("Choose a file of exactly 65,536 bytes.");
+        if (file.size !== blockSize) throw new DeviceError(ERROR_WORDS.blockFileSize());
         const layout = await this.flashMap();
-        if (addr === layout.active) throw new DeviceError("The running app block is read-only.");
+        if (addr === layout.active) throw new DeviceError(ERROR_WORDS.blockActiveReadOnly());
         const data = new Uint8Array(await file.arrayBuffer());
-        if (data.length !== blockSize) throw new DeviceError("Incomplete flash block.");
+        if (data.length !== blockSize) throw new DeviceError(ERROR_WORDS.blockIncomplete());
         const crc = crc32(data);
         if (await this.blockCrc(addr) === crc) {
             this.log("sys", `0x${addr} already matches CRC ${crc}. No write needed.`);
@@ -56,28 +58,28 @@ export class App11 extends UsbSession {
     }
 
     async #programBlock(layout: FlashLayout, addr: string, data: Bytes, crc: string) {
-        if (addr === layout.active) throw new DeviceError("The running app block is read-only.");
-        if (this.detached) throw new Error("Device disconnected before write.");
+        if (addr === layout.active) throw new DeviceError(ERROR_WORDS.blockActiveReadOnly());
+        if (this.detached) throw new UsbError(ERROR_WORDS.writeDisconnected());
         const boot = layout.boot.includes(addr);
         if (boot && !(await this.command("unlock")).startsWith("ok: unlocked:")) {
-            throw new Error("Boot block unlock failed.");
+            throw new UsbError(ERROR_WORDS.writeUnlockFailed());
         }
         let resyncNeeded = false;
         for (let attempt = 1; ; ++attempt) {
             if (await this.command(`program ${addr} ${crc}`) !== "ready") {
-                throw new Error("Expected ready before flash upload.");
+                throw new UsbError(ERROR_WORDS.writeNotReady());
             }
             try {
                 await this.write(data);
                 this.log("tx", `${data.length} bytes sent`);
                 const reply = await this.line();
                 if (reply !== `ok: wrote ${blockSize} bytes at 0x${addr}, crc ${crc}`) {
-                    throw new Error("Unexpected write acknowledgement.");
+                    throw new UsbError(ERROR_WORDS.writeNotAcknowledged());
                 }
             } catch (error) {
                 if (error instanceof UploadMismatch) {
                     if (boot || attempt >= maxAttempts) {
-                        throw new DeviceError(`0x${addr}: upload CRC mismatch before erase. Confirm again to retry.`);
+                        throw new DeviceError(ERROR_WORDS.writeUploadCrc(addr));
                     }
                     this.log("sys", `0x${addr}: upload CRC mismatch before erase. Retrying (${attempt + 1}/${maxAttempts}).`);
                     continue;
@@ -93,20 +95,25 @@ export class App11 extends UsbSession {
             if (resyncNeeded) await this.resync();
             actual = await this.blockCrc(addr);
         } catch (error) {
-            throw new Error(`Write to 0x${addr} unconfirmed. Verify CRC ${crc} before retrying. ${errorMessage(error)}`);
+            throw new UsbError(ERROR_WORDS.writeUnconfirmed(addr, crc, error));
         }
         if (actual !== crc) {
-            throw new Error(`Flash write verification failed at 0x${addr}: expected ${crc}, got ${actual}. Check the block and confirm before retrying.`);
+            throw new UsbError(ERROR_WORDS.writeVerifyFailed(addr, crc, actual));
         }
         this.log("sys", `Verified 0x${addr} · CRC ${crc}.`);
     }
 
     async writeFlash(file: Blob, confirm: Confirm<FlashWrite>, saveBackup: SaveBackup, progress: Progress = () => {}) {
-        if (file.size !== flashSize) throw new DeviceError("Choose a raw flash image of exactly 4 MiB (4,194,304 bytes).");
+        return (await this.writeFlashMessage(file, confirm, saveBackup, progress)).text;
+    }
+
+    /** `writeFlash`, giving the result as a message too (the page shows it in the language in use). */
+    async writeFlashMessage(file: Blob, confirm: Confirm<FlashWrite>, saveBackup: SaveBackup, progress: Progress = () => {}) {
+        if (file.size !== flashSize) throw new DeviceError(ERROR_WORDS.restoreFileSize());
         const image = new Uint8Array(await file.arrayBuffer());
-        if (image.length !== flashSize) throw new DeviceError("Incomplete flash image.");
+        if (image.length !== flashSize) throw new DeviceError(ERROR_WORDS.restoreIncomplete());
         const layout = await this.flashMap();
-        if (layout.boot[0] !== flashBase.toString(16)) throw new DeviceError("Unexpected boot chain layout.");
+        if (layout.boot[0] !== flashBase.toString(16)) throw new DeviceError(ERROR_WORDS.restoreBootLayout());
         const backup = await this.readFlash(progress);
         const changes = new Map<string, Bytes>();
         for (let offset = 0; offset < flashSize; offset += blockSize) {
@@ -115,45 +122,46 @@ export class App11 extends UsbSession {
             const data = image.subarray(offset, offset + blockSize);
             if (data.some((byte, index) => byte !== backup[offset + index])) changes.set(addr, data);
         }
-        const skipped = `Skipped running app at 0x${layout.active}.`;
-        if (!changes.size) return `All other blocks already match. ${skipped}`;
+        const skipped = RESULT_WORDS.skippedApp(layout.active);
+        if (!changes.size) return RESULT_WORDS.allMatch(skipped);
         const boot = layout.boot.filter(addr => changes.has(addr)).reverse();
         const order = [...changes.keys()].filter(addr => !layout.boot.includes(addr)).concat(boot);
         if (!await confirm({ active: layout.active, count: order.length, boot })) {
-            return "Cancelled. No blocks written.";
+            return RESULT_WORDS.cancelled();
         }
         await saveBackup(["backup-flash", backup]);
         for (const [index, addr] of order.entries()) {
             const data = changes.get(addr)!;
-            progress(`Writing block ${index + 1} of ${order.length} · 0x${addr}`);
+            const step = PROGRESS_WORDS.writingBlock(index + 1, order.length, addr);
+            progress(step.text, step);
             try {
                 await this.#programBlock(layout, addr, data, crc32(data));
             } catch (error) {
-                const message = `Stopped at 0x${addr} after ${index} of ${order.length} blocks verified. ${errorMessage(error)}`;
-                throw error instanceof DeviceError ? new DeviceError(message) : new Error(message);
+                const message = ERROR_WORDS.restoreStopped(addr, index, order.length, error);
+                throw error instanceof DeviceError ? new DeviceError(message) : new UsbError(message);
             }
         }
-        return `Written and verified: ${order.length} of ${flashSize / blockSize} blocks. ${skipped}`;
+        return RESULT_WORDS.written(order.length, flashSize / blockSize, skipped);
     }
 
     async writeImage(target: string, file: Blob, format: ImageFormat, confirm: Confirm<ImageWrite>, saveBackup: SaveBackup) {
-        if (!Object.hasOwn(imageTargets, target)) throw new DeviceError("Select a write destination.");
-        if (typeof saveBackup !== "function") throw new DeviceError("An image write requires a backup.");
+        if (!Object.hasOwn(imageTargets, target)) throw new DeviceError(ERROR_WORDS.imageDestination());
+        if (typeof saveBackup !== "function") throw new DeviceError(ERROR_WORDS.imageBackupRequired());
         const destination = imageTargets[target];
         let data;
         if (format === "plaintext") {
             data = await this.encodeData(destination.encoder ?? target, file);
         } else if (format === "encoded") {
-            if (!file.size || file.size > blockSize) throw new DeviceError("Select a file of 1 to 65,536 bytes.");
+            if (!file.size || file.size > blockSize) throw new DeviceError(ERROR_WORDS.imageFileSize());
             data = new Uint8Array(await file.arrayBuffer());
         } else {
-            throw new DeviceError("Select an input format.");
+            throw new DeviceError(ERROR_WORDS.imageFormat());
         }
         const block = imageBlock(target, data);
         const trailer = data.length < blockSize ? destination.magic ?? null : null;
         await this.writeBlock(destination.addr, new Blob([block]), async ({ addr, boot, crc }) => {
             if (boot !== (target === "main-bootloader")) {
-                throw new DeviceError("Unexpected boot chain layout. Write cancelled.");
+                throw new DeviceError(ERROR_WORDS.bootLayoutWrite());
             }
             return confirm({ addr, boot, crc, name: destination.name, trailer });
         }, saveBackup);
@@ -164,12 +172,12 @@ export class App11 extends UsbSession {
         const { addr } = imageTargets.bootloader;
         const layout = await this.flashMap();
         if (layout.boot[0] !== source || layout.boot.includes(addr) || layout.active === addr) {
-            throw new DeviceError("Unexpected boot chain layout. Backup cancelled.");
+            throw new DeviceError(ERROR_WORDS.backupBootLayout());
         }
         const data = await this.readFlashBlock(source);
         const header = data.subarray(0, 16);
         if (header.every(byte => byte === 0xff) || header.every(byte => byte === 0)) {
-            throw new DeviceError("The main bootloader header is blank. Backup cancelled.");
+            throw new DeviceError(ERROR_WORDS.backupHeaderBlank());
         }
         const previous = await this.readFlashBlock(addr);
         if (data.every((byte, index) => byte === previous[index])) {
@@ -212,7 +220,7 @@ export class App11 extends UsbSession {
         if (this.decoder.decode(block.subarray(offset, offset + 4)) !== magic ||
             view.getUint32(offset + 4, true) !== encoded.length ||
             encoded.some((byte, index) => byte !== block[index])) {
-            throw new DeviceError(`Decoded firmware does not match the image at 0x${addr}. Patching disabled.`);
+            throw new DeviceError(ERROR_WORDS.patchDecodedMismatch(addr));
         }
         return { id, patched: digest === patch.patchedSha256, digest, length: data.length, data, block };
     }
@@ -220,13 +228,13 @@ export class App11 extends UsbSession {
     async changeFirmwarePatch(patches: PatchMap, id: string, unpatch: boolean, confirm: Confirm<ImageWrite>, saveBackup: SaveBackup) {
         const current = await this.identifyFirmware(patches);
         if (!current.id || current.id !== id || current.patched !== unpatch) {
-            throw new DeviceError("Firmware changed or does not match. Identify again.");
+            throw new DeviceError(ERROR_WORDS.patchChanged());
         }
         const patch = patches[id];
         const output = editFirmware(current.data, patch.edits, unpatch);
         const expected = unpatch ? patch.stockSha256 : patch.patchedSha256;
         if (await firmwareDigest(output) !== expected) {
-            throw new DeviceError("Patch result failed SHA-256 verification. No write attempted.");
+            throw new DeviceError(ERROR_WORDS.patchShaFailed());
         }
         const encoded = await this.encodeData("firmware", new Blob([output]));
         const block = current.block.slice();
@@ -238,17 +246,17 @@ export class App11 extends UsbSession {
             return approved;
         }, async backup => {
             if (backup[1].some((byte, index) => byte !== current.block[index])) {
-                throw new DeviceError("Firmware changed before backup. Identify again.");
+                throw new DeviceError(ERROR_WORDS.patchChangedBeforeBackup());
             }
             await saveBackup(backup);
             if (await this.blockCrc(addr) !== crc32(current.block)) {
-                throw new DeviceError("Firmware changed during confirmation. Identify again.");
+                throw new DeviceError(ERROR_WORDS.patchChangedDuringConfirm());
             }
         });
         if (!approved) return null;
         const result = await this.identifyFirmware(patches);
         if (result.digest !== expected || result.block?.some((byte, index) => byte !== block[index])) {
-            throw new DeviceError(`Firmware verification failed at 0x${addr}. Check the block before retrying.`);
+            throw new DeviceError(ERROR_WORDS.patchVerifyFailed(addr));
         }
         return result;
     }
@@ -263,10 +271,10 @@ export class App11 extends UsbSession {
         const first = data.subarray(0, pageSize);
         const second = data.subarray(pageSize, size);
         const erased = (page: Uint8Array) => page.every(byte => byte === 0xff);
-        if (erased(data)) throw new DeviceError("The settings block is empty. Variant unchanged.");
+        if (erased(data)) throw new DeviceError(ERROR_WORDS.settingsEmpty());
         if (erased(first) || !erased(data.subarray(size)) ||
             first.every(byte => byte === 0) || second.every(byte => byte === 0)) {
-            throw new DeviceError("Unrecognized settings layout. Variant unchanged.");
+            throw new DeviceError(ERROR_WORDS.settingsLayout());
         }
         return erased(second) ? "2" : "1";
     }
@@ -275,10 +283,13 @@ export class App11 extends UsbSession {
         const flash = await this.readFlash(progress);
         const files: BinaryFile[] = [["flash.bin", flash]];
         const errors: string[] = [];
+        const errorMessages: CoreMessage[] = [];
         let variant: SettingsVariant | undefined;
         for (const target of ["firmware", "main-bootloader", "settings"]) {
+            const named = target === "settings" ? undefined : target as TargetId;
             const label = imageTargets[target]?.name ?? "Settings";
-            progress(`Decoding ${label.toLowerCase()}…`);
+            const step = named ? PROGRESS_WORDS.decoding(named) : PROGRESS_WORDS.decodingSettings();
+            progress(step.text, step);
             try {
                 let source = target;
                 if (target === "settings") {
@@ -290,16 +301,18 @@ export class App11 extends UsbSession {
                 for (const [name, data] of decoded) files.push([`${name}.bin`, data]);
             } catch (error) {
                 if (!(error instanceof DeviceError)) throw error;
-                errors.push(`${label}: ${errorMessage(error)}`);
+                const failed = named ? RESULT_WORDS.readFailed(named, error) : RESULT_WORDS.readSettingsFailed(error);
+                errors.push(failed.text);
+                errorMessages.push(failed);
             }
         }
         if (errors.length) files.push(["errors.txt", this.encoder.encode(errors.join("\n") + "\n")]);
-        return { files, errors, variant };
+        return { files, errors, errorMessages, variant };
     }
 
     settingsSize(variant: string) {
         if (variant === "1" || variant === "2") return imageTargets[variant].size;
-        throw new DeviceError("Select a settings variant.");
+        throw new DeviceError(ERROR_WORDS.settingsSelect());
     }
 
     async encode(target: string, file: Blob): Promise<BinaryFile[]> {
@@ -311,13 +324,13 @@ export class App11 extends UsbSession {
     async encodeData(target: string, file: Blob) {
         const settings = target === "1" || target === "2";
         if (settings && file.size !== this.settingsSize(target)) {
-            throw new DeviceError(`Variant ${target} requires exactly ${this.settingsSize(target)} bytes.`);
+            throw new DeviceError(ERROR_WORDS.variantSize(target, this.settingsSize(target)));
         }
         if (!settings && !["firmware", "bootloader", "update"].includes(target)) {
-            throw new DeviceError("Select an image type.");
+            throw new DeviceError(ERROR_WORDS.imageType());
         }
         if (file.size < 1 || file.size > 65024) {
-            throw new DeviceError("Choose an image of 1 to 65,024 bytes.");
+            throw new DeviceError(ERROR_WORDS.imageEncodeSize());
         }
         const input = new Uint8Array(await file.arrayBuffer());
         const args = settings ? `settings ${target}` : `${target} ${input.length}`;

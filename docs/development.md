@@ -14,8 +14,9 @@ make all        # default and standalone builds
 make clean      # remove generated MCU and emulator outputs
 make test       # boot chain in Unicorn (pip install unicorn)
 npm ci
-npm test                # shared USB protocol and CLI tests
-npm run test:browser    # type-check, build both targets, exercise offline UI with mock USB
+npm test                # shared USB protocol and CLI tests, translations (jsdom)
+npm run test:browser    # type-check, build both targets, exercise offline UI with mock USB,
+                        # the 360 px layout in every language
 tools/.venv/bin/python tests/test_usb_bulk.py  # requires PyUSB
 ```
 

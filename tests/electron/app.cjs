@@ -17,16 +17,22 @@ app.setPath("userData", profile);
 app.dock?.hide();
 app.on("quit", () => rmSync(profile, { recursive: true, force: true }));
 
+let harnessBundle;
+
 async function installHarness(contents, mock, pid) {
-    const { build } = await import("vite");
-    const [bundle] = await build({
-        configFile: false, logLevel: "error",
-        build: {
-            lib: { entry: join(__dirname, "../../host/shared/index.ts"), formats: ["iife"], name: "testUsb" },
-            write: false, minify: false,
-        },
-    });
-    await contents.executeJavaScript(bundle.output[0].code + `
+    // Built once: the per-language layout check below installs the harness on every page it loads.
+    harnessBundle ??= (async () => {
+        const { build } = await import("vite");
+        const [bundle] = await build({
+            configFile: false, logLevel: "error",
+            build: {
+                lib: { entry: join(__dirname, "../../host/shared/index.ts"), formats: ["iife"], name: "testUsb" },
+                write: false, minify: false,
+            },
+        });
+        return bundle.output[0].code;
+    })();
+    await contents.executeJavaScript(await harnessBundle + `
         window.testUsb = testUsb;
         window.byId = id => document.getElementById(id);
         window.idle = async () => {
@@ -137,6 +143,100 @@ async function checkMobileTabs() {
     return tabs.length;
 }
 
+/*
+ * One language of the page at 360 px, run in the page (self-contained: it is sent as source). Opens each tab, the
+ * connection guide, a notice, and (connected to the mock) the confirm dialog, and returns every layout problem
+ * as "state: kind: element: text".
+ */
+async function checkLanguageLayout(code, htmlLang) {
+    const problems = [];
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const until = async (condition, what) => {
+        const end = Date.now() + 10000;
+        while (!condition()) {
+            if (Date.now() > end) throw new Error(code + ": timed out waiting for " + what);
+            await sleep(20);
+        }
+    };
+    await until(() => document.querySelectorAll("nav [aria-controls]").length === 6, "the tabs");
+    if (document.documentElement.lang !== htmlLang) {
+        problems.push("<html lang> is " + document.documentElement.lang + ", the switcher says " + htmlLang);
+    }
+    if (document.getElementById("language-switch").value !== code) problems.push("the page is not in " + code);
+    const text = element => element.textContent.replace(/\s+/g, " ").trim().slice(0, 60);
+    const name = element => element.tagName.toLowerCase() + (element.id ? "#" + element.id : "");
+    const check = state => {
+        const add = (kind, element, detail) => problems.push(state + ": " + kind + ": " + name(element) + " " + JSON.stringify(text(element)) + detail);
+        const width = document.documentElement.clientWidth;
+        if (document.scrollingElement.scrollWidth > width + 1) {
+            problems.push(state + ": the page scrolls sideways: " + document.scrollingElement.scrollWidth + " > " + width);
+        }
+        const modal = document.querySelector("dialog[open]");
+        const visible = Array.from((modal ?? document.body).querySelectorAll("*")).filter(element => {
+            if (element.closest("svg, #log, .language label") || element.getClientRects().length === 0) return false;
+            const style = getComputedStyle(element);
+            return style.visibility !== "hidden" && style.opacity !== "0";
+        });
+        for (const element of visible) {
+            const box = element.getBoundingClientRect();
+            if (box.right > width + 1 || box.left < -1) add("past the viewport edge", element, " " + Math.round(box.left) + ".." + Math.round(box.right));
+            // A .panel hides what leaves it: text cut off at its edge.
+            const clip = element.parentElement?.closest(".panel, dialog");
+            const edge = clip?.getBoundingClientRect();
+            if (edge && (box.right > edge.right + 1 || box.left < edge.left - 1) && element.getClientRects().length) {
+                add("cut off by its panel", element, " " + Math.round(box.left) + ".." + Math.round(box.right) + " in " + Math.round(edge.left) + ".." + Math.round(edge.right));
+            }
+            if (element.matches("button, label, h1, h2, #status, nav button") && element.scrollWidth > element.clientWidth + 1) {
+                add("text spills out of its box", element, " " + element.scrollWidth + " > " + element.clientWidth);
+            }
+            if (element.matches("button") && element.scrollHeight > element.clientHeight + 2) {
+                add("text spills out of its box (height)", element, " " + element.scrollHeight + " > " + element.clientHeight);
+            }
+        }
+        const controls = visible.filter(element => element.matches("button, select, input"));
+        controls.forEach((first, index) => controls.slice(index + 1).forEach(second => {
+            if (first.contains(second) || second.contains(first)) return;
+            const [a, b] = [first.getBoundingClientRect(), second.getBoundingClientRect()];
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+                add("controls overlap", first, " / " + JSON.stringify(text(second)));
+            }
+        }));
+    };
+    const tabs = () => Array.from(document.querySelectorAll("nav [aria-controls]"));
+    const eachTab = async state => {
+        for (const tab of tabs()) {
+            tab.click();
+            await sleep(30);
+            if (document.getElementById(tab.getAttribute("aria-controls")).hidden) problems.push(state + ": " + tab.getAttribute("aria-controls") + " did not open");
+            check(state + ", " + tab.getAttribute("aria-controls") + " tab");
+        }
+    };
+    await eachTab("no device");
+    const guide = document.getElementById("instructions");
+    guide.showModal();
+    check("connection guide");
+    guide.close();
+    // A notice that needs no device: an invalid flash offset typed into the console.
+    tabs()[0].click();
+    document.getElementById("command").value = "crc zz";
+    document.getElementById("prompt").requestSubmit();
+    await until(() => !document.getElementById("notice").hidden, "the notice");
+    check("notice");
+    if (window.mockBoard) {
+        const boot = window.mockBoard.productId === window.testUsb.bootloaderProductId;
+        document.getElementById("connect").click();
+        await until(() => !document.getElementById("pid").textContent.includes("/") && !document.getElementById("connect").disabled, "the connected board");
+        await eachTab("connected");
+        tabs()[boot ? 5 : 0].click();
+        document.querySelector(boot ? "#start-app" : '[data-command="reset"]').click();
+        await until(() => document.getElementById("confirm").open, "the confirm dialog");
+        check("confirm dialog");
+        document.getElementById("confirm").querySelector('[value="cancel"]').click();
+        await sleep(30);
+    }
+    return problems;
+}
+
 async function cancelMockAction() {
     const board = window.mockBoard;
     if (!board?.opened) throw new Error("Expected an open mock board");
@@ -213,11 +313,14 @@ async function checkSnapshot(contents, run, expected, cliArchive) {
 async function main() {
     const { values, positionals } = parseArgs({
         args: process.argv.slice(2), allowPositionals: true,
-        options: { bootloader: { type: "boolean" }, reads: { type: "string", default: "2" }, mock: { type: "boolean" } },
+        options: {
+            bootloader: { type: "boolean" }, reads: { type: "string", default: "2" }, mock: { type: "boolean" },
+            langs: { type: "string", default: "" },
+        },
     });
     const reads = Number(values.reads);
     assert(positionals.length === (values.mock ? 0 : 1) && Number.isSafeInteger(reads) && reads > 0,
-        "Usage: npm run test:electron -- REFERENCE.bin|--mock [--bootloader] [--reads N]");
+        "Usage: npm run test:electron -- REFERENCE.bin|--mock [--bootloader] [--reads N] [--langs de,fr]");
     const pid = values.bootloader ? bootloaderProductId : productId;
     const mock = values.mock && snapshotBoard(crc32, pid);
     const reference = mock ? mock.flash : readFileSync(positionals[0]);
@@ -237,7 +340,8 @@ async function main() {
         deadline.refresh();
         return contents.executeJavaScript("(" + operation + ")()", true);
     };
-    await win.loadFile(join(__dirname, "../../dist/app.html"));
+    // The page follows the machine's language; the checks below read English.
+    await win.loadFile(join(__dirname, "../../dist/app.html"), { query: { lang: "en" } });
     assert.equal(await run(() => document.querySelectorAll("script[src],link[rel=stylesheet]").length), 0);
     await installHarness(contents, mock, pid);
     const version = await run(connectSession);
@@ -292,6 +396,21 @@ async function main() {
         win.setContentSize(360, 800);
         assert.equal(await run(checkMobileTabs), 6);
         console.log("PASS: all six tabs fit a narrow window");
+        // Every language the switcher offers (read from it, so a registered language is covered at once).
+        const only = values.langs.split(",").filter(Boolean);
+        const languages = (await run(() => Array.from(document.querySelectorAll("#language-switch option"),
+            option => [option.value, option.lang]))).filter(([code]) => !only.length || only.includes(code));
+        assert(languages.length > 0, "The language switcher offers no language");
+        const failures = [];
+        for (const [code, htmlLang] of languages) {
+            await win.loadFile(join(__dirname, "../../dist/app.html"), { query: { lang: code } });
+            await installHarness(contents, mock, pid);
+            deadline.refresh();
+            const problems = await contents.executeJavaScript(`(${checkLanguageLayout})(${JSON.stringify(code)}, ${JSON.stringify(htmlLang)})`, true);
+            failures.push(...problems.map(problem => code + " · " + problem));
+        }
+        assert.deepEqual(failures, [], "Narrow layout problems:\n" + failures.join("\n"));
+        console.log("PASS: the narrow layout in every language:", languages.map(([code]) => code).join(", "));
     }
 }
 
