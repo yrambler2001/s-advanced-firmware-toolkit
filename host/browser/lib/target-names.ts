@@ -10,11 +10,11 @@
  * (`{target:loc}`, i18n/README.md, "Cases").
  */
 
+import type { TargetId } from '../../shared/index.ts';
 import { listComma, t, type NameList, type NameRef, type Translate } from '@/i18n';
 
-/** The ids of `imageTargets` (host/shared/images.ts) the page names. */
-export type TargetId =
-  'firmware' | 'firmware-2' | 'firmware-3' | 'bootloader' | 'main-bootloader' | '1' | '2';
+/** The ids of `imageTargets` (host/shared/images.ts) the page names (host/shared/message.ts). */
+export type { TargetId };
 
 type Kind = 'firmware' | 'settings' | 'mainBootloader' | 'backedUpBootloader';
 

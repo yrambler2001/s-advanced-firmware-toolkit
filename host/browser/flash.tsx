@@ -4,7 +4,8 @@ import type { ConsoleProps } from "./console.ts";
 import { Icon, Submit, submitFile } from "./controls.tsx";
 import { listComma, t, useT } from "./i18n";
 import { targetName, targetNameRef, type TargetId } from "./lib/target-names";
-import { useLine } from "./session.ts";
+import { progressLine, useLine } from "./session.ts";
+import { coreText } from "./lib/core-text";
 
 /** The 64 blocks as the choice lists them; named in the language in use. */
 function blockOptions() {
@@ -30,15 +31,15 @@ export function Flash({ model }: ConsoleProps) {
         run("Comparing", async active => {
             setProgress("");
             try {
-                const result = await active.writeFlash(file, async ({ active, count, boot }) => {
+                const result = await active.writeFlashMessage(file, async ({ active, count, boot }) => {
                     setProgress(() => t("flash:restore.compared"));
                     const detail = t("flash:restore.confirm", { count, file: file.name, active });
                     if (!await ask(t("flash:restore.title"), detail)) return false;
                     return !boot.length || ask(t("flash:restore.bootTitle"),
                         t("flash:restore.bootConfirm", { addresses: listComma(boot.map(addr => "0x" + addr)) }));
-                }, backup, setProgress); // i18n: core message (the progress lines)
-                setProgress(result); // i18n: core message
-                model.monitor.log("sys", result);
+                }, backup, progressLine(setProgress));
+                setProgress(() => coreText(result));
+                model.monitor.log("sys", result.text);
             } catch (error) {
                 setProgress(() => t("flash:restore.stopped"));
                 throw error;

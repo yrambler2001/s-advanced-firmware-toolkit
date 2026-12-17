@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-    App11, Bootloader, DeviceError, WebUSBTransport, appAddress, bootloaderProductId,
-    errorMessage, timestamp, usbFilters, type BinaryFile, type Traffic,
+    App11, Bootloader, DeviceError, RESULT_WORDS, WebUSBTransport, appAddress, bootloaderProductId,
+    errorCoreMessage, errorMessage, timestamp, usbFilters, type BinaryFile, type Progress, type Traffic,
 } from "../shared/index.ts";
 import { t, tEnglish, type Translate } from "./i18n";
+import { coreText } from "./lib/core-text";
 
 export type Tab = "commands" | "images" | "settings" | "flash" | "patch" | "bootloader";
 type Device = App11 | Bootloader;
@@ -19,6 +20,11 @@ export type Line = string | (() => string);
 export function useLine(initial: Line = ""): [string, (line: Line) => void] {
     const [line, setLine] = useState<{ line: Line }>(() => ({ line: initial }));
     return [typeof line.line === "function" ? line.line() : line.line, next => setLine({ line: next })];
+}
+
+/** A progress callback for a status line: a message is said in the language in use (the log keeps its English `text`). */
+export function progressLine(setLine: (line: Line) => void): Progress {
+    return (text, message) => setLine(message ? () => coreText(message) : text);
 }
 
 /* The notice when WebUSB cannot be used; the USB console's first line says the same in English. */
@@ -145,7 +151,7 @@ export function useSession(invalidate: (activity: string) => void) {
     async function backup(file: BinaryFile) {
         const filename = downloadFile(file);
         if (!await ask(t("shared:backup.title"), t("shared:backup.detail", { file: filename }))) {
-            throw new DeviceError("Cancelled. No blocks written."); // i18n: core message
+            throw new DeviceError(RESULT_WORDS.cancelled());
         }
         step("Writing");
     }
@@ -199,7 +205,7 @@ export function useSession(invalidate: (activity: string) => void) {
             await operation();
         } catch (error) {
             log("err", errorMessage(error));
-            setNotice(errorMessage(error)); // i18n: core message
+            setNotice(() => coreText(errorCoreMessage(error) ?? errorMessage(error)));
             if (!(error instanceof DeviceError)) {
                 await disconnect("Connection closed. Reconnect and verify any interrupted write before retrying.");
             }

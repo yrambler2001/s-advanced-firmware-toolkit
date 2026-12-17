@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import {
-    App11, DeviceError, createZip, errorMessage, flashAddress, imageTargets, timestamp,
+    App11, DeviceError, createZip, errorCoreMessage, errorMessage, flashAddress, imageTargets, timestamp,
     type FirmwareIdentification, type ImageFormat, type SettingsVariant,
 } from "../shared/index.ts";
-import { supported, useLine, useSession } from "./session.ts";
+import { progressLine, supported, useLine, useSession } from "./session.ts";
 import { listSemicolon, t, tEnglish } from "./i18n";
+import { coreText, coreTexts } from "./lib/core-text";
 import { targetWordsRef, type TargetId } from "./lib/target-names";
 
 const commands = ["ping", "version", "uptime", "help", "jtag-status", "status", "echo", "flash-map"];
@@ -45,13 +46,13 @@ export function useConsole() {
     async function snapshot(active: App11) {
         const date = new Date();
         try {
-            const { files, errors, variant } = await active.readSnapshot(setProgress); // i18n: core message (the progress lines)
+            const { files, errors, errorMessages, variant } = await active.readSnapshot(progressLine(setProgress));
             if (variant) showSettings(variant, true);
             const prefix = errors.length ? "read-partial" : "read";
             session.download(`${prefix}-${timestamp(date)}.zip`, createZip(files, date));
             setProgress(() => t(errors.length ? "commands:read.partial" : "commands:read.done"));
             if (errors.length) {
-                setNotice(() => t("commands:read.partialNotice", { errors: listSemicolon(errors) })); // i18n: core message (the errors)
+                setNotice(() => t("commands:read.partialNotice", { errors: listSemicolon(coreTexts(errorMessages, errors)) }));
                 for (const error of errors) log("err", error);
             }
         } catch (error) {
@@ -118,7 +119,7 @@ export function useConsole() {
             try {
                 addr = flashAddress(value);
             } catch (error) {
-                return setNotice(errorMessage(error)); // i18n: core message
+                return setNotice(() => coreText(errorCoreMessage(error) ?? errorMessage(error)));
             }
             setBlock(addr);
             setTab("flash");

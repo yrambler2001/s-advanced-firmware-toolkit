@@ -6,8 +6,10 @@
 
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activityText, useLine } from '../session';
+import { PROGRESS_WORDS, RESULT_WORDS } from '../../shared/index.ts';
+import { activityText, progressLine, useLine } from '../session';
 import { renderHook } from '@/test-helpers';
+import { coreText } from '@/lib/core-text';
 import { useLanguage } from './react';
 import { resetI18n, setLanguage, t } from './store';
 import type * as LanguagesModule from './languages';
@@ -22,6 +24,11 @@ vi.mock('./languages', async (importOriginal) => {
       ...en.shared,
       'activity.idle': 'Bezczynny',
       'activity.checkingFirmware': 'Sprawdzanie',
+    },
+    core: {
+      ...en.core,
+      'progress.writingBlock': 'Zapis bloku {number} z {total} · 0x{addr}',
+      'result.cancelled': 'Anulowano. Nic nie zapisano.',
     },
     commands: { ...en.commands, 'read.done': 'Pobieranie ZIP zażądane.' },
   } as unknown as Dictionary;
@@ -80,5 +87,36 @@ describe('useLine', () => {
   it('starts from a function too', () => {
     const { result } = renderHook(() => useLine(() => t('shared:activity.idle')));
     expect(result.current[0]).toBe('Idle');
+  });
+});
+
+describe('progressLine', () => {
+  it('shows a core message in the language in use and a plain line as it is', async () => {
+    const { result } = renderHook(() => {
+      useLanguage();
+      const [line, setLine] = useLine();
+      return { line, progress: progressLine(setLine), setLine };
+    });
+    const step = PROGRESS_WORDS.writingBlock(3, 12, '14030000');
+    act(() => {
+      result.current.progress(step.text, step);
+    });
+    expect(result.current.line).toBe('Writing block 3 of 12 · 0x14030000');
+    await act(async () => {
+      await setLanguage('pl');
+    });
+    expect(result.current.line).toBe('Zapis bloku 3 z 12 · 0x14030000');
+    act(() => {
+      result.current.progress('A line without a message');
+    });
+    expect(result.current.line).toBe('A line without a message');
+    act(() => {
+      result.current.setLine(() => coreText(RESULT_WORDS.cancelled()));
+    });
+    expect(result.current.line).toBe('Anulowano. Nic nie zapisano.');
+    await act(async () => {
+      await setLanguage('en');
+    });
+    expect(result.current.line).toBe('Cancelled. No blocks written.');
   });
 });
