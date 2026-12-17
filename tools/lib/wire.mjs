@@ -26,11 +26,10 @@ export function die(msg, code = 2) {
 
 export async function loadUsb() {
   try {
-    const mod = await import("usb");
+    const mod = await import("usb-legacy");
     return mod.usb || mod.default || mod;
   } catch {
-    die("the 'usb' package is not installed - run tools/npm_install.sh " +
-        "(npm install usb; brew install libusb on macOS)");
+    die("could not load the legacy USB binding - run tools/npm_install.sh");
   }
 }
 

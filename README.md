@@ -52,6 +52,9 @@ app slot can't lock you out.
 
 ## Converting an attached device to this boot chain (`tools/bootchain_flash.mjs`)
 
+Run `npm ci` first. The factory conversion tools use the legacy libusb API
+(`usb-legacy`, pinned to v2); the app CLI uses WebUSB from `usb` v3.
+
 Reads flash block 0 (0x14000000) from the attached unit to IDENTIFY it
 (device c1/b1 match committed 64-byte references under `tools/bootchain_refs/`,
 produced from the units' own 4 MB factory dumps; the encrypted units match by
@@ -476,41 +479,60 @@ verifies the flash CRC. A five-second gap during upload aborts it. The
 existing `tools/usb-read.sh` and `tools/usb-flash.sh` also work with app-11;
 unlike the JS clients, the shell flasher pads short files with `0xff`.
 
-**Node.js CLI.** Use Node.js 22 or newer and run `npm install` from the
-repository root. Close the browser connection first. The CLI uses the `usb`
-package and verifies the version at connection. Use `--device BUS:ADDRESS`
-from `--list` to select a board. Both images support basic commands and
-raw flash reads. Use `flashinfo` and `start-app --yes` on the bootloader;
-flash writes, image and settings commands in this CLI require the app.
+**Node.js CLI.** Install Node.js 22.18+ (22 LTS) or 24.2+ and run `npm ci`
+from the repository root. The CLI runs TypeScript directly and uses
+`usb` v3's WebUSB API. Close other USB clients first. Use `list` to find
+a board and copy its exact `--device BUS:ADDRESS` value if several match.
+The address can change when the board reconnects.
 
 ```sh
-node tools/app-11.js --help
-node tools/app-11.js --list
-node tools/app-11.js flashinfo
-node tools/app-11.js start-app --yes
+npm run --silent app -- --help
+npm run --silent app -- list
+npm run --silent app -- bootloader info
+npm run --silent app -- bootloader start-app
 # Wait for the app to re-enumerate.
-node tools/app-11.js ping
-node tools/app-11.js jtag-status
-node tools/app-11.js flash-map
-node tools/app-11.js dump-flash full-backup.bin
-node tools/app-11.js read 0x350000 backup.bin
-node tools/app-11.js crc 0x350000
-node tools/app-11.js write 0x350000 replacement.bin --yes
-node tools/app-11.js dump-firmware firmware.bin
-node tools/app-11.js dump-main-bootloader main-bootloader.bin
-node tools/app-11.js dump-bootloader backed-up-bootloader.bin
-node tools/app-11.js encode-update firmware.bin update.bin
-node tools/app-11.js dump-settings 1 decoded.bin processed.bin
-node tools/app-11.js encode-settings 1 decoded.bin settings.bin
-node tools/app-11.js boot-firmware --yes
+npm run --silent app -- ping
+npm run --silent app -- read --output-dir output
+npm run --silent app -- flash map --json
+npm run --silent app -- flash read-all full-backup.bin
+npm run --silent app -- flash read 0x350000 backup.bin
+npm run --silent app -- flash crc 0x350000
+npm run --silent app -- flash write 0x350000 replacement.bin --dry-run
+npm run --silent app -- flash write-all full-backup.bin --dry-run
+npm run --silent app -- image read firmware firmware.bin
+npm run --silent app -- image read main-bootloader main-bootloader.bin
+npm run --silent app -- image read bootloader backed-up-bootloader.bin
+npm run --silent app -- image encode update firmware.bin update.bin
+npm run --silent app -- image write firmware firmware.bin --plaintext --dry-run
+npm run --silent app -- image backup-bootloader --dry-run
+npm run --silent app -- settings identify
+npm run --silent app -- settings read decoded.bin processed.bin
+npm run --silent app -- settings encode decoded.bin settings.bin --variant 1
+npm run --silent app -- settings write settings.bin --encoded --variant 1 --dry-run
+npm run --silent app -- patch list
+npm run --silent app -- patch identify
+npm run --silent app -- patch apply 1 --dry-run
+npm run --silent app -- patch revert 1 --dry-run
 ```
 
-Each invocation runs one command. `npm run --silent app -- ping` is equivalent
-to `node tools/app-11.js ping`. Use `help` for the device's command list
-and `--help` for CLI syntax. Output files must be new. Both `reset` and
-`boot-firmware` require `--yes` and end the session.
+Each invocation runs one command. `node tools/app/cli/main.ts ping` is
+equivalent to `npm run --silent app -- ping`. Use `help` for device commands
+and `<group> --help` for CLI syntax. Basic commands and raw flash reads work
+in either mode. Writes, decoded images, settings, patches and ZIP snapshots
+require the app. `read` saves the same timestamped ZIP as **Commands → Read**;
+`--output FILE` overrides its name. A partial ZIP exits with code 2; an error
+exits with code 1. `--json` prints the result on stdout. Progress and errors
+go to stderr. Use `--verbose` for USB logs or `--quiet` to suppress progress.
 
-For a full backup, run `dump-flash OUTPUT` in the CLI or choose **Flash →
+Writes, resets and boots prompt on a terminal; scripts and `--json` require
+`--yes` to proceed. `--dry-run` previews changes without programming flash,
+unlocking, booting or resetting; it can still read and encode on the device.
+Before programming, the CLI saves the previous block (or full flash for a
+restore) under `--backup-dir`. A failed backup stops the write. Both this
+directory and `--output-dir` default to the current directory. Existing files
+are never overwritten.
+
+For a full backup, run `flash read-all OUTPUT` in the CLI or choose **Flash →
 Read all flash (4 MiB)** in the browser (console prompt: `dump-flash`).
 The client reads all 64 blocks in order, including the running app, checks
 each block's CRC32 and returns one raw 4,194,304-byte file with no headers.
@@ -527,21 +549,26 @@ block, including erased data. Boot blocks go last, with `0x14000000` last of
 all. The first error stops the restore without undoing earlier writes.
 Keep power connected until verification finishes.
 
-The CLI's `write ADDR INPUT --yes` (alias `program`) sends the raw
+The CLI's `flash write ADDR INPUT` sends the raw
 `program` command. Single-block writes in the CLI and the **Flash** tab require an
-exact 64 KiB file, skip matching blocks, and recheck the CRC after a write.
+exact 64 KiB file, skip matching blocks, back up the previous block and
+recheck the CRC after a write. The browser asks you to confirm you saved
+the backup before programming.
 Boot blocks (offsets `0x000000`, `0x330000`, `0x340000`) also require
 `--unlock` or a second browser confirmation. **A bad boot block can
 disable USB recovery and require J-Link.**
 
-**Browser console (WebUSB only).** Close any other
-USB client and open [tools/app-11/index.html](tools/app-11/index.html)
-in desktop Chrome or Edge. On macOS, run
-`open -a "Google Chrome" tools/app-11/index.html` from the repository root.
+**Browser console (WebUSB only).** Run `npm ci` and `npm run build` from
+the repository root. Open the standalone `dist/app.html` in desktop Chrome
+or Edge, or serve `dist/web/` over HTTPS. On macOS, run
+`open -a "Google Chrome" dist/app.html`. For development, run `npm run dev`
+and open the localhost URL Vite prints. The React UI and Node CLI both use
+[the same TypeScript library](tools/app/shared/) for USB operations.
+Close any other USB client before connecting.
 Choose **Connect device** and select the app (`cafe:4111`) or the USB
 bootloader (`cafe:4101`). The page verifies the version before enabling commands.
 If local file access is restricted, run
-`python3 -m http.server 8111 --bind 127.0.0.1 --directory tools/app-11`
+`python3 -m http.server 8111 --bind 127.0.0.1 --directory dist/web`
 and open `http://127.0.0.1:8111/`.
 
 **Bootloader(Dev)** opens automatically when you select the bootloader.
@@ -551,7 +578,7 @@ writing flash. This starts whichever image occupies the shared slot; it does
 not install the app. Once USB reconnects, choose **Connect device** again
 and select the app (`cafe:4111`). Reset returns to the bootloader.
 
-**Android 16:** Serve the contents of `tools/app-11/` over trusted HTTPS
+**Android 16:** Serve the contents of `dist/web/` over trusted HTTPS
 and open the page in Chrome. A plain HTTP address on another computer's
 LAN IP won't work. Connect the phone in USB host mode using a data cable
 or OTG adapter. Grant USB access when prompted, including after switching
@@ -599,7 +626,7 @@ and processed files separately.
   for this device and destination: structural checks cannot authenticate the
   ciphertext or distinguish a firmware update from a short flash image.
 - **Patch → Identify** checks Firmware 1 at `0x14030000` against the
-  [embedded patch map](tools/app-11/patch-map.js). The decoded length and
+  [embedded patch map](tools/app/shared/patch-map.json). The decoded length and
   SHA-256 must match exactly. The browser also re-encodes the image on
   the device and compares it with the raw slot, so a fallback image cannot
   enable a write. Stock firmware enables **Patch**; patched firmware
@@ -626,7 +653,7 @@ CRC-checked backup and waits for you to confirm it was saved before
 replacing the entire 64 KiB block. Keep power connected until verification
 finishes. Restore a raw backup through **Flash** at the address in its filename.
 
-Run `node --test test/app-11-*.test.cjs` and
+Run `npm test`, `npm run test:browser` and
 `tools/.venv/bin/python test/test_usb_bulk.py` (after `tools/usb.sh --list`)
 to exercise the host tools without a board.
 
@@ -728,7 +755,9 @@ git clone --recursive <repo>    # or, in an existing clone:
 git submodule update --init     # fetches TinyUSB 0.21.0
 make            # all images + flash-4mb.bin (tools/mkflash.py)
 make test       # boot chain in Unicorn (pip install unicorn)
-node --test test/app-11-*.test.cjs
+npm ci
+npm test                # shared USB protocol and CLI tests
+npm run test:browser    # type-check, build both targets, exercise offline UI with mock USB
 tools/.venv/bin/python test/test_usb_bulk.py  # requires PyUSB
 ```
 
@@ -753,7 +782,11 @@ The emulator does not model real clock or USB timing. It checks:
 - bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
   erased, and that both of its builds are the same code.
 
-### Electron WebUSB hardware test
+### Electron WebUSB tests
+
+`npm run test:browser` uses a simulated app. To test the simulated bootloader,
+run `npm run test:electron -- --mock --bootloader`. Neither needs a board.
+The tests load the production single-file build, not the development server.
 
 Close other USB clients and connect exactly one matching board. Use a
 current **post-flash** 4 MiB dump from the same board as the reference.
@@ -778,7 +811,8 @@ two) must match the reference SHA-256 and return `pong` afterward. The
 midpoint reconnect is deliberate. App mode also tests rejection of a
 corrupted encoder upload, round-trips the identified settings, and clicks
 **Read** to verify the timestamped ZIP, its CRCs, flash hash and decoded
-file sizes. It checks the **Patch** tab's enabled actions against the ZIP's
+file sizes. It compares every archived file with a separate CLI snapshot
+and checks the **Patch** tab's enabled actions against the ZIP's
 decoded firmware hash without applying any patch. This requires decodable
 firmware, main bootloader and settings.
 

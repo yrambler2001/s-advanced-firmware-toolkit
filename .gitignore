@@ -12,6 +12,7 @@ __pycache__/
 
 # node deps for the RPC bootchain tools
 node_modules/
+/dist/
 
 # bootchain run artifacts (block images, logs)
 output/

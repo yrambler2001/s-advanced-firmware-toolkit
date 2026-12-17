@@ -42,7 +42,7 @@ strong { font-size: 21px; letter-spacing: -.7px; }
 #guide, #copy, .stats span:nth-child(2) { margin-left: auto; }
 .panel { border-radius: 15px; overflow: hidden; background: white; border: 1px solid var(--line); box-shadow: 0 2px 4px #17372d05; }
 .hero {
-  background: url("board.svg") no-repeat right center / auto 100%, linear-gradient(110deg, #f1fcf8, #d0f2e8);
+  background: url("./board.svg?inline") no-repeat right center / auto 100%, linear-gradient(110deg, #f1fcf8, #d0f2e8);
   padding: 28px 34px;
   border-color: #c1e5db;
   margin: 28px 0 22px;

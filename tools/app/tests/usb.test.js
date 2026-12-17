@@ -1,9 +1,9 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { App11, Bootloader, DeviceError, WebUSBTransport, flashAddress } = require("../tools/app-11/usb.js");
-const { crc32 } = require("node:zlib");
-const { createHash } = require("node:crypto");
-const patchMap = require("../tools/app-11/patch-map.js");
+import { test, vi } from "vitest";
+import assert from "node:assert/strict";
+import { crc32 } from "node:zlib";
+import { createHash } from "node:crypto";
+import { usbPort } from "../../../test/mock-usb.cjs";
+import { App11, Bootloader, DeviceError, WebUSBTransport, createZip, flashAddress, patchMap, usbFilters } from "../shared/index.ts";
 
 const bytes = text => new TextEncoder().encode(text);
 const binary = length => Uint8Array.from({ length }, (_, index) => index % 256);
@@ -252,18 +252,18 @@ test("cancellation and a changed block during backup stop before programming", a
     await device.close();
 });
 
-test("a stalled read resynchronizes and retries just that block", async context => {
+test("a stalled read resynchronizes and retries just that block", async () => {
     const { device, writes } = await session(header(block), block.slice(0, 65024),
         new Promise(() => {}), header(block), block);
-    const open = context.mock.method(device.transport, "open");
-    const close = context.mock.method(device.transport, "close");
-    const log = context.mock.method(device, "log");
+    const open = vi.spyOn(device.transport, "open");
+    const close = vi.spyOn(device.transport, "close");
+    const log = vi.spyOn(device, "log");
     const wait = device.waitFor.bind(device);
-    context.mock.method(device, "waitFor", operation => wait(operation, 5));
+    vi.spyOn(device, "waitFor").mockImplementation(operation => wait(operation, 5));
     assert.deepEqual(await device.readFlashBlock("140f0000"), block);
-    assert.equal(open.mock.callCount(), 1);
-    assert.equal(close.mock.callCount(), 1);
-    assert.ok(log.mock.calls.some(call => /timed out after 65024 of 65536 bytes.*Retrying/.test(call.arguments[1])));
+    assert.equal(open.mock.calls.length, 1);
+    assert.equal(close.mock.calls.length, 1);
+    assert.ok(log.mock.calls.some(call => /timed out after 65024 of 65536 bytes.*Retrying/.test(call[1])));
     assert.deepEqual(writes, Array(2).fill(bytes("read 140f0000\n")));
     await device.close();
 });
@@ -525,15 +525,15 @@ test("full restore stops on failed verification before touching remaining blocks
     await device.close();
 });
 
-test("a lost or malformed write acknowledgement triggers fresh CRC verification, never a second write", async context => {
+test("a lost or malformed write acknowledgement triggers fresh CRC verification, never a second write", async () => {
     for (const [ack, actual] of [[new Error("lost ACK"), blockCrc], [bytes("ok\r\n"), "00000000"]]) {
         const { device, writes } = await session(layout, bytes("crc 00000000\r\nready\r\n"),
             ack, bytes(`crc ${actual}\r\n`));
-        const open = context.mock.method(device.transport, "open");
+        const open = vi.spyOn(device.transport, "open");
         const operation = device.writeBlock("10000", new Blob([block]), () => true);
         if (actual === blockCrc) await operation;
         else await assert.rejects(operation, /verification failed.*confirm before retrying/);
-        assert.equal(open.mock.callCount(), 1);
+        assert.equal(open.mock.calls.length, 1);
         assert.deepEqual(writes, [bytes("flash-map\n"), bytes("crc 14010000\n"),
             bytes(`program 14010000 ${blockCrc}\n`), block, bytes("crc 14010000\n")]);
         await device.close();
@@ -724,20 +724,39 @@ test("image writes stop on protected destinations, matching CRCs, cancellation a
     await device.close();
 });
 
-const { usbPort } = require("./mock-usb.cjs");
-
-test("browser picker filters only bulk devices, or only the requested bootloader", async context => {
-    const requests = [];
-    navigator.usb = { requestDevice({ filters }) {
-        requests.push(filters);
-        return { productId: 0x4101 };
-    } };
-    context.after(() => { delete navigator.usb; });
+test("picker filters only bulk devices, or only the requested bootloader", () => {
     for (const products of [undefined, [0x4101]]) {
-        assert.equal((await WebUSBTransport.request(products)).productId, 0x4101);
         const ids = products ?? [0x4111, 0x4101];
-        assert.deepEqual(requests.shift(), ids.map(productId => ({ vendorId: 0xcafe, productId })));
+        assert.deepEqual(usbFilters(products), ids.map(productId => ({ vendorId: 0xcafe, productId })));
     }
+});
+
+test("failed block backups prevent unlock and programming", async () => {
+    const { device, writes } = await session(layout, bytes(`crc ${blockCrc}\r\n`), header(block), block);
+    const replacement = new Blob([new Uint8Array(block.length)]);
+    const result = device.writeBlock("0", replacement, () => true, async backup => {
+        assert.deepEqual(backup, ["backup-0x14000000", block]);
+        throw new Error("Cannot save backup");
+    });
+    await assert.rejects(result, /Cannot save backup/);
+    assert.deepEqual(writes, [bytes("flash-map\n"), bytes("crc 14000000\n"), bytes("read 14000000\n")]);
+    await device.close();
+});
+
+test("ZIP entries include unmodified bytes, CRC32 and matching directory metadata", async () => {
+    const name = "flash.bin";
+    const data = binary(512);
+    const zip = createZip([[name, data]], new Date(2026, 11, 17, 1, 2, 4));
+    const raw = await zip.arrayBuffer();
+    const view = new DataView(raw);
+    const start = 30 + name.length;
+    const directory = start + data.length;
+    assert.equal(view.getUint32(0, true), 0x04034b50);
+    assert.equal(view.getUint32(14, true), crc32(data));
+    assert.deepEqual(new Uint8Array(raw, start, data.length), data);
+    assert.equal(view.getUint32(directory, true), 0x02014b50);
+    assert.equal(view.getUint32(directory + 16, true), crc32(data));
+    assert.equal(view.getUint32(raw.byteLength - 6, true), directory);
 });
 
 test("bootloader verifies the version and starts only the configured app slot", async () => {

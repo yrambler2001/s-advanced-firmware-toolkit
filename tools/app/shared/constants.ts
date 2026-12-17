@@ -1,0 +1,9 @@
+export const maxAttempts = 3;
+export const vendorId = 0xcafe;
+export const productId = 0x4111;
+export const bootloaderProductId = 0x4101;
+export const appAddress = "0x143e0000";
+export const flashBase = 0x14000000;
+export const flashSize = 0x400000;
+export const blockSize = 0x10000;
+export const bulkSize = 16384;

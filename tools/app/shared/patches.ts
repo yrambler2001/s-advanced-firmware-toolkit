@@ -1,0 +1,41 @@
+import { DeviceError } from "./errors.ts";
+import type { Bytes } from "./files.ts";
+import definitions from "./patch-map.json" with { type: "json" };
+
+export type Patch = typeof definitions["1"];
+export type PatchMap = Record<string, Patch>;
+
+export const patchMap: PatchMap = definitions;
+export const patchNames: Record<string, string> = {
+    "1": "3.8.1.24 8->32",
+    "2": "3.10.1.25 9->18",
+};
+
+export type FirmwareIdentification = { digest: string; length: number } & (
+    | { id: string; patched: boolean; data: Bytes; block: Bytes }
+    | { id?: undefined; patched?: undefined; data?: undefined; block?: undefined }
+);
+
+export async function firmwareDigest(data: Bytes) {
+    const digest = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function editFirmware(data: Bytes, edits: Patch["edits"], unpatch: boolean) {
+    const output = new Uint8Array(data);
+    const bytes = (hex: string) => {
+        if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) throw new DeviceError("Invalid patch bytes.");
+        return Uint8Array.from(hex.match(/../g)!, pair => parseInt(pair, 16));
+    };
+    for (const edit of edits) {
+        const offset = Number(edit.offset);
+        const from = bytes(unpatch ? edit.after : edit.before);
+        const to = bytes(unpatch ? edit.before : edit.after);
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset + from.length > output.length ||
+            from.length !== to.length || from.some((byte, index) => byte !== output[offset + index])) {
+            throw new DeviceError(`Firmware edit mismatch at ${edit.offset}. No write attempted.`);
+        }
+        output.set(to, offset);
+    }
+    return output;
+}

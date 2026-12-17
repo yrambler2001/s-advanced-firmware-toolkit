@@ -1,11 +1,12 @@
-"use strict";
+import { crc32 } from "./crc32.ts";
+import type { BinaryFile } from "./files.ts";
 
-function createZip(files, date) {
+export function createZip(files: BinaryFile[], date = new Date()) {
     const time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
     const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
     const encoder = new TextEncoder();
-    const entries = [];
-    const directory = [];
+    const entries: BlobPart[] = [];
+    const directory: BlobPart[] = [];
     let offset = 0;
     let directorySize = 0;
     for (const [filename, data] of files) {

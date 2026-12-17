@@ -1,28 +1,25 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
-const { crc32 } = require("node:zlib");
-const { main } = require("../tools/app-11.js");
+import { test, vi } from "vitest";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { crc32 } from "node:zlib";
+import { usbPort } from "../../../test/mock-usb.cjs";
+import { snapshotBoard } from "../../../test/snapshot-board.cjs";
+import { main as cli } from "../cli/main.ts";
+
+function main(args, source, print = () => {}, diagnostic = () => {}) {
+    return cli(args, source, print, diagnostic);
+}
 
 function workspace(context) {
-    const dir = mkdtempSync(join(tmpdir(), "app-11-"));
-    context.after(() => rmSync(dir, { recursive: true, force: true }));
+    const dir = mkdtempSync(join(tmpdir(), "app-"));
+    context.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     return name => join(dir, name);
 }
 
-const { usbPort } = require("./mock-usb.cjs");
-
-function board(deviceAddress, idProduct = 0x4111) {
-    return {
-        deviceDescriptor: { idVendor: 0xcafe, idProduct },
-        busNumber: 1, deviceAddress,
-        interface(index) {
-            assert.equal(index, 0);
-            return { endpoints: [{}, {}] };
-        },
-    };
+function board(address, productId = 0x4111) {
+    return { vendorId: 0xcafe, bus: "1", address, productId };
 }
 
 function bulk(...responses) {
@@ -31,13 +28,15 @@ function bulk(...responses) {
     const binding = {
         port,
         boards: [board(1, 0x4011), board(5)],
-        getDeviceList() { return this.boards; },
-        WebUSBDevice: {
-            async createInstance(device, detach) {
-                assert.equal(detach, false);
-                binding.path = `${device.busNumber}:${device.deviceAddress}`;
-                return port;
-            },
+        async getDevices() {
+            return this.boards.map(details => ({
+                ...port, ...details,
+                async open() {
+                    binding.path = `${this.bus}:${this.address}`;
+                    binding.port = this;
+                    await port.open.call(this);
+                },
+            }));
         },
     };
     return binding;
@@ -85,7 +84,7 @@ test("dump-flash stops on a corrupt block without saving a partial file", async 
     const bad = ["data 65536 00000000\r\n", ...chunks];
     const binding = bulk(version, "data 65536 08be029c\r\n", ...chunks, ...bad, ...bad, ...bad);
     const logs = [];
-    await assert.rejects(main(["dump-flash", output], binding, line => logs.push(line)), /CRC mismatch at 0x14010000/);
+    await assert.rejects(main(["dump-flash", output], binding, undefined, line => { if (line.includes("Retrying")) logs.push(line); }), /CRC mismatch at 0x14010000/);
     assert.equal(existsSync(output), false);
     assert.equal(binding.port.opened, false);
     assert.deepEqual(binding.port.writes.map(chunk => Buffer.from(chunk).toString()),
@@ -115,15 +114,22 @@ test("CLI requires both confirmations for boot blocks, unlocks once and verifies
     const layout = "active 143e0000 boot 14000000 14330000 14340000\r\n";
     const args = ["write", "340000", path("block.bin")];
     const locked = bulk(version, layout, "crc 00000000\r\n");
-    await assert.rejects(main(args, locked), /--yes/);
+    await assert.rejects(main([...args, "--json"], locked), /--yes/);
     assert.equal(locked.path, undefined);
     await assert.rejects(main([...args, "--yes"], locked, () => {}), /--unlock/);
     assert.equal(locked.port.writes.length, 3);
-    const binding = bulk(version, layout, "crc 00000000\r\n", "ok: unlocked: next command\r\n",
+    const previous = Buffer.alloc(65536, 255);
+    const binding = bulk(version, layout, "crc deab7e4e\r\n", header(previous),
+        ...Array(4).fill(previous.subarray(0, 16384)), "ok: unlocked: next command\r\n",
         "ready\r\n", "ok: wrote 65536 bytes at 0x14340000, crc 08be029c\r\n", "crc 08be029c\r\n");
-    await main([...args, "--yes", "--unlock"], binding, () => {});
+    const backups = path("backups");
+    await main([...args, "--yes", "--unlock", "--backup-dir", backups], binding);
+    const files = readdirSync(backups);
+    assert.equal(files.length, 1);
+    assert.match(files[0], /^backup-0x14340000-.*\.bin$/);
+    assert.deepEqual(readFileSync(join(backups, files[0])), previous);
     assert.deepEqual(binding.port.writes.map(chunk => chunk.length === 16384 ? Buffer.from(chunk) : Buffer.from(chunk).toString()),
-        ["version\n", "flash-map\n", "crc 14340000\n", "unlock\n", "program 14340000 08be029c\n",
+        ["version\n", "flash-map\n", "crc 14340000\n", "read 14340000\n", "unlock\n", "program 14340000 08be029c\n",
             ...Array(4).fill(data.subarray(0, 16384)), "crc 14340000\n"]);
     assert.equal(binding.port.opened, false);
 });
@@ -156,7 +162,7 @@ test("CLI lists only bulk boards, rejects ambiguity and honors --device", async 
 test("CLI verifies bootloader identity, requires confirmation and refuses app writes", async () => {
     const binding = bulk("bootloader-app 0.4\r\n", "ok: starting 0x143e0000\r\n");
     binding.boards = [board(9, 0x4101)];
-    await assert.rejects(main(["start-app"], binding), /--yes/);
+    await assert.rejects(main(["start-app", "--json"], binding), /--yes/);
     await assert.rejects(main(["write", "0", "unused", "--yes"], binding), /No matching USB device/);
     assert.equal(binding.path, undefined);
     await main(["start-app", "--yes"], binding, () => {});
@@ -178,7 +184,7 @@ test("CLI reads flash on the bootloader", async context => {
 test("CLI checks confirmation and device identity before boot or reset", async () => {
     for (const command of ["reset", "boot-firmware"]) {
         const binding = bulk("app-2 0.1\r\n");
-        await assert.rejects(main([command], binding), /--yes/);
+        await assert.rejects(main([command, "--json"], binding), /--yes/);
         assert.equal(binding.path, undefined);
         await assert.rejects(main([command, "-y"], binding), /version reply/);
         assert.equal(binding.port.writes.length, 1);
@@ -216,4 +222,140 @@ test("CLI encodes an image using its exact size and writes only complete replies
     assert.equal(Buffer.from(binding.port.writes[1]).toString(), `encode-update 4 ${checksum(input)}\n`);
     assert.deepEqual(Buffer.from(binding.port.writes[2]), input);
     assert.deepEqual(readFileSync(path("out.bin")), result);
+});
+
+function snapshot() {
+    const device = snapshotBoard(checksum);
+    return { device, async getDevices() { return [device]; } };
+}
+
+test("USB v3 keeps leading zeros in bus IDs and bounds both bulk directions", async () => {
+    const source = snapshot();
+    const send = vi.spyOn(source.device, "transferOut");
+    const receive = vi.spyOn(source.device, "transferIn");
+    await assert.rejects(main(["--device", "1:3", "ping"], source), /No matching/);
+    assert.equal(send.mock.calls.length, 0);
+    await main(["ping", "--device", "01:3"], source, reply => assert.equal(reply, "pong"));
+    assert.equal(send.mock.calls.length, 2);
+    assert.equal(receive.mock.calls.length, 3);
+    for (const [endpoint, , timeout] of [...send.mock.calls, ...receive.mock.calls]) {
+        assert.equal(endpoint, 1);
+        assert.equal(timeout, 25000);
+    }
+    assert.equal(source.device.opened, false);
+});
+
+test("read downloads a timestamped ZIP, reports partial snapshots and protects existing files", async context => {
+    const path = workspace(context);
+    const source = snapshot();
+    const results = [];
+    const errors = [];
+    const run = (...flags) => main(["read", "--output-dir", path("."), "--json", "--quiet", ...flags],
+        source, line => results.push(JSON.parse(line)), line => errors.push(line));
+    assert.equal(await run(), 0);
+    const [result] = results;
+    assert.match(basename(result.path), /^read-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.zip$/);
+    assert.equal(result.variant, "2");
+    assert.deepEqual(errors, []);
+    const zip = readFileSync(result.path);
+    assert.equal(zip.length, result.bytes);
+    for (const name of ["flash", "firmware", "main-bootloader", "settings-2-decoded", "settings-2-processed"]) {
+        assert.ok(zip.includes(name + ".bin"));
+    }
+    assert.equal(source.device.commands.filter(line => line.startsWith("read ")).length, 64);
+    await assert.rejects(run("--output", result.path), /overwrite/);
+    source.device.flash.fill(255, 0x1c0000, 0x1d0000);
+    assert.equal(await run("-o", "partial.zip"), 2);
+    assert.equal(results[1].path, path("partial.zip"));
+    assert.match(errors[0], /Partial ZIP: Settings: .*empty/);
+    assert.ok(readFileSync(results[1].path).includes("errors.txt"));
+    assert.equal(source.device.opened, false);
+});
+
+test("settings identify and read select the layout and keep USB tracing off stdout", async context => {
+    const path = workspace(context);
+    const source = snapshot();
+    const results = [];
+    const logs = [];
+    const run = (...flags) => main(["--json", "--verbose", "settings", ...flags], source,
+        line => results.push(JSON.parse(line)), line => logs.push(line));
+    await run("identify");
+    assert.deepEqual(results, [{ variant: "2", addr: "141c0000", size: 64 }]);
+    assert.ok(logs.includes("TX  read 141c0000"));
+    logs.length = 0;
+    await run("read", "--output-dir", path("."), "--quiet");
+    assert.equal(logs.length, 0);
+    assert.equal(results[1].files.length, 2);
+    assert.equal(readFileSync(results[1].files[1].path)[0], 64);
+    assert.deepEqual(source.device.commands.slice(-3), ["version", "read 141c0000", "dump-settings 2"]);
+});
+
+test("patch list works offline; an unmatched firmware cannot be modified", async () => {
+    const source = snapshot();
+    const lines = [];
+    await main(["patch", "list", "--json"], source, line => lines.push(JSON.parse(line)));
+    assert.deepEqual(lines[0], { 1: "3.8.1.24 8->32", 2: "3.10.1.25 9->18" });
+    assert.equal(source.device.commands.length, 0);
+    await main(["patch", "identify", "--json"], source, line => lines.push(JSON.parse(line)));
+    assert.equal(lines[1].state, "unknown");
+    assert.match(lines[1].digest, /^[0-9a-f]{64}$/);
+    for (const action of ["apply", "revert"]) {
+        await assert.rejects(main(["patch", action, "1", "-y"], source), /does not match/);
+    }
+    assert.ok(source.device.commands.every(line => ["version", "read 14030000", "dump-firmware"].includes(line)));
+});
+
+test("write-all previews changed blocks while skipping the active app and never writes on dry run", async context => {
+    const path = workspace(context);
+    const source = snapshot();
+    const input = source.device.flash.slice();
+    for (const offset of [0, 0x30000, 0x3e0000]) input[offset] ^= 1;
+    writeFileSync(path("flash.bin"), input);
+    const lines = [];
+    await main(["flash", "write-all", path("flash.bin"), "--dry-run", "--yes", "--json",
+        "--backup-dir", path("backup")], source, line => lines.push(JSON.parse(line)));
+    assert.deepEqual(lines, [{ status: "dry-run", change: { count: 2, active: "143e0000", boot: ["14000000"] } }]);
+    assert.ok(!existsSync(path("backup")));
+    assert.equal(source.device.commands.length, 66);
+    assert.ok(!source.device.commands.some(line => /^(unlock|program)/.test(line)));
+});
+
+test("failed backup stops a confirmed write before unlocking or programming", async context => {
+    const path = workspace(context);
+    const source = snapshot();
+    writeFileSync(path("block.bin"), Buffer.alloc(65536, 98));
+    await assert.rejects(main(["flash", "write", "0", path("block.bin"), "--yes", "--unlock",
+        "--backup-dir", path("block.bin")], source), /EEXIST|ENOTDIR/);
+    assert.deepEqual(source.device.commands, ["version", "flash-map", "crc 14000000", "read 14000000"]);
+    assert.equal(source.device.opened, false);
+});
+
+test("image and settings writes require an explicit input format and honor dry-run", async context => {
+    const path = workspace(context);
+    const source = snapshot();
+    const input = path("encoded.bin");
+    const args = ["image", "write", "firmware-2", input, "--yes"];
+    await assert.rejects(main(args, source), /exactly one/);
+    await assert.rejects(main([...args, "--encoded", "--plaintext"], source), /exactly one/);
+    await assert.rejects(main(["settings", "write", input, "--encoded", "--yes"], source), /variant/);
+    assert.equal(source.device.commands.length, 0);
+    writeFileSync(input, Buffer.alloc(528, 98));
+    await main([...args, "--encoded", "--dry-run"], source);
+    assert.deepEqual(source.device.commands, ["version", "flash-map", "crc 14050000"]);
+    writeFileSync(input, source.device.flash.slice(0x1c0000, 0x1d0000));
+    const results = [];
+    await main(["settings", "write", input, "--variant", "2", "--encoded", "--yes", "--json"],
+        source, line => results.push(JSON.parse(line)));
+    assert.deepEqual(results, [{ status: "unchanged" }]);
+    assert.deepEqual(source.device.commands.slice(-3), ["version", "flash-map", "crc 141c0000"]);
+});
+
+test("grouped bootloader and reset dry runs check identity but do not send state-changing commands", async () => {
+    for (const args of [["bootloader", "start-app"], ["reset"]]) {
+        const binding = bulk("bootloader-app 0.4\r\n");
+        binding.boards = [board(9, 0x4101)];
+        await main([...args, "--dry-run", "--yes"], binding);
+        assert.deepEqual(binding.port.writes.map(bytes => Buffer.from(bytes).toString()), ["version\n"]);
+        assert.equal(binding.port.opened, false);
+    }
 });

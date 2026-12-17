@@ -1,6 +1,4 @@
-"use strict";
-
-const patchMap = {
+{
   "1": {
     "length": 40448,
     "stockSha256": "7f08ed0f31e066af7f738b8322679b211900b77a43d68f3da9e9550c7f47dcee",
@@ -60,6 +58,4 @@ const patchMap = {
       }
     ]
   }
-};
-
-if (typeof module !== "undefined") module.exports = patchMap;
+}
