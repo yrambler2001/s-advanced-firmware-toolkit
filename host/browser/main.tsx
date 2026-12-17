@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { appAddress, bootloaderProductId, productId, vendorId } from "../shared/index.ts";
 import { useConsole, type ConsoleProps } from "./console.ts";
-import { supported } from "./session.ts";
+import { activityText, supported } from "./session.ts";
 import { Icon } from "./controls.tsx";
 import { Images, Settings } from "./images.tsx";
 import { Flash, Patch } from "./flash.tsx";
@@ -65,6 +65,7 @@ function Header({ model }: ConsoleProps) {
 
 function Commands({ model }: ConsoleProps) {
     const { tab, device, execute, disabled, prompt, progress } = model;
+    const { t } = useT();
     function quick(command: string, icon: string, label: string, action = false) {
         return <button data-command={command} disabled={disabled || (action && !device)}
             aria-describedby={command === "read" ? "read-detail" : undefined} onClick={() => execute(command)}>
@@ -77,42 +78,43 @@ function Commands({ model }: ConsoleProps) {
         prompt.current.focus();
     }
     return <div id="commands" className="pane" hidden={tab !== "commands"}>
-        <h2>Quick commands</h2>
+        <h2>{t("commands:quick.title")}</h2>
         <div className="grid quick">
-            {quick("ping", "pulse", "Ping")}
-            {quick("version", "info", "Version")}
-            {quick("uptime", "clock", "Uptime")}
-            {quick("jtag-status", "chip", "JTAG status")}
-            <button id="echo" disabled={disabled} onClick={echo}><Icon name="chat-icon" />Echo</button>
-            {quick("help", "help", "Help")}
-            {quick("read", "download", "Read")}
+            {quick("ping", "pulse", t("commands:quick.ping"))}
+            {quick("version", "info", t("commands:quick.version"))}
+            {quick("uptime", "clock", t("commands:quick.uptime"))}
+            {quick("jtag-status", "chip", t("commands:quick.jtagStatus"))}
+            <button id="echo" disabled={disabled} onClick={echo}><Icon name="chat-icon" />{t("commands:quick.echo")}</button>
+            {quick("help", "help", t("commands:quick.help"))}
+            {quick("read", "download", t("commands:quick.read"))}
         </div>
-        <small id="read-detail">Download a timestamped ZIP with the original 4 MiB flash and decoded firmware, main bootloader and auto-detected settings.</small>
+        <small id="read-detail">{t("commands:quick.readDetail")}</small>
         <small id="read-progress" role="status">{progress}</small>
         <hr />
-        <h2>Device actions</h2>
+        <h2>{t("commands:actions.title")}</h2>
         <div className="grid actions">
-            {quick("boot-firmware", "play", "Boot firmware", true)}
-            {quick("reset", "reset", "Reset", true)}
+            {quick("boot-firmware", "play", t("commands:quick.bootFirmware"), true)}
+            {quick("reset", "reset", t("commands:quick.reset"), true)}
         </div>
     </div>;
 }
 
 function BootloaderTab({ model }: ConsoleProps) {
     const { tab, bootloader, device, busy, connect, startApp } = model;
-    const status = bootloader ? "Bootloader detected. Start the installed app to use the other tools."
-        : device ? "The app is running. Use Commands → Reset to return to the bootloader."
-        : "After a reset, select LPC4330 bootloader in the device picker.";
+    const { t, rich } = useT();
+    const status = bootloader ? t("bootloader:status.bootloader")
+        : device ? t("bootloader:status.app", { commands: t("app:tab.commands"), reset: t("commands:quick.reset") })
+        : t("bootloader:status.none");
     return <div id="bootloader" className="pane" hidden={tab !== "bootloader"}>
-        <h2>USB bootloader · <code>cafe:4101</code></h2>
+        <h2>{rich("bootloader:title", { params: { id: "cafe:4101" } })}</h2>
         <small id="boot-status" role="status">{status}</small>
         <button id="connect-bootloader" hidden={!!device} disabled={busy || !supported || !!device} onClick={() => connect(true)}>
-            <Icon name="plug" />Connect bootloader
+            <Icon name="plug" />{t("bootloader:connect")}
         </button>
         <hr />
-        <h2>Installed app · <code id="app-address">{appAddress}</code></h2>
-        <button id="start-app" className="primary" disabled={busy || !bootloader} onClick={startApp}><Icon name="play" />Start app</button>
-        <small>Starts the image in this slot without writing flash. After USB reconnects, choose <b>Connect device</b> and select the app (<code>cafe:4111</code>).</small>
+        <h2>{rich("bootloader:app.title", { slots: { address: () => <code id="app-address">{appAddress}</code> } })}</h2>
+        <button id="start-app" className="primary" disabled={busy || !bootloader} onClick={startApp}><Icon name="play" />{t("common:startApp")}</button>
+        <small>{rich("bootloader:app.detail", { params: { connect: t("app:connect.connect"), id: "cafe:4111" } })}</small>
     </div>;
 }
 
@@ -147,7 +149,7 @@ function Monitor({ model }: ConsoleProps) {
             <button aria-label={t("app:monitor.send")} title={t("app:monitor.send")} disabled={disabled}><Icon name="arrow" /></button>
         </form>
         <div className="stats row">
-            <span id="activity">{activity}</span>
+            <span id="activity">{activityText(activity)}</span>
             <span>↑ TX <b id="tx">{totals.tx.toLocaleString()} B</b></span>
             <span>↓ RX <b id="rx">{totals.rx.toLocaleString()} B</b></span>
         </div>

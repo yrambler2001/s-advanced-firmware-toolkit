@@ -14,8 +14,15 @@ import type { EntryOf, MessageKey, ParamNamesOf } from './types';
 
 type NameParamTable = { readonly [K in MessageKey]?: readonly ParamNamesOf<EntryOf<K>>[] };
 
-/* Empty until phase 2: no sentence of the shell has an image target in it. Add an entry (the key, then the names of its name params) as the tabs' sentences move into their dictionaries. */
-export const NAME_PARAMS = {} as const satisfies NameParamTable;
+export const NAME_PARAMS = {
+  /* The image targets' own names inside sentences (host/browser/images.tsx, flash.tsx). */
+  'images:read.bootloader': ['target'],
+  'images:write.title': ['target'],
+  'images:write.detail': ['main', 'backedUp'],
+  'patch:result.checking': ['target'],
+  'patch:patch.confirm': ['target'],
+  'patch:unpatch.confirm': ['target'],
+} as const satisfies NameParamTable;
 
 /** Whether `key` (`namespace:key`) names a bank or a key, so a translation may give it case forms (`NameKey`). */
 export function isNameKey(key: string): boolean {

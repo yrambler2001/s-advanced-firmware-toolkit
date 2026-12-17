@@ -3,35 +3,38 @@ import {
     App11, DeviceError, createZip, errorMessage, flashAddress, imageTargets, timestamp,
     type FirmwareIdentification, type ImageFormat, type SettingsVariant,
 } from "../shared/index.ts";
-import { supported, useSession } from "./session.ts";
+import { supported, useLine, useSession } from "./session.ts";
+import { listSemicolon, t, tEnglish } from "./i18n";
+import { targetWordsRef, type TargetId } from "./lib/target-names";
 
 const commands = ["ping", "version", "uptime", "help", "jtag-status", "status", "echo", "flash-map"];
-const actions = {
-    "boot-firmware": ["Boot firmware", "This disconnects the app and starts the installed firmware."],
-    reset: ["Reset device", "This disconnects the app and returns the board to the bootloader."],
-};
+
+function actionText(command: "boot-firmware" | "reset") {
+    return command === "reset"
+        ? [t("commands:action.reset.title"), t("commands:action.reset.detail")]
+        : [t("commands:quick.bootFirmware"), t("commands:action.bootFirmware.detail")];
+}
 type Match = Pick<FirmwareIdentification, "id" | "patched">;
 
 export function useConsole() {
     const [block, setBlock] = useState("");
     const [imageType, setImageType] = useState("firmware");
     const [variant, setVariant] = useState<SettingsVariant>("1");
-    const [settingsResult, setSettingsResult] = useState("");
+    const [settingsResult, setSettingsResult] = useState<SettingsVariant | null>(null);
     const [match, setMatch] = useState<Match | null>(null);
-    const [progress, setProgress] = useState("");
+    const [progress, setProgress] = useLine();
     const prompt = useRef<HTMLInputElement>(null);
     const session = useSession(activity => {
         const invalidate = activity === "Closing" || activity === "Connecting" || activity === "Writing";
-        if (invalidate || activity === "Identifying") setSettingsResult("");
+        if (invalidate || activity === "Identifying") setSettingsResult(null);
         if (invalidate || activity === "Checking firmware") setMatch(null);
     });
     const { ask, backup, step, setNotice, run, setTab, monitor: { log } } = session;
 
     function showSettings(next: SettingsVariant, detected = false) {
         setVariant(next);
-        const result = detected ? `Detected variant ${next} · ${imageTargets[next].size} bytes in flash.` : "";
-        setSettingsResult(result);
-        if (result) log("sys", result);
+        setSettingsResult(detected ? next : null);
+        if (detected) log("sys", tEnglish("settings:result.detected", { variant: next, size: imageTargets[next].size }));
     }
 
     function showMatch({ id, patched, digest, length }: FirmwareIdentification) {
@@ -46,13 +49,13 @@ export function useConsole() {
             if (variant) showSettings(variant, true);
             const prefix = errors.length ? "read-partial" : "read";
             session.download(`${prefix}-${timestamp(date)}.zip`, createZip(files, date));
-            setProgress(errors.length ? "Partial ZIP download requested. See errors.txt." : "ZIP download requested.");
+            setProgress(() => t(errors.length ? "commands:read.partial" : "commands:read.done"));
             if (errors.length) {
-                setNotice(`Partial ZIP: ${errors.join("; ")}`);
+                setNotice(() => t("commands:read.partialNotice", { errors: listSemicolon(errors) })); // i18n: core message (the errors)
                 for (const error of errors) log("err", error);
             }
         } catch (error) {
-            setProgress("Read stopped. No ZIP created.");
+            setProgress(() => t("commands:read.stopped"));
             throw error;
         }
     }
@@ -66,17 +69,15 @@ export function useConsole() {
     }
 
     function reviewBoot(addr: string) {
-        return ask("Unlock boot block",
-            `0x${addr} is part of the active boot chain. A bad write can disable USB recovery and require J-Link.`);
+        return ask(t("images:boot.title"), t("images:boot.detail", { addr }));
     }
 
     function writeImage(target: string, file: File, format: ImageFormat) {
-        return run("Preparing", active => active.writeImage(target, file, format, async ({ name, addr, boot, crc, trailer }) => {
-            const source = format === "plaintext" ? "Device-encoded" : "Pre-encoded";
-            const detail = `${source} file: “${file.name}”. Replace the entire 64 KiB block at 0x${addr} (CRC ${crc}). ` +
-                (trailer ? `The ${trailer} trailer uses reference metadata. ` : "") +
-                "A backup of the current block will download before writing. Keep power connected.";
-            if (!await ask(`Write ${name.toLowerCase()}`, detail)) return false;
+        return run("Preparing", active => active.writeImage(target, file, format, async ({ addr, boot, crc, trailer }) => {
+            const source = t(format === "plaintext" ? "images:write.sourceDevice" : "images:write.sourcePre");
+            const params = { source, file: file.name, addr, crc };
+            const detail = trailer ? t("images:write.confirmTrailer", { ...params, trailer }) : t("images:write.confirm", params);
+            if (!await ask(t("images:write.title", { target: targetWordsRef(target as TargetId) }), detail)) return false;
             if (boot && !await reviewBoot(addr)) return false;
             step("Backing up");
             return true;
@@ -94,9 +95,9 @@ export function useConsole() {
     function execute(command: string) {
         if (session.busy || session.bootloader || !supported) return;
         if (command === "boot-firmware" || command === "reset") {
-            if (!session.device) return setNotice("Connect to the app first.");
+            if (!session.device) return setNotice(() => t("commands:notice.connectFirst"));
             run("Reviewing", async active => {
-                const [title, detail] = actions[command];
+                const [title, detail] = actionText(command);
                 if (!await ask(title, detail)) return;
                 step("Sending");
                 try {
@@ -117,7 +118,7 @@ export function useConsole() {
             try {
                 addr = flashAddress(value);
             } catch (error) {
-                return setNotice(errorMessage(error));
+                return setNotice(errorMessage(error)); // i18n: core message
             }
             setBlock(addr);
             setTab("flash");

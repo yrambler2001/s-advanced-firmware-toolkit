@@ -10,6 +10,8 @@ import type { NamespaceMessages } from '../../types';
 
 export default {
   cancel: 'Cancel',
+  /** Button (the Settings and Patch tabs): asks the device which settings or firmware it holds. Also named inside a sentence. */
+  identify: 'Identify',
   /** Button and menu word: starts the installed app from the bootloader. Also named inside sentences. */
   startApp: 'Start app',
 

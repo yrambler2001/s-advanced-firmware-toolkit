@@ -123,8 +123,6 @@ describe('every registered language matches English', () => {
 });
 
 describe('the parity check itself', () => {
-  /* No English key of the shell has a slot (`<name>…</name>`) or a name param (names.ts) yet: the checks of a
-   * dropped slot and of a case on a real name param come with the first such key (phase 2). */
   it('reports a missing key, a dropped param and a missing plural form and an extra key', () => {
     const fake: LooseDictionary = {
       ...ENGLISH,
@@ -152,6 +150,37 @@ describe('the parity check itself', () => {
     );
     expect(problems.filter((line) => line.startsWith('app:'))).toHaveLength(3);
     expect(parityProblems('en', ENGLISH)).toEqual([]);
+  });
+
+  it('reports a dropped slot, and a slot made up', () => {
+    const fake: LooseDictionary = {
+      ...ENGLISH,
+      patch: { ...ENGLISH.patch, title: '{target} · 0x14030000' },
+      bootloader: { ...ENGLISH.bootloader, 'app.title': 'Installed app · <address/> <extra/>' },
+    };
+    expect(parityProblems('de', fake)).toEqual([
+      'patch:title has slots [], English has [address]',
+      'bootloader:app.title has slots [address, extra], English has [address]',
+    ]);
+  });
+
+  it('takes a case on a name param of a real key, and refuses one on any other param', () => {
+    const fake: LooseDictionary = {
+      ...ENGLISH,
+      images: {
+        ...ENGLISH.images,
+        'write.title': 'Zapisz {target:ins}',
+        'read.bootloader': 'Odczytaj {target:voc}',
+        'write.destinationOption': '{target:gen} · 0x{addr}',
+      },
+      patch: { ...ENGLISH.patch, 'row.size': '{size:gen} bytes' },
+    };
+    /* English's plurals have one/other only, which Polish lacks; they are not what this checks. */
+    expect(parityProblems('pl', fake).filter((line) => !line.includes(' lacks the '))).toEqual([
+      'images:read.bootloader asks for {target:voc}: no such case',
+      'images:write.destinationOption asks for {target:gen}: {target} is not a name (names.ts)',
+      'patch:row.size asks for {size:gen}: {size} is not a name (names.ts)',
+    ]);
   });
 
   it('reports a case that does not exist, a case on a param that is not a name, and a bad case form', () => {

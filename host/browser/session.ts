@@ -3,6 +3,7 @@ import {
     App11, Bootloader, DeviceError, WebUSBTransport, appAddress, bootloaderProductId,
     errorMessage, timestamp, usbFilters, type BinaryFile, type Traffic,
 } from "../shared/index.ts";
+import { t, tEnglish, type Translate } from "./i18n";
 
 export type Tab = "commands" | "images" | "settings" | "flash" | "patch" | "bootloader";
 type Device = App11 | Bootloader;
@@ -10,9 +11,44 @@ type Question = { title: string; detail: string; resolve: (answer: boolean) => v
 type Kind = "rx" | "tx" | "sys" | "err";
 
 export const supported = window.isSecureContext && !!navigator.usb?.requestDevice;
-const unsupported = window.isSecureContext
-    ? "WebUSB is unavailable. Try Chrome on Android or Chrome or Edge on desktop."
-    : "USB access requires HTTPS or localhost. On Android, open the HTTPS page in Chrome.";
+
+/** Text the page shows from state: a string, or a function that says it in the language in use when it is rendered. */
+export type Line = string | (() => string);
+
+/** A text in state (the notice, a progress line) that follows a language switch when it was set as a function. */
+export function useLine(initial: Line = ""): [string, (line: Line) => void] {
+    const [line, setLine] = useState<{ line: Line }>(() => ({ line: initial }));
+    return [typeof line.line === "function" ? line.line() : line.line, next => setLine({ line: next })];
+}
+
+/* The notice when WebUSB cannot be used; the USB console's first line says the same in English. */
+function unsupportedText(translate: Translate = t) {
+    return translate(window.isSecureContext ? "shared:unsupported.noWebusb" : "shared:unsupported.insecure");
+}
+
+const activityKeys = {
+    Idle: "shared:activity.idle",
+    Connecting: "shared:activity.connecting",
+    Closing: "shared:activity.closing",
+    Writing: "shared:activity.writing",
+    Identifying: "shared:activity.identifying",
+    "Checking firmware": "shared:activity.checkingFirmware",
+    Receiving: "shared:activity.receiving",
+    Encoding: "shared:activity.encoding",
+    Preparing: "shared:activity.preparing",
+    Reading: "shared:activity.reading",
+    Checking: "shared:activity.checking",
+    Reviewing: "shared:activity.reviewing",
+    Sending: "shared:activity.sending",
+    Comparing: "shared:activity.comparing",
+    "Backing up": "shared:activity.backingUp",
+    "Starting app": "shared:activity.startingApp",
+} as const;
+
+/** The activity as the console's status line shows it. The values stay English: code and the Electron harness compare them. */
+export function activityText(activity: string) {
+    return activity in activityKeys ? t(activityKeys[activity as keyof typeof activityKeys]) : activity;
+}
 
 function entry(id: number, kind: Kind, message: string) {
     return { id, time: new Date().toTimeString().slice(0, 8), kind, message };
@@ -21,7 +57,7 @@ function entry(id: number, kind: Kind, message: string) {
 function useMonitor() {
     const [rows, setRows] = useState(() => supported ? [
         entry(0, "sys", "WebUSB ready."), entry(1, "sys", "Connect the app or USB bootloader to begin."),
-    ] : [entry(0, "err", unsupported)]);
+    ] : [entry(0, "err", unsupportedText(tEnglish))]);
     const sequence = useRef(2);
     const counters = useRef({ rx: 0, tx: 0 });
     const [totals, setTotals] = useState({ rx: 0, tx: 0 });
@@ -57,7 +93,7 @@ export function useSession(invalidate: (activity: string) => void) {
     const monitor = useMonitor();
     const { log, traffic } = monitor;
     const [tab, setTab] = useState<Tab>("commands");
-    const [notice, setNotice] = useState(supported ? "" : unsupported);
+    const [notice, setNotice] = useLine(supported ? "" : () => unsupportedText());
     const [activity, setActivity] = useState("Idle");
     const [device, setDevice] = useState<Device | null>(null);
     const session = useRef<Device | null>(null);
@@ -108,8 +144,8 @@ export function useSession(invalidate: (activity: string) => void) {
 
     async function backup(file: BinaryFile) {
         const filename = downloadFile(file);
-        if (!await ask("Continue writing", `Check that “${filename}” finished downloading. Cancel if the backup was blocked or not saved.`)) {
-            throw new DeviceError("Cancelled. No blocks written.");
+        if (!await ask(t("shared:backup.title"), t("shared:backup.detail", { file: filename }))) {
+            throw new DeviceError("Cancelled. No blocks written."); // i18n: core message
         }
         step("Writing");
     }
@@ -163,7 +199,7 @@ export function useSession(invalidate: (activity: string) => void) {
             await operation();
         } catch (error) {
             log("err", errorMessage(error));
-            setNotice(errorMessage(error));
+            setNotice(errorMessage(error)); // i18n: core message
             if (!(error instanceof DeviceError)) {
                 await disconnect("Connection closed. Reconnect and verify any interrupted write before retrying.");
             }
@@ -209,19 +245,22 @@ export function useSession(invalidate: (activity: string) => void) {
         return transaction(async () => {
             const active = session.current;
             if (!(active instanceof Bootloader)) return;
-            if (!await ask("Start app", `Run the image installed at ${appAddress}? USB will disconnect. No flash will be written.`)) return;
+            if (!await ask(t("common:startApp"), t("bootloader:startApp.detail", { address: appAddress }))) return;
             step("Starting app");
-            let message = "Bootloader accepted the start command.";
+            let accepted = true;
             try {
                 await active.startApp();
             } catch (error) {
                 if (error instanceof DeviceError || !active.detached) throw error;
-                message = "USB disconnected before startup was confirmed.";
+                accepted = false;
             }
-            const next = message + " Wait for USB to reconnect, then choose Connect device and select the app (cafe:4111).";
-            await disconnect(next);
+            /* Shown in the language in use, logged in English. */
+            const next = (translate: Translate) => translate(
+                accepted ? "bootloader:startApp.accepted" : "bootloader:startApp.disconnected",
+                { connect: translate("app:connect.connect"), id: "cafe:4111" });
+            await disconnect(next(tEnglish));
             setTab("commands");
-            setNotice(next);
+            setNotice(() => next(t));
         });
     }
 

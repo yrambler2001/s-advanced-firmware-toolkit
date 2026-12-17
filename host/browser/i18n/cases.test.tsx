@@ -4,9 +4,9 @@
  * local cases and for a list whose case only its last name takes. None of these strings is the real
  * translation.
  *
- * The sentences are inline templates, since no English key of the shell has a name in it yet; the tests
- * that need a real key (`t('images:…', { target })`, a core message with a name) come with the keys
- * (phases 2 and 3).
+ * Most sentences are inline templates; the real keys of the page that take a name
+ * (`t('images:write.title', { target })`, names.ts) are in "a name in a real key". The tests that need a core
+ * message with a name come with core's messages (phase 3).
  */
 
 import { act } from 'react';
@@ -38,6 +38,12 @@ vi.mock('./languages', async (importOriginal) => {
       'target.mainBootloaderInSentence': 'główny bootloader',
       'target.mainBootloaderInSentence:gen': 'głównego bootloadera',
     },
+    images: {
+      ...en.images,
+      'write.title': 'Zapisz {target:ins}',
+      'read.bootloader': 'Odczytaj {target:acc}',
+    },
+    patch: { ...en.patch, 'result.checking': 'Sprawdzanie {target:gen}…' },
   } as unknown as Dictionary;
   /* Hungarian: the suffix on the noun, the number first ("1 fwba"), and one suffix closing a list. */
   const hu = {
@@ -70,6 +76,7 @@ vi.mock('./languages', async (importOriginal) => {
       'target.firmwareInSentence:nom#2': 'a {number} fw',
       'target.mainBootloaderInSentence:nom': 'a főbetöltő',
     },
+    images: { ...en.images, 'write.title': 'Írás {target:ill}' },
   } as unknown as Dictionary;
   /* Estonian: each name takes the case, but the comitative (and ter/ess/abe) only on the last name, the
    * names before it in the genitive. */
@@ -292,7 +299,45 @@ describe('a name in a case', () => {
   });
 });
 
+describe('a name in a real key', () => {
+  it('says English as it always did, whatever case the language would ask', () => {
+    expect(t('images:write.title', { target: FIRMWARE_1 })).toBe('Write firmware 1');
+    expect(t('images:read.bootloader', { target: targetWordsRef('main-bootloader') })).toBe(
+      'Read main bootloader',
+    );
+    expect(t('patch:result.checking', { target: targetNameRef('firmware') })).toBe(
+      'Checking Firmware 1…',
+    );
+  });
+
+  it('puts the name in the case the language’s sentence asks for', async () => {
+    await inPolish();
+    expect(t('images:write.title', { target: FIRMWARE_1 })).toBe('Zapisz oprogramowaniem 1');
+    /* A form the language leaves out is its plain form; the English logger is not affected. */
+    expect(t('images:read.bootloader', { target: targetWordsRef('main-bootloader') })).toBe(
+      'Odczytaj główny bootloader',
+    );
+    expect(t('patch:result.checking', { target: targetNameRef('firmware') })).toBe(
+      'Sprawdzanie Oprogramowanie 1…',
+    );
+    expect(tEnglish('images:write.title', { target: FIRMWARE_1 })).toBe('Write firmware 1');
+    await inLanguage('hu');
+    expect(t('images:write.title', { target: FIRMWARE_1 })).toBe('Írás 1 fwba');
+    expect(t('images:write.title', { target: targetWordsRef('main-bootloader') })).toBe(
+      'Írás főbetöltőbe',
+    );
+  });
+});
+
 describe('the types', () => {
+  it('want a name where names.ts lists one, and text where it does not', () => {
+    // @ts-expect-error -- `target` carries a name here
+    t('images:write.title', { target: 'firmware 1' });
+    // @ts-expect-error -- `size` is plain text
+    t('patch:row.size', { size: FIRMWARE_1 });
+    expect(t('patch:row.size', { size: '1,024' })).toBe('1,024 bytes');
+  });
+
   it('take a case form only of a name, in a known case', () => {
     const ref: NameRef = { name: 'common:target.mainBootloader' };
     // @ts-expect-error -- only an image target is a name

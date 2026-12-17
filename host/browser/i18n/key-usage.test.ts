@@ -39,11 +39,10 @@ const DYNAMIC: readonly { readonly template: string; readonly keys: readonly str
 ];
 
 /**
- * Keys added ahead of the code that uses them. Phase 2 moves the page's strings into the dictionaries:
- * remove an entry here the commit its key gets used.
+ * Keys added ahead of the code that uses them. Remove an entry here the commit its key gets used.
  */
 const PENDING: readonly string[] = [
-  /* The Flash tab's "Replace {count} changed 64 KiB blocks…" confirmation. */
+  /* No sentence uses it: the Flash restore confirmation says "Replace {count} changed 64 KiB blocks" for one block too, as the English always did (flash:restore.confirm has its own plural entry). Use it, or drop it, when the owner decides (I18N_HANDOFF.md, open questions). */
   'common:count.blocks',
 ];
 
