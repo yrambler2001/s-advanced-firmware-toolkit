@@ -17,13 +17,13 @@ export default {
    */
   'variant.label': 'Wariant ustawień · klucz B (gniazdo 2)',
   /** An option. `{variant}` is 1 or 2; `{size}` the size in bytes (the unit follows your language: README, Units). */
-  'variant.option': 'Wariant {variant} · {size} B',
+  'variant.option': 'Wariant {variant} · {size} B',
   /** A line under the choice. `{offset}` is a hex flash offset and `{addr}` the CPU address of the same place: keep both. */
   location: 'Offset flash 0x{offset} · adres CPU 0x{addr}',
   /** Button: downloads the settings as raw and firmware-processed files. A verb. Named word for word in `read.detail` (`{read}`). Length-sensitive. */
   'read.button': 'Odczytaj ustawienia',
   /** The result line after Identify or a full read (also logged in English). `{variant}` is 1 or 2 and `{size}` a number of bytes. */
-  'result.detected': 'Wykryto wariant {variant} · {size} B we flash.',
+  'result.detected': 'Wykryto wariant {variant} · {size} B we flash.',
   /**
    * The text under the buttons. `{identify}` and `{read}` are the buttons' own words, already in your language: quote them word for word. "raw" and "firmware-processed" are the two files that are saved.
    */
@@ -45,7 +45,7 @@ export default {
   /** An option: the file holds decoded pages, which the connected device encodes before writing. */
   'write.plaintext': 'Zdekodowane strony · zakoduj na tym urządzeniu',
   /** An option: the file is an already encoded 64 KiB settings block. */
-  'write.encoded': 'Zakodowany blok ustawień 64 KB',
+  'write.encoded': 'Zakodowany blok ustawień 64 KB',
   /** The file input's accessible name. */
   'write.file': 'Ustawienia do zapisu',
   /**

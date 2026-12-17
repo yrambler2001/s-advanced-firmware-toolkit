@@ -32,7 +32,7 @@ export default {
    * The text under the Read button. "ZIP" is a file format. "4 MiB" is the flash size (write MB in your language, README: Units). "Firmware", "main bootloader" and "settings" are image targets: `common:target.*`. "auto-detected" refers to the settings variant.
    */
   'quick.readDetail':
-    'Pobiera plik ZIP ze znacznikiem czasu, zawierający oryginalną pamięć flash 4 MB oraz zdekodowany firmware, główny bootloader i automatycznie wykryte ustawienia.',
+    'Pobiera plik ZIP ze znacznikiem czasu, zawierający oryginalny obraz pamięci flash 4 MB oraz zdekodowany firmware, główny bootloader i automatycznie wykryte ustawienia.',
 
   /** Heading of the group of device actions (the two below). */
   'actions.title': 'Akcje urządzenia',
@@ -52,15 +52,15 @@ export default {
 
   /* ---- the Read button's outcome ---- */
   /** The line under the Read button after a read where some part failed. "errors.txt" is the file name in the ZIP: keep it. */
-  'read.partial': 'Zażądano pobrania częściowego ZIP. Zobacz errors.txt.',
+  'read.partial': 'Zlecono pobranie częściowego pliku ZIP. Zobacz errors.txt.',
   /** The line under the Read button after a successful read (a sentence; the download was requested from the browser). */
-  'read.done': 'Zażądano pobrania ZIP.',
+  'read.done': 'Zlecono pobranie pliku ZIP.',
   /** The line under the Read button after a read that was stopped by an error. */
-  'read.stopped': 'Odczyt zatrzymany. ZIP nie został utworzony.',
+  'read.stopped': 'Odczyt zatrzymany. Plik ZIP nie został utworzony.',
   /**
    * A notice. `{errors}` is a list of reasons, already in your language (separated with "; " through `common:list.semicolon`): put the colon where your language wants it.
    */
-  'read.partialNotice': 'Częściowy ZIP: {errors}',
+  'read.partialNotice': 'Częściowy plik ZIP: {errors}',
 
   /**
    * A notice when Reset or Boot firmware is asked in the console with nothing connected. "the app" is the device's app (cafe:4111), the same word as in the guide.

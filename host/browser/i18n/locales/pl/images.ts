@@ -33,12 +33,12 @@ export default {
   'backup.button': 'Utwórz kopię bootloadera',
   /** The text under the button. `{main}` and `{backup}` are hex addresses (the two blocks): keep them. "without decoding" means the copy is the raw block. */
   'backup.detail':
-    'Kopiuje cały blok 64 KB z 0x{main} do 0x{backup} bez dekodowania. Zastępuje to istniejącą kopię.',
+    'Kopiuje cały blok 64 KB z 0x{main} do 0x{backup} bez dekodowania. Zastępuje to istniejącą kopię.',
   /**
    * The confirm dialog's text (the question). `{source}`, `{addr}` are hex addresses and `{crc}` a checksum: keep them. A "jump stub" is the small piece of code in the backed-up bootloader's place that starts the installed app; "the original factory bootloader backup" is what would be replaced.
    */
   'backup.confirm':
-    'Skopiować całe 64 KB z 0x{source} do 0x{addr} (CRC {crc})? Może to zastąpić oryginalną fabryczną kopię bootloadera stubem skoku. Poprzednia kopia zostanie pobrana przed zapisem. Nie odłączaj zasilania.',
+    'Skopiować całe 64 KB z 0x{source} do 0x{addr} (CRC {crc})? Może to zastąpić oryginalną fabryczną kopię bootloadera stubem skoku. Poprzednia kopia zostanie pobrana przed zapisem. Nie odłączaj zasilania.',
 
   /* ---- encode ---- */
   /** Label of the choice list: what kind of image to encode. */
@@ -54,7 +54,7 @@ export default {
   /** Not visible: the screen-reader name of the file input. A plaintext image is a readable, not yet encoded, image file. */
   'encode.file': 'Obraz w postaci jawnej',
   /** Text under the file input: the allowed file size, 1 to 65,024 bytes (the comma is the English thousands separator: use your language's). */
-  'encode.detail': 'Wybierz plik w postaci jawnej o rozmiarze od 1 do 65 024 bajtów.',
+  'encode.detail': 'Wybierz plik w postaci jawnej o rozmiarze od 1 do 65 024 bajtów.',
   /** Button. A verb: turns the chosen plaintext file into an encoded image and downloads it. */
   'encode.submit': 'Zakoduj obraz',
 
@@ -76,7 +76,7 @@ export default {
   /** An option: the file is plaintext and the console encodes it before writing (on this device, i.e. the connected device does the encoding). */
   'write.plaintext': 'Postać jawna · zakoduj na tym urządzeniu',
   /** An option: the file is already encoded, or is a whole 64 KiB flash block. */
-  'write.encoded': 'Zakodowany obraz lub pełny blok 64 KB',
+  'write.encoded': 'Zakodowany obraz lub pełny blok 64 KB',
   /** Not visible: the screen-reader name of the file input. */
   'write.file': 'Obraz do zapisu',
   /**
@@ -98,12 +98,12 @@ export default {
    * The confirm dialog's text. `{source}` is one of the two words above ("Device-encoded"/"Pre-encoded"): if it must agree with "file", rewrite the sentence around it. `{file}` is the chosen file's name in quotes: keep it. `{addr}` hex address, `{crc}` checksum.
    */
   'write.confirm':
-    'Plik {source}: „{file}”. Zostanie zastąpiony cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
+    'Plik {source}: „{file}”. Zostanie zastąpiony cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
   /**
    * The same text for an encoded file with a trailer. `{trailer}` is CODE (firmware) or BOOT (bootloader) as the device names it: keep it. The trailer is the tag at the end of the image; "reference metadata" is fixed metadata the console puts in the trailer (it is not read from the device).
    */
   'write.confirmTrailer':
-    'Plik {source}: „{file}”. Zostanie zastąpiony cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Znacznik końcowy {trailer} używa metadanych referencyjnych. Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
+    'Plik {source}: „{file}”. Zostanie zastąpiony cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Znacznik końcowy {trailer} używa metadanych referencyjnych. Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
   /**
    * The confirm dialog's heading and confirm button for the extra question before a boot block is written. "Unlock" = allow writing a block that is part of the boot chain. Length-sensitive.
    */

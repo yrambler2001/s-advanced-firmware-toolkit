@@ -31,7 +31,7 @@
  *   (`{status}`) and a command (`{command}`).
  * - Still English inside a translated sentence: `{error}` when the failure is
  *   a browser or USB stack message (the browser's own text), and what the
- *   device replied (the page shows the device's `error: …` replies as they
+ *   device replied (the page shows the device's `error:…` replies as they
  *   are, with no key here).
  * - Capitals: keep the English's. A template that starts lower case is said
  *   inside another sentence; one that starts upper case stands alone.
@@ -56,7 +56,7 @@ export default {
    * The user typed an address into the console (`read`, `crc`, `write`): flash is 4 MiB in 64 KiB blocks, so only multiples of 0x10000 are valid. Keep the hex values and "KiB" follows the units rule (KB).
    */
   'flash.address.range':
-    'Użyj offsetu wyrównanego do 64 KB, od 0x000000 do 0x3f0000, albo odpowiadającego mu adresu we flash.',
+    'Użyj offsetu wyrównanego do 64 KB, od 0x000000 do 0x3f0000, albo odpowiadającego mu adresu we flash.',
   'flash.crcReply': 'Nieoczekiwana odpowiedź z CRC pamięci flash.',
   'flash.mapUnexpected': 'Nieoczekiwana mapa pamięci flash.',
   'flash.mapInvalid': 'Nieprawidłowa mapa pamięci flash.',
@@ -70,20 +70,20 @@ export default {
   /* ---- image: blocks, formats and destinations (images.ts, app.ts) ---- */
   /** `{target}` is a settings variant, in its label form ("Settings variant 1"). */
   'image.settingsBlock':
-    'Dla {target:gen} wymagany jest blok 64 KB z {size} zakodowanymi bajtami i dopełnieniem 0xff.',
+    'Dla {target:gen} wymagany jest blok 64 KB z {size} zakodowanymi bajtami i dopełnieniem 0xff.',
   'image.headerBlank': 'Nagłówek zakodowanego obrazu jest pusty.',
   'image.metadataMissing': 'Brak metadanych obrazu.',
   /** `{magic}` is the image's tag in the file ("CODE", "BOOT"). */
   'image.trailerExpected':
     'Dla tego obrazu oczekiwano znacznika końcowego {magic}. Sprawdź miejsce docelowe i plik.',
-  'image.encodedExpected': 'Oczekiwano zakodowanego obrazu lub pełnego bloku 64 KB.',
+  'image.encodedExpected': 'Oczekiwano zakodowanego obrazu lub pełnego bloku 64 KB.',
   'image.destination': 'Wybierz miejsce docelowe zapisu.',
   'image.backupRequired': 'Zapis obrazu wymaga kopii zapasowej.',
-  'image.fileSize': 'Wybierz plik o rozmiarze od 1 do 65 536 bajtów.',
+  'image.fileSize': 'Wybierz plik o rozmiarze od 1 do 65 536 bajtów.',
   'image.format': 'Wybierz format wejściowy.',
   'image.type': 'Wybierz typ obrazu.',
-  'image.encodeSize': 'Wybierz obraz o rozmiarze od 1 do 65 024 bajtów.',
-  'image.variantSize': 'Wariant {variant} wymaga dokładnie {size} bajtów.',
+  'image.encodeSize': 'Wybierz obraz o rozmiarze od 1 do 65 024 bajtów.',
+  'image.variantSize': 'Wariant {variant} wymaga dokładnie {size} bajtów.',
 
   /* ---- usb: the USB stack and the shape of a reply (transport.ts, session.ts) ---- */
   'usb.disconnected': 'Urządzenie USB zostało odłączone.',
@@ -98,12 +98,12 @@ export default {
   /** `{status}` is the WebUSB transfer status ("stall", "babble"): it stays English. */
   'usb.readFailed': 'Odczyt USB nie powiódł się: {status}.',
   'usb.uploadCancelled': 'Wysyłanie przez USB zostało anulowane.',
-  'usb.writeFailed': 'Zapis USB nie powiódł się: {written} z {length} bajtów ({status}).',
+  'usb.writeFailed': 'Zapis USB nie powiódł się: {written} z {length} bajtów ({status}).',
   /** `{command}` is the command typed to the device ("read 14030000"): it stays English. */
-  'usb.readTimeout': '{command}: przekroczono czas po {received} z {size} bajtów.',
+  'usb.readTimeout': '{command}: przekroczono czas po {received} z {size} bajtów.',
 
   /* ---- command and download (session.ts) ---- */
-  'command.singleLine': 'Użyj jednego wiersza o długości najwyżej 127 bajtów UTF-8.',
+  'command.singleLine': 'Użyj jednego wiersza o długości najwyżej 127 bajtów UTF-8.',
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
     'Brak CRC32 transferu. Zaktualizuj aplikację na urządzeniu do wersji 0.5 lub nowszej.',
@@ -115,7 +115,7 @@ export default {
   'upload.size': 'Nieoczekiwany rozmiar wysyłanych danych.',
 
   /* ---- write: one 64 KiB block (app.ts) ---- */
-  'write.fileSize': 'Wybierz plik o rozmiarze dokładnie 65 536 bajtów.',
+  'write.fileSize': 'Wybierz plik o rozmiarze dokładnie 65 536 bajtów.',
   /** The block the app is running from is never written. */
   'write.activeReadOnly': 'Blok działającej aplikacji jest tylko do odczytu.',
   'write.incomplete': 'Niepełny blok pamięci flash.',
@@ -137,7 +137,7 @@ export default {
 
   /* ---- restore: the whole flash (app.ts) ---- */
   'restore.fileSize':
-    'Wybierz surowy obraz pamięci flash o rozmiarze dokładnie 4 MB (4 194 304 bajty).',
+    'Wybierz surowy obraz pamięci flash o rozmiarze dokładnie 4 MB (4 194 304 bajty).',
   'restore.incomplete': 'Niepełny obraz pamięci flash.',
   'restore.bootLayout': 'Nieoczekiwany układ łańcucha startowego.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */
@@ -145,8 +145,8 @@ export default {
     'Zatrzymano pod adresem 0x{addr} po zweryfikowaniu {index} z {total} bloków. {error}',
 
   /* ---- backup: the main bootloader's copy ---- */
-  'backup.bootLayout': 'Nieoczekiwany układ łańcucha startowego. Kopia anulowana.',
-  'backup.headerBlank': 'Nagłówek głównego bootloadera jest pusty. Kopia anulowana.',
+  'backup.bootLayout': 'Nieoczekiwany układ łańcucha startowego. Tworzenie kopii anulowane.',
+  'backup.headerBlank': 'Nagłówek głównego bootloadera jest pusty. Tworzenie kopii anulowane.',
 
   /* ---- patch: firmware patches (patches.ts, app.ts) ---- */
   'patch.bytes': 'Nieprawidłowe bajty łatki.',
@@ -172,8 +172,8 @@ export default {
   'progress.readingBlock': 'Odczyt bloku {number} z {total} · 0x{addr}',
   'progress.writingBlock': 'Zapis bloku {number} z {total} · 0x{addr}',
   /** `{target}` is the image target inside a sentence ("firmware 1", "main bootloader"). */
-  'progress.decoding': 'Dekodowanie {target:gen} …',
-  'progress.decodingSettings': 'Dekodowanie ustawień …',
+  'progress.decoding': 'Dekodowanie {target:gen}…',
+  'progress.decodingSettings': 'Dekodowanie ustawień…',
 
   /* ---- result: how a run ends, and the parts of a quick read that failed ---- */
   'result.cancelled': 'Anulowano. Nie zapisano żadnych bloków.',
