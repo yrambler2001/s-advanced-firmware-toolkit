@@ -91,7 +91,7 @@ export default {
    */
   'write.title': 'Zapísať {target:acc}',
   /** The word for `{source}` in `write.confirm`: the file was encoded by the connected device. An adjective for "file". */
-  'write.sourceDevice': 'zakóduje zariadenie',
+  'write.sourceDevice': 'bude zakódovaný zariadením',
   /** The word for `{source}`: the file was already encoded. An adjective for "file". */
   'write.sourcePre': 'je už zakódovaný',
   /**

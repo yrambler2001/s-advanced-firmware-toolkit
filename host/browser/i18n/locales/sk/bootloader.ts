@@ -22,7 +22,7 @@ export default {
    */
   'status.app': 'Aplikácia beží. Späť do bootloadera sa vrátite cez „{commands}“ → „{reset}“.',
   /** `LPC4330 bootloader` is the name the device picker shows: keep it as it is. */
-  'status.none': 'Po reštarte vyberte vo výbere zariadení „LPC4330 bootloader“.',
+  'status.none': 'Po reštarte vyberte „LPC4330 bootloader“ v okne na výber zariadenia.',
   /** Button: connects the USB bootloader only (the bootloader appears in the browser's device picker). Length-sensitive. */
   connect: 'Pripojiť bootloader',
 
