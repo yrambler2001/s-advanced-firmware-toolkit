@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     App11, Bootloader, DeviceError, WebUSBTransport, appAddress, bootloaderProductId,
-    errorMessage, runTransferTest, timestamp, usbFilters, type BinaryFile, type Traffic,
+    errorMessage, runTransferTest, timestamp, transferVendorId, usbFilters, vendorId,
+    type BinaryFile, type Traffic, type TransferDevice,
 } from "../shared/index.ts";
 
 export type Tab = "commands" | "images" | "settings" | "flash" | "patch" | "bootloader";
@@ -64,6 +65,9 @@ export function useSession(invalidate: (activity: string) => void) {
     const locked = useRef(false);
     const dialog = useRef<HTMLDialogElement>(null);
     const [question, setQuestion] = useState<Question | null>(null);
+    const [repick, setRepick] = useState<{ vendorId: number; productId: number } | null>(null);
+    const repickTarget = useRef<{ vendorId: number; productId: number } | null>(null);
+    const pickedDevice = useRef<USBDevice | null>(null);
 
     useLayoutEffect(() => {
         if (!question || !dialog.current) return;
@@ -137,22 +141,100 @@ export function useSession(invalidate: (activity: string) => void) {
         }
     }
 
+    function requestRepick(vendorId: number, productId: number) {
+        if (repickTarget.current) return;
+        const target = { vendorId, productId };
+        repickTarget.current = target;
+        setRepick(target);
+        log("sys", "Device restarted. Click Select device to choose it again.");
+    }
+
+    async function pickAgain() {
+        const target = repickTarget.current;
+        if (!target) return;
+        try {
+            pickedDevice.current = await navigator.usb.requestDevice({
+                filters: [{ vendorId: target.vendorId, productId: target.productId }],
+            });
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "NotFoundError") log("sys", "No device selected.");
+            else log("err", errorMessage(error));
+        } finally {
+            if (repickTarget.current === target) {
+                repickTarget.current = null;
+                setRepick(null);
+            }
+        }
+    }
+
     function testUsb() {
         return transaction(async () => {
             if (session.current) return;
             step("Testing USB");
-            const port = await pickDevice([]);
+            const port = await pickDevice([{ vendorId: transferVendorId }, { vendorId }]);
             if (!port) return;
+            const sameDevice = (device: USBDevice) =>
+                device.vendorId === port.vendorId && device.productId === port.productId;
+            const live = (device: USBDevice) => (device as USBDevice & { readonly connected?: boolean }).connected !== false;
             let connected = true;
             function unplug(event: USBConnectionEvent) {
-                if (event.device === port) connected = false;
+                if (sameDevice(event.device)) connected = false;
+            }
+            function plug(event: USBConnectionEvent) {
+                if (sameDevice(event.device)) connected = true;
             }
             navigator.usb.addEventListener("disconnect", unplug);
+            navigator.usb.addEventListener("connect", plug);
             try {
-                const { disconnected } = await runTransferTest(port, { log, traffic, isConnected: () => connected });
-                log("sys", disconnected ? "USB test finished. Device disconnected." : "USB test finished. Device stayed connected.");
+                const result = await runTransferTest(port, {
+                    log, traffic,
+                    isConnected: async () => {
+                        const listing = navigator.usb as USB & { getDevices?: () => Promise<USBDevice[]> };
+                        if (typeof listing.getDevices === "function") {
+                            try {
+                                if ((await listing.getDevices()).some(device => sameDevice(device) && live(device))) return true;
+                            } catch { /* fall back to connection events */ }
+                        }
+                        return connected;
+                    },
+                    reconnect: async (previous, failed) => {
+                        const picked = pickedDevice.current;
+                        if (picked) {
+                            pickedDevice.current = null;
+                            connected = true;
+                            return picked as TransferDevice;
+                        }
+                        const listing = navigator.usb as USB & { getDevices?: () => Promise<USBDevice[]> };
+                        if (typeof listing.getDevices === "function") {
+                            try {
+                                const match = (await listing.getDevices()).find(device =>
+                                    sameDevice(device) && live(device) && !failed.has(device as TransferDevice));
+                                if (match) {
+                                    connected = true;
+                                    return match as TransferDevice;
+                                }
+                            } catch { /* fall back to the previous handle or a pick */ }
+                        }
+                        if (!failed.has(previous)) {
+                            connected = true;
+                            return previous;
+                        }
+                        requestRepick(port.vendorId, port.productId);
+                        return null;
+                    },
+                });
+                const message = result.outcome === "bootloader"
+                    ? "USB test finished. Device left the bus for the bootloader."
+                    : result.outcome === "rebooted"
+                        ? "USB test finished. Device returned as the previous firmware."
+                        : "USB test finished. Device stayed connected.";
+                log("sys", message);
             } finally {
                 navigator.usb.removeEventListener("disconnect", unplug);
+                navigator.usb.removeEventListener("connect", plug);
+                repickTarget.current = null;
+                pickedDevice.current = null;
+                setRepick(null);
             }
         });
     }
@@ -252,6 +334,7 @@ export function useSession(invalidate: (activity: string) => void) {
     const disabled = busy || !supported || bootloader;
     return {
         activity, device, busy, disabled, bootloader, notice, setNotice, tab, setTab, monitor,
-        dialog, question, answer, ask, step, connect, disconnect, run, startApp, testUsb, download, backup,
+        dialog, question, answer, ask, step, connect, disconnect, run, startApp, testUsb, repick, pickAgain,
+        download, backup,
     };
 }

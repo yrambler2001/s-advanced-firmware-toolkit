@@ -87,10 +87,16 @@ disable USB recovery and require J-Link.**
 
 ## USB transfer test
 
-The browser **test** button and CLI `test` command share the default
-`usb_transfer_clr.mjs` exchange. It uses its own binary handshake on interface
-0 with endpoints `01` and `81`. In the browser, disconnect the current session,
-click **test** beside **Connect device**, and choose the intended USB device.
+The browser **test** button and CLI `test` command share one implementation.
+It reads the three embedded boot blocks (`bootloader-app`, `app-10`, `app-11`)
+over the stock RPC flash path, writes only blocks whose contents do not match
+(using the reset command between writes), and then runs the binary handshake on
+interface 0 with endpoints `01` and `81`. After the final packet it watches the
+original device identity: a device that stays away is taken as the bootloader,
+a device that returns as the previous firmware is reported as a reboot.
+In the browser, disconnect the current session, click **test** beside
+**Connect device**, and choose the intended USB device; the picker is filtered
+to vendors `0x289d` and `0xcafe`.
 
 ```sh
 npm run --silent app -- test --dry-run
@@ -99,11 +105,12 @@ npm run --silent app -- test --device BUS:ADDRESS --verbose
 ```
 
 Replace `BUS:ADDRESS` with the address from `list --all`. The test can select
-devices outside the normal app and bootloader list. You can also filter with
-`--vid` and `--pid` in decimal or `0x`-prefixed hex. The CLI requires exactly
-one match. A dry run prints sample packets without accessing USB.
-After sending the final packet, both clients watch for a disconnect for up to
-40 seconds. Use `--wait SECONDS` to change that interval in the CLI.
+devices outside the normal app and bootloader list. It filters to vendors
+`0x289d` and `0xcafe` by default; override with `--vid` and narrow with `--pid`
+in decimal or `0x`-prefixed hex. The CLI requires exactly one match. A dry run prints sample packets without accessing USB. Use `--wait SECONDS` to change the
+overall observation window; retries (up to 10 extra attempts after an echo
+reset or reboot) and the settle window are fixed. If WebUSB does not list the reset device
+automatically, the browser shows a **Select device** button to pick it again.
 
 ## Browser console (WebUSB only)
 
@@ -120,7 +127,7 @@ If local file access is restricted, run
 `python3 -m http.server 8111 --bind 127.0.0.1 --directory dist/web`
 and open `http://127.0.0.1:8111/`.
 
-**Bootloader(Dev)** opens automatically when you select the bootloader.
+**Bootloader** opens automatically when you select the bootloader.
 You can also use **Connect bootloader** there to show only bootloaders.
 Choose **Start app** and confirm to run the image at `0x143e0000` without
 writing flash. This starts app-11 at its own block (app-9 and standalone

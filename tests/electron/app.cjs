@@ -45,7 +45,9 @@ async function installHarness(contents, mock, pid) {
         await contents.executeJavaScript(`
             window.transferBoard = ${transferBoard};
             window.mockBoard = (${snapshotBoard})(window.testUsb.crc32, ${pid});
+            window.mockDevices = [];
             navigator.usb.requestDevice = async () => window.mockBoard;
+            navigator.usb.getDevices = async () => window.mockDevices;
             void 0;
         `);
     }
@@ -66,8 +68,10 @@ async function checkTransferButton() {
     const pick = navigator.usb.requestDevice;
     const button = byId("test");
     const port = window.transferBoard(window.mockBoard, device => setTimeout(() => {
+        window.mockDevices = [];
         navigator.usb.dispatchEvent(Object.assign(new Event("disconnect"), { device }));
-    }, 10));
+    }, 10), window.testUsb.transferBlocks);
+    window.mockDevices = [port];
     try {
         navigator.usb.requestDevice = async () => { throw new DOMException("Cancelled", "NotFoundError"); };
         button.click();
@@ -76,11 +80,108 @@ async function checkTransferButton() {
         navigator.usb.requestDevice = async () => port;
         button.click();
         await idle();
-        if (port.opened || button.disabled || !byId("log").textContent.includes("USB test finished. Device disconnected.")) {
+        if (port.opened || button.disabled || !byId("log").textContent.includes("USB test finished. Device left the bus for the bootloader.")) {
             throw new Error("USB test did not finish cleanly");
         }
         return port.writes;
     } finally {
+        navigator.usb.requestDevice = pick;
+        window.mockDevices = [];
+    }
+}
+
+async function checkTransferFlashButton() {
+    const pick = navigator.usb.requestDevice;
+    let resets = 0;
+    let current = null;
+    function send(type, device) {
+        navigator.usb.dispatchEvent(Object.assign(new Event(type), { device }));
+    }
+    function makePort() {
+        const port = window.transferBoard(window.mockBoard, device => {
+            setTimeout(() => {
+                window.mockDevices = [];
+                send("disconnect", device);
+            }, 10);
+        }, [], previous => {
+            resets += 1;
+            previous.connected = false;
+            window.mockDevices = [];
+            send("disconnect", previous);
+            setTimeout(() => {
+                const next = makePort();
+                current = next;
+                window.mockDevices = [next];
+                send("connect", next);
+            }, 20);
+        });
+        return port;
+    }
+    current = makePort();
+    window.mockDevices = [current];
+    navigator.usb.requestDevice = async () => current;
+    try {
+        byId("test").click();
+        await idle();
+        return {
+            resets,
+            log: byId("log").textContent,
+            opened: current.opened,
+            disabled: byId("test").disabled,
+        };
+    } finally {
+        navigator.usb.requestDevice = pick;
+        window.mockDevices = [];
+    }
+}
+
+async function checkTransferRepickButton() {
+    const pick = navigator.usb.requestDevice;
+    const get = navigator.usb.getDevices;
+    const button = byId("test");
+    let resets = 0;
+    let current = null;
+    function send(type, device) {
+        navigator.usb.dispatchEvent(Object.assign(new Event(type), { device }));
+    }
+    function makePort() {
+        return window.transferBoard(window.mockBoard, device => {
+            setTimeout(() => send("disconnect", device), 10);
+        }, [], previous => {
+            resets += 1;
+            previous.connected = false;
+            send("disconnect", previous);
+            setTimeout(() => {
+                const next = makePort();
+                current = next;
+                navigator.usb.requestDevice = async () => next;
+                send("connect", next);
+            }, 20);
+        });
+    }
+    current = makePort();
+    navigator.usb.getDevices = async () => [];
+    navigator.usb.requestDevice = async () => current;
+    let clicked = 0;
+    const timer = setInterval(() => {
+        const repick = document.getElementById("repick");
+        if (repick) {
+            clicked += 1;
+            repick.click();
+        }
+    }, 30);
+    try {
+        button.click();
+        await idle();
+        return {
+            resets, clicked,
+            log: byId("log").textContent,
+            opened: current.opened,
+            disabled: button.disabled,
+        };
+    } finally {
+        clearInterval(timer);
+        navigator.usb.getDevices = get;
         navigator.usb.requestDevice = pick;
     }
 }
@@ -316,7 +417,23 @@ async function main() {
     assert.equal(await run(() => document.querySelectorAll("#patch [data-action]:enabled").length), 0);
     if (mock) {
         assert.deepEqual(await run(checkTransferButton), expectedTransfers);
-        console.log("PASS: USB test button cancellation, default packets and disconnect");
+        console.log("PASS: USB test button cancellation, embedded block check, default packets and departure");
+        const flashed = await run(checkTransferFlashButton);
+        assert.equal(flashed.resets, 3);
+        assert.match(flashed.log, /after writing app-11: device reconnected/);
+        assert.match(flashed.log, /USB test finished. Device left the bus for the bootloader/);
+        assert.equal(flashed.opened, false);
+        assert.equal(flashed.disabled, false);
+        console.log("PASS: USB test button flashes mismatched blocks, resets and reconnects");
+        const repicked = await run(checkTransferRepickButton);
+        assert.equal(repicked.resets, 3);
+        assert.ok(repicked.clicked >= 3);
+        assert.match(repicked.log, /Click Select device to choose it again/);
+        assert.match(repicked.log, /after writing app-11: device reconnected/);
+        assert.match(repicked.log, /USB test finished. Device left the bus for the bootloader/);
+        assert.equal(repicked.opened, false);
+        assert.equal(repicked.disabled, false);
+        console.log("PASS: USB test re-pick button reconnects after every reset");
         win.setContentSize(360, 800);
         assert.equal(await run(checkMobileTabs), 6);
         console.log("PASS: all six tabs fit a narrow window");

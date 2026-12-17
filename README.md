@@ -4,6 +4,27 @@ This repository contains the MCU boot chain, a combined USB app, and a browser
 console and CLI that share the same TypeScript library. Run commands from the
 repository root. Building or starting the console does not program a board.
 
+Supported patches: `3.8.1.24` (8 → 32) and `3.10.1.25` (9 → 18).
+
+The test step can fail on the first try because of firmware race conditions:
+the device can reset during the handshake and boot back into the previous
+firmware instead of entering the bootloader. Retries are automatic; if it
+still fails, repeat the test step (reconnect or power-cycle the device if it
+is no longer listed).
+
+Browser walkthrough:
+
+1. Click **test** and choose the device. If **Select device** appears, click it
+   and choose the device again (once per reset or retry).
+2. Click **Connect device** and pick the bootloader (`cafe:4101`), then open
+   **Bootloader** and click **Start app** (confirm the prompt).
+3. Wait for USB to return, click **Connect device**, and pick the app
+   (`cafe:4111`).
+4. Click **Read** to download the ZIP snapshot.
+5. Open the **Patch** tab, click **Identify**, then click **Patch** on the
+   matching firmware row (confirm the prompt). Click **Unpatch** to restore
+   the stock firmware if needed.
+
 ## Run the console
 
 Use Node.js 22.18+ (22 LTS) or 24.2+.
@@ -15,7 +36,7 @@ npm run dev
 
 Open the localhost URL printed by Vite in Chrome or Edge. Choose **Connect
 device**. If the USB bootloader (`cafe:4101`) is running and the combined
-app is already installed, choose **Bootloader(Dev) → Start app**, then
+app is already installed, choose **Bootloader → Start app**, then
 reconnect to the app (`cafe:4111`). Only one USB client can connect at a time.
 
 For an offline page, run `npm run build` and open `dist/app.html`. Deploy
@@ -28,6 +49,37 @@ npm run --silent app -- --help
 npm run --silent app -- list
 npm run --silent app -- version
 ```
+
+### CLI walkthrough
+
+Run from the repository root. Add `--yes` to confirm resets, booting and
+writes without prompting.
+
+1. Check that the device is visible:
+   ```sh
+   npm run --silent app -- list --all
+   ```
+2. Check and stage the boot blocks, then run the transfer exchange:
+   ```sh
+   npm run --silent app -- test --verbose
+   ```
+3. The device re-enumerates as the bootloader (`cafe:4101`); start the app:
+   ```sh
+   npm run --silent app -- bootloader start-app --yes
+   ```
+4. Wait for the app (`cafe:4111`) to enumerate and download a snapshot:
+   ```sh
+   npm run --silent app -- --output-dir output read
+   ```
+5. Identify the installed firmware and apply the matching patch
+   (`1` = `3.8.1.24 8->32`, `2` = `3.10.1.25 9->18`):
+   ```sh
+   npm run --silent app -- patch list
+   npm run --silent app -- patch identify
+   npm run --silent app -- patch apply 1 --yes
+   # or, to restore the stock firmware:
+   npm run --silent app -- patch revert 1 --yes
+   ```
 
 ## Build firmware
 

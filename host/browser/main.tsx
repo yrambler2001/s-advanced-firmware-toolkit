@@ -10,11 +10,11 @@ import "./style.css";
 
 const tabs = [
     ["commands", "terminal", "Commands"], ["images", "chip", "Images"], ["settings", "sliders", "Settings"],
-    ["flash", "folder", "Flash"], ["patch", "patch-icon", "Patch"], ["bootloader", "play", "Bootloader(Dev)"],
+    ["flash", "folder", "Flash"], ["patch", "patch-icon", "Patch"], ["bootloader", "play", "Bootloader"],
 ] as const;
 
 function Header({ model }: ConsoleProps) {
-    const { device, bootloader, busy, activity, connect, testUsb, notice } = model;
+    const { device, bootloader, busy, activity, connect, testUsb, repick, pickAgain, notice } = model;
     const guide = useRef<HTMLDialogElement>(null);
     const status = bootloader ? "Bootloader connected" : device ? "Connected" : activity === "Connecting" ? "Connecting…" : "Disconnected";
     const pid = device ? device.transport.productId.toString(16) : [productId, bootloaderProductId].map(id => id.toString(16)).join(" / ");
@@ -31,7 +31,7 @@ function Header({ model }: ConsoleProps) {
             <ol>
               <li>Use USB bulk bootloader 0.4 and app 0.5 or newer. Image and settings transfers require the new CRC32 format. Older USB serial devices won't appear in the picker.</li>
               <li>Close other USB clients. Use <b>WebUSB</b> in Chrome or Edge on desktop, or Chrome over HTTPS on Android.</li>
-              <li>Choose <b>Connect device</b> and select the board. After a reset, it appears as the USB bootloader (<code>cafe:4101</code>). The console checks the version and opens <b>Bootloader(Dev)</b> automatically.</li>
+              <li>Choose <b>Connect device</b> and select the board. After a reset, it appears as the USB bootloader (<code>cafe:4101</code>). The console checks the version and opens <b>Bootloader</b> automatically.</li>
               <li>If the bootloader is connected, choose <b>Start app</b> and confirm. Wait for USB to reconnect, then use <b>Connect device</b> to select the app (<code>cafe:4111</code>).</li>
             </ol>
             <p>Reads, encodes and backups download automatically. Check that each backup was saved before continuing. Raw block writes also download the previous block before programming.</p>
@@ -55,6 +55,9 @@ function Header({ model }: ConsoleProps) {
                         title={device ? "Disconnect first to run the USB test" : "Choose a device and run usb_transfer_clr.mjs with default settings"}>
                         <Icon name="play" />test
                     </button>
+                    {repick && <button id="repick" className="primary" disabled={!supported} onClick={pickAgain}>
+                        <Icon name="plug" />Select device
+                    </button>}
                 </div>
             </section>
             <p id="notice" role="alert" hidden={!notice}>{notice}</p>
