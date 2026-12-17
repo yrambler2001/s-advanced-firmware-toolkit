@@ -107,7 +107,7 @@ export default {
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
     'CRC32 du transfert manquant. Mettez l’application de l’appareil à jour en version 0.5 ou plus récente.',
-  'download.header': 'En-tête de taille ou de CRC32 de téléchargement inattendu.',
+  'download.header': 'Taille de téléchargement ou en-tête CRC32 inattendus.',
   'download.crcAt': 'CRC différent à 0x{addr}.',
   'download.crcFor': 'CRC différent pour {command}.',
   'download.readCommand': 'Commande de lecture attendue.',
@@ -149,7 +149,8 @@ export default {
   /* ---- patch: firmware patches (patches.ts, app.ts) ---- */
   'patch.bytes': 'Octets de correctif non valides.',
   /** `{offset}` is a hex offset inside the firmware (keep it): the bytes there are not what the patch expects. */
-  'patch.editMismatch': 'Modification du firmware incompatible à {offset}. Aucune écriture tentée.',
+  'patch.editMismatch':
+    'La modification du firmware ne correspond pas à {offset}. Aucune écriture tentée.',
   'patch.decodedMismatch':
     'Le firmware décodé ne correspond pas à l’image à 0x{addr}. Correctifs désactivés.',
   'patch.changed': 'Le firmware a changé ou ne correspond pas. Identifiez-le de nouveau.',

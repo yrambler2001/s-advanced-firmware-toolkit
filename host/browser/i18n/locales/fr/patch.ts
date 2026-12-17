@@ -47,14 +47,14 @@ export default {
 
   /* ---- the confirm dialogs ---- */
   /** The patch question's heading (with a question mark) and confirm button. Length-sensitive. */
-  'patch.title': 'Appliquer le correctif',
+  'patch.title': 'Appliquer le correctif au firmware',
   /**
    * The confirm dialog's text. `{patch}` is the patch name: keep it. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
    */
   'patch.confirm':
     'Appliquer {patch} à 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
   /** The unpatch question's heading and confirm button. Length-sensitive. */
-  'unpatch.title': 'Retirer le correctif',
+  'unpatch.title': 'Retirer le correctif du firmware',
   /** The confirm dialog's text; same params as `patch.confirm`. */
   'unpatch.confirm':
     'Retirer {patch} de 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
