@@ -43,12 +43,12 @@ export default {
    * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
    */
   'guide.step3':
-    'Izaberite **{connect}** i zatim ploču. Posle ponovnog pokretanja pojaviće se kao USB butloder (`{id}`). Konzola proverava verziju i automatski otvara karticu **{bootloaderTab}**.',
+    'Pritisnite **{connect}** i izaberite ploču. Posle ponovnog pokretanja pojaviće se kao USB butloder (`{id}`). Konzola proverava verziju i automatski otvara karticu **{bootloaderTab}**.',
   /**
    * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
    */
   'guide.step4':
-    'Ako je butloder povezan, izaberite **{startApp}** i potvrdite. Sačekajte da se USB ponovo poveže, zatim izaberite aplikaciju (`{id}`) dugmetom **{connect}**.',
+    'Ako je butloder povezan, pritisnite **{startApp}** i potvrdite. Sačekajte da se USB ponovo poveže, zatim izaberite aplikaciju (`{id}`) dugmetom **{connect}**.',
   /**
    * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
    */

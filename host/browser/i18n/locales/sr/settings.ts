@@ -33,7 +33,8 @@ export default {
   /** Label of the file input: the file to encode into a settings block. */
   'encode.label': 'Kodiraj podešavanja',
   /** A hint: the "raw file" is the decoded settings file saved by Read settings; encoding it gives the original block. */
-  'encode.detail': 'Iz neobrađene datoteke nastaje originalni blok podešavanja.',
+  'encode.detail':
+    'Koristite neobrađenu datoteku da biste ponovo dobili originalni blok podešavanja.',
   /** Button. A verb. Length-sensitive. */
   'encode.submit': 'Kodiraj podešavanja',
 
