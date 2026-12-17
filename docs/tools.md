@@ -1,0 +1,250 @@
+# Host tools
+
+Run commands from the repository root. The [combined app](firmware.md#combined-app)
+uses the version identifier `app-11`. See the [USB protocol](usb-protocol.md)
+for transport requirements.
+
+## Node.js CLI
+
+Install Node.js 22.18+ (22 LTS) or 24.2+ and run `npm ci`
+from the repository root. The CLI runs TypeScript directly and uses
+`usb` v3's WebUSB API. Close other USB clients first. Use `list` to find
+a board and copy its exact `--device BUS:ADDRESS` value if several match.
+The address can change when the board reconnects.
+
+```sh
+npm run --silent app -- --help
+npm run --silent app -- list
+npm run --silent app -- bootloader info
+npm run --silent app -- bootloader start-app
+# Wait for the app to re-enumerate.
+npm run --silent app -- ping
+npm run --silent app -- read --output-dir output
+npm run --silent app -- flash map --json
+npm run --silent app -- flash read-all full-backup.bin
+npm run --silent app -- flash read 0x350000 backup.bin
+npm run --silent app -- flash crc 0x350000
+npm run --silent app -- flash write 0x350000 replacement.bin --dry-run
+npm run --silent app -- flash write-all full-backup.bin --dry-run
+npm run --silent app -- image read firmware firmware.bin
+npm run --silent app -- image read main-bootloader main-bootloader.bin
+npm run --silent app -- image read bootloader backed-up-bootloader.bin
+npm run --silent app -- image encode update firmware.bin update.bin
+npm run --silent app -- image write firmware firmware.bin --plaintext --dry-run
+npm run --silent app -- image backup-bootloader --dry-run
+npm run --silent app -- settings identify
+npm run --silent app -- settings read decoded.bin processed.bin
+npm run --silent app -- settings encode decoded.bin settings.bin --variant 1
+npm run --silent app -- settings write settings.bin --encoded --variant 1 --dry-run
+npm run --silent app -- patch list
+npm run --silent app -- patch identify
+npm run --silent app -- patch apply 1 --dry-run
+npm run --silent app -- patch revert 1 --dry-run
+```
+
+Each invocation runs one command. `node host/cli/main.ts ping` is
+equivalent to `npm run --silent app -- ping`. Use `help` for device commands
+and `<group> --help` for CLI syntax. Basic commands and raw flash reads work
+in either mode. Writes, decoded images, settings, patches and ZIP snapshots
+require the app. `read` saves the same timestamped ZIP as **Commands → Read**;
+`--output FILE` overrides its name. A partial ZIP exits with code 2; an error
+exits with code 1. `--json` prints the result on stdout. Progress and errors
+go to stderr. Use `--verbose` for USB logs or `--quiet` to suppress progress.
+
+Writes, resets and boots prompt on a terminal; scripts and `--json` require
+`--yes` to proceed. `--dry-run` previews changes without programming flash,
+unlocking, booting or resetting; it can still read and encode on the device.
+Before programming, the CLI saves the previous block (or full flash for a
+restore) under `--backup-dir`. A failed backup stops the write. Both this
+directory and `--output-dir` default to the current directory. Existing files
+are never overwritten.
+
+For a full backup, run `flash read-all OUTPUT` in the CLI or choose **Flash →
+Read all flash (4 MiB)** in the browser (console prompt: `dump-flash`).
+The client reads all 64 blocks in order, including the running app, checks
+each block's CRC32 and returns one raw 4,194,304-byte file with no headers.
+If a block still fails after retries, the client stops without offering a partial backup.
+
+To restore a raw 4 MiB backup from the same device, select **Flash → Write
+all flash (4 MiB)**. The browser reads and CRC-checks the current flash,
+skips the running app block reported by `flash-map` and compares all other
+blocks byte for byte. It asks for confirmation of the changed block count
+and separately confirms any boot changes before writing anything. It starts
+a full backup download and waits for you to confirm the file was saved.
+It then writes and verifies each changed
+block, including erased data. Boot blocks go last, with `0x14000000` last of
+all. The first error stops the restore without undoing earlier writes.
+Keep power connected until verification finishes.
+
+The CLI's `flash write ADDR INPUT` sends the raw
+`program` command. Single-block writes in the CLI and the **Flash** tab require an
+exact 64 KiB file, skip matching blocks, back up the previous block and
+recheck the CRC after a write. The browser asks you to confirm you saved
+the backup before programming.
+Boot blocks (offsets `0x000000`, `0x330000`, `0x340000`) also require
+`--unlock` or a second browser confirmation. **A bad boot block can
+disable USB recovery and require J-Link.**
+
+## Browser console (WebUSB only)
+
+Run `npm ci` and `npm run build` from
+the repository root. Open the standalone `dist/app.html` in desktop Chrome
+or Edge, or serve `dist/web/` over HTTPS. On macOS, run
+`open -a "Google Chrome" dist/app.html`. For development, run `npm run dev`
+and open the localhost URL Vite prints. The React UI and Node CLI both use
+[the same TypeScript library](../host/shared/) for USB operations.
+Close any other USB client before connecting.
+Choose **Connect device** and select the app (`cafe:4111`) or the USB
+bootloader (`cafe:4101`). The page verifies the version before enabling commands.
+If local file access is restricted, run
+`python3 -m http.server 8111 --bind 127.0.0.1 --directory dist/web`
+and open `http://127.0.0.1:8111/`.
+
+**Bootloader(Dev)** opens automatically when you select the bootloader.
+You can also use **Connect bootloader** there to show only bootloaders.
+Choose **Start app** and confirm to run the image at `0x143e0000` without
+writing flash. This starts whichever image occupies the shared slot; it does
+not install the app. Once USB reconnects, choose **Connect device** again
+and select the app (`cafe:4111`). Reset returns to the bootloader.
+
+**Android 16:** Serve the contents of `dist/web/` over trusted HTTPS
+and open the page in Chrome. A plain HTTP address on another computer's
+LAN IP won't work. Connect the phone in USB host mode using a data cable
+or OTG adapter. Grant USB access when prompted, including after switching
+from the bootloader to the app. Close other USB clients if Chrome cannot
+claim the interface.
+
+Use **Commands** or the console prompt for text commands. Boot and reset
+require confirmation and end the session. **Read** and **Encode** in
+**Images** and **Settings** download files immediately without changing flash.
+Allow multiple downloads if prompted: **Read settings** saves the decoded
+and processed files separately.
+
+- **Commands → Read** (browser prompt: `read`) downloads a UTC-timestamped
+  ZIP containing the unchanged,
+  CRC-checked 4 MiB `flash.bin`, decoded `firmware.bin` and `main-bootloader.bin`,
+  and both decoded and firmware-processed settings for the variant
+  identified from that flash copy. If identification or a device decoder
+  fails, the ZIP is marked `partial` and includes `errors.txt` instead of
+  substituting raw data. A transfer CRC mismatch or transport failure that
+  persists after retries stops the download without producing a ZIP.
+  Use `read <address>` as before for a single raw block.
+- **Images → Read image** authenticates and decrypts on the device and
+  returns only the decoded payload. **Read main bootloader** reads `0x14000000`. **Read backed-up bootloader** reads
+  `0x143f0000`. **Read firmware** scans from `0x14030000`, then falls back
+  to the first 128 KiB of flash. Use **Flash → Read block** for plaintext
+  boot stubs, raw containers or firmware slots 2 and 3.
+- **Images → Back up bootloader** copies the entire raw 64 KiB block from
+  `0x14000000` to `0x143f0000`, preserving padding and metadata. **This can
+  replace the original factory backup with the installed jump stub.**
+  The browser checks both CRCs, skips identical blocks and asks before
+  writing. It downloads the previous backup, waits for you to confirm it
+  was saved and verifies the new copy after writing. The main block is
+  never written by this action.
+- **Images → Write image** targets firmware slots 1, 2 and 3
+  (`0x14030000`, `0x14050000` and `0x14070000` respectively), the
+  backed-up bootloader (`0x143f0000`), or the **main bootloader**
+  (`0x14000000`, the first block the ROM boots, not `blmain.bin` at
+  `0x14330000`). Writing the main bootloader requires a second confirmation
+  and can disable USB recovery. Both bootloader destinations use the same
+  ROM container format. Use **Flash** for raw blocks without a trailer. Select
+  plaintext (1–65,024 bytes) to encode on the device, or supply an encoded
+  container or full 64 KiB block. The browser adds a `CODE` or `BOOT` trailer
+  with reference metadata and `0xff` padding to short containers. Full blocks
+  must have the matching trailer and are written unchanged. Use only images
+  for this device and destination: structural checks cannot authenticate the
+  ciphertext or distinguish a firmware update from a short flash image.
+- **Patch → Identify** checks Firmware 1 at `0x14030000` against the
+  [embedded patch map](../host/shared/patch-map.json). The decoded length and
+  SHA-256 must match exactly. The browser also re-encodes the image on
+  the device and compares it with the raw slot, so a fallback image cannot
+  enable a write. Stock firmware enables **Patch**; patched firmware
+  enables **Unpatch**. Neither action is available for unknown firmware.
+  Both actions re-read the firmware, check each edit and the resulting
+  SHA-256, and encode the new plaintext on the device. Confirm the change
+  and save the downloaded 64 KiB backup before proceeding. Only Firmware 1
+  is written, preserving its trailer and padding. The browser verifies
+  the raw block and decoded firmware after writing.
+- **Settings → Identify** reads and CRC-checks the block at `0x141c0000`
+  without writing. Two populated 64-byte pages indicate variant 1; one
+  followed by erased bytes (`0xff`) indicates variant 2. The rest of the
+  block must be erased. This checks layout, not the validity of the settings.
+  An empty or unrecognized block leaves the selection unchanged.
+- **Settings → Write settings** replaces the same block (`0x141c0000`) for
+  both variants. Choose the raw decoded file (128 bytes for variant 1 or
+  64 for variant 2) to encode on the device, or a matching encoded 64 KiB
+  block padded with `0xff`. The processed file from **Read settings** has
+  modified fields and won't necessarily reproduce the original settings.
+
+Review the destination and CRC before confirming. For image and settings
+writes, the browser skips matching blocks. Otherwise it downloads a
+CRC-checked backup and waits for you to confirm it was saved before
+replacing the entire 64 KiB block. Keep power connected until verification
+finishes. Restore a raw backup through **Flash** at the address in its filename.
+
+Run `npm test`, `npm run test:browser` and
+`tools/.venv/bin/python tests/test_usb_bulk.py` (after `tools/usb/usb.sh --list`)
+to exercise the host tools without a board.
+
+## Shell tools
+
+Run `tools/usb/boot.sh app` from the bulk bootloader before using the image or
+settings helpers. The examples under the standalone app descriptions use
+their equivalents in the combined app, not the standalone CDC commands.
+
+```
+tools/jlink/flash.sh              # make, flash build/flash-4mb.bin over J-Link, verify, reset
+tools/usb/usb.sh flashinfo      # safe first test over USB, writes nothing
+tools/usb/upload-app.sh         # build, program and boot the app-2 USB demo
+# After the standalone demo, reset the board to return to the bulk bootloader.
+tools/jlink/status.sh             # what is the board doing? (J-Link, no halt)
+
+tools/legacy/read-full-flash.sh               # read 4 MiB to flash_full.bin
+tools/legacy/read-original-bootloader.sh      # read 0x143f0000 to bootloader_original.bin
+tools/legacy/read-original-firmware.sh        # read 0x14030000 to firmware_original.bin
+tools/legacy/read-original-settings.sh        # read 0x141c0000 to output/original-settings/
+tools/usb/usb-read.sh all.bin               # read the whole flash over USB
+tools/usb/usb-flash.sh data.bin 0x14100000  # write 64 KB blocks over USB
+tools/usb/usb-flash.sh --unlock             # make, then all of build/flash-4mb.bin over USB
+```
+
+Script paths in the table are relative to `tools/` (bash; J-Link ones need SEGGER's `JLinkExe`):
+
+| script | what it does |
+|---|---|
+| `jlink/flash.sh [FILE [ADDR]]` | J-Link: program, verify, reset and run. No args: `make` + `build/flash-4mb.bin` at `0x14000000`. One image: e.g. `tools/jlink/flash.sh build/bootloader-app.bin 0x14340000` |
+| `usb/usb-flash.sh [--unlock] [FILE [ADDR]]` | USB: program whole 64 KB blocks (last one padded with 0xFF), skipping blocks that already match. No args: `make` + `build/flash-4mb.bin`. Boot blocks need `--unlock` |
+| `usb/usb-read.sh OUT [ADDR LEN]` | USB: read the flash (default all 4 MB) into a file; ADDR/LEN in 64 KB blocks |
+| `legacy/read-full-flash.sh [OUT]` | Read 4 MiB from `0x14000000`; default `flash_full.bin` |
+| `legacy/read-original-bootloader.sh [OUT]` | Read 64 KiB from `0x143f0000`; default `bootloader_original.bin` |
+| `legacy/read-original-firmware.sh [OUT]` | Read 64 KiB from `0x14030000`; default `firmware_original.bin` |
+| `legacy/read-original-settings.sh [OUT]` | Read 64 KiB from `0x141c0000`; default timestamped file in `output/original-settings` |
+| `usb/receive-bootloader.sh [OUT]` | Receive the decrypted backed-up bootloader from app-11; default timestamped file in `output/app-4` |
+| `usb/receive-firmware.sh [OUT]` | Receive decrypted firmware from app-11; default timestamped file in `output/app-5` |
+| `usb/receive-settings.sh {1,2} [OUT]` | Receive decoded settings from app-11 into `output/app-8` |
+| `usb/encode-settings.sh {1,2} INPUT [OUT]` | Encrypt settings with app-11 and save a 64 KiB block in `output/app-9` |
+| `legacy/jtag-control.sh` | Read app-10’s startup CREG5 operation and current value |
+| `usb/encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-11 and save the ROM container in `output/app-6` |
+| `usb/encode-bootloader-full.sh INPUT [OUT]` | Create a ROM image and full 64 KiB bootloader block in one run |
+| `usb/encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-11 and hardware key 2 |
+| `usb/encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-11 |
+| `usb/encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
+| `usb/boot.sh app` or `usb/boot.sh N` | Start the installed combined app or numbered image (1–11) at its address in `firmware/layout.mk` |
+| `usb/upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
+| `usb/usb.sh [ARGS ...]` | USB: `usbcmd.py` with PyUSB from `tools/.venv` (made on first run). No args gives an interactive prompt |
+| `build/zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |
+| `jlink/status.sh` | J-Link, no halt: running image, uptime, core/fault state, flash mode, USB state, leftover breakpoints |
+| `jlink/reset.sh` | J-Link: reset and run (always lands in bootloader-app) |
+| `jlink/clear-debug.sh` | J-Link: clear breakpoints/watchpoints/vector catch left by a debug session |
+| `jlink/dump-flash.sh OUT [ADDR LEN]` | J-Link: read the flash (default all 4 MB) into a file |
+| `jlink/jlink.sh CMD ...` | run any J-Link Commander commands, e.g. `tools/jlink/jlink.sh "mem32 0xE000ED08,1"` |
+
+J-Link settings come from the environment: `JLINK_SERIAL` (choose a probe
+when several are plugged in), `JLINK_DEVICE` (`LPC4330_M4`), `JLINK_SPEED`
+(4000), `JLINKEXE`.
+
+`tools/usb/usb.sh --list` lists bulk devices. If multiple boards are connected,
+use `tools/usb/usb.sh --device BUS:ADDRESS version` with the current address.
+The address can change after reset or boot. With no
+arguments it gives an interactive prompt, where `write FILE`,
+`read ADDR LEN FILE` and `flash FILE ADDR [unlock]` work too.

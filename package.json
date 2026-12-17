@@ -7,13 +7,13 @@
   },
   "description": "Node tools for the USB boot chain and app",
   "scripts": {
-    "app": "node tools/app/cli/main.ts",
-    "app-11": "node tools/app/cli/main.ts",
-    "dev": "vite --config tools/app/vite.config.ts",
-    "check": "tsc -p tools/app",
-    "build": "npm run check && vite build --config tools/app/vite.config.ts && vite build --config tools/app/vite.config.ts --mode standalone",
-    "test": "vitest run tools/app/tests",
-    "test:electron": "npm run build && npx --yes electron@44.5.1 test/app-11-electron.cjs",
+    "app": "node host/cli/main.ts",
+    "app-11": "node host/cli/main.ts",
+    "dev": "vite --config host/vite.config.ts",
+    "check": "tsc -p host",
+    "build": "npm run check && vite build --config host/vite.config.ts && vite build --config host/vite.config.ts --mode standalone",
+    "test": "vitest run host/tests",
+    "test:electron": "npm run build && npx --yes electron@44.5.1 tests/electron/app.cjs",
     "test:browser": "npm run test:electron -- --mock"
   },
   "dependencies": {

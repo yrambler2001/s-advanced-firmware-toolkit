@@ -4,9 +4,9 @@
 *.map
 *.lst
 *.o
-bootloader-jmp/bl-*.h
+/build/
 
-# tools/usb.sh's private Python environment
+# tools/usb/usb.sh's private Python environment
 tools/.venv/
 __pycache__/
 
