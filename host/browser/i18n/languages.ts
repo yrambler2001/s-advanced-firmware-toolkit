@@ -101,7 +101,7 @@ export const LANGUAGES: readonly LanguageEntry[] = [
   // },
   // { code: 'bg', name: 'Български', load: () => import('./locales/bg').then((m) => m.default) },
   // { code: 'ru', name: 'Русский', load: () => import('./locales/ru').then((m) => m.default) },
-  // { code: 'uk', name: 'Українська', load: () => import('./locales/uk').then((m) => m.default) },
+  { code: 'uk', name: 'Українська', load: () => import('./locales/uk').then((m) => m.default) },
   {
     code: 'zh-Hans',
     name: '简体中文',
