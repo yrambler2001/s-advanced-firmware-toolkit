@@ -57,9 +57,9 @@ export default {
    */
   'flash.address.range':
     'Kasutage 64 KB-ga joondatud nihet vahemikus 0x000000 kuni 0x3f0000 või vastavat välkmälu aadressi.',
-  'flash.crcReply': 'Ootamatu välkmälu CRC vastus.',
-  'flash.mapUnexpected': 'Ootamatu välkmälu kaart.',
-  'flash.mapInvalid': 'Vigane välkmälu kaart.',
+  'flash.crcReply': 'Ootamatu välkmälu CRC-vastus.',
+  'flash.mapUnexpected': 'Ootamatu välkmälu paigutus.',
+  'flash.mapInvalid': 'Vigane välkmälu paigutus.',
 
   /* ---- bootloader ---- */
   'bootloader.versionReply': 'Oodati alglaaduri versiooni vastust.',
@@ -87,7 +87,7 @@ export default {
   /* ---- usb: the USB stack and the shape of a reply (transport.ts, session.ts) ---- */
   'usb.disconnected': 'USB-seadme ühendus katkes.',
   'usb.timeout': 'USB-edastus aegus.',
-  'usb.headerTooLong': 'USB päis on liiga pikk.',
+  'usb.headerTooLong': 'USB-päis on liiga pikk.',
   'usb.lineEnding': 'Oodati CRLF-reavahetust.',
   /** Technical: "vendor interface 0" and "bulk endpoints 01 and 81" are USB descriptor names: keep the numbers; translate the words. */
   'usb.interface': 'Oodati tootja liidest 0 koos bulk-lõpp-punktidega 01 ja 81.',
@@ -95,9 +95,9 @@ export default {
   /** The board and the page lost step with each other on USB. */
   'usb.sessionSync': 'USB-seansi sünkroonimine ebaõnnestus.',
   /** `{status}` is the WebUSB transfer status ("stall", "babble"): it stays English. */
-  'usb.readFailed': 'USB lugemine ebaõnnestus: {status}.',
-  'usb.uploadCancelled': 'USB üleslaadimine tühistati.',
-  'usb.writeFailed': 'USB kirjutamine ebaõnnestus: {written} / {length} B ({status}).',
+  'usb.readFailed': 'USB-lugemine ebaõnnestus: {status}.',
+  'usb.uploadCancelled': 'USB-üleslaadimine tühistati.',
+  'usb.writeFailed': 'USB-kirjutamine ebaõnnestus: {written} / {length} B ({status}).',
   /** `{command}` is the command typed to the device ("read 14030000"): it stays English. */
   'usb.readTimeout': '{command}: aegus pärast {received} / {size} B.',
 
@@ -106,7 +106,7 @@ export default {
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
     'Edastuse CRC32 puudub. Uuendage seadme rakendus versioonile 0.5 või uuemale.',
-  'download.header': 'Ootamatu allalaadimise suurus või CRC32 päis.',
+  'download.header': 'Ootamatu allalaadimise suurus või CRC32-päis.',
   'download.crcAt': 'CRC ei klapi aadressil 0x{addr}.',
   'download.crcFor': 'CRC ei klapi käsu {command} puhul.',
   'download.readCommand': 'Oodati lugemiskäsku.',

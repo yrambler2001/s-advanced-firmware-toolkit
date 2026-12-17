@@ -25,7 +25,7 @@ export default {
    * The text under the input. "Boot blocks" are the blocks the device starts through; "settings" the settings block. "A backup from this device" is a file made by Read all flash on this device.
    */
   'restore.detail':
-    'Jätab töötava rakenduse ja kokku langevad plokid vahele. Kõike muud, sealhulgas sätteid ja käivitusplokke, võidakse asendada. Kasutage selle seadme varukoopiat.',
+    'Jätab töötava rakenduse ja kokkulangevad plokid vahele. Kõike muud, sealhulgas sätteid ja käivitusplokke, võidakse asendada. Kasutage selle seadme varukoopiat.',
   /** Button: starts the restore (it compares first, then asks). Length-sensitive. */
   'restore.submit': 'Kirjuta kogu välkmälu (4 MB)',
   /** A status line while the comparison is finished and the confirm dialog is waiting. */

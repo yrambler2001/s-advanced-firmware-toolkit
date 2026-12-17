@@ -33,7 +33,7 @@ export default {
    * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
    */
   'guide.step1':
-    'Kasutage USB bulk-alglaadurit 0.4 ja rakendust 0.5 või uuemat. Kujutiste ja sätete edastus nõuab uut CRC32 vormingut. Vanemaid USB jadaseadmeid valijas ei kuvata.',
+    'Kasutage USB bulk-alglaadurit 0.4 ja rakendust 0.5 või uuemat. Kujutiste ja sätete edastus nõuab uut CRC32-vormingut. Vanemaid USB-jadaseadmeid valijas ei kuvata.',
   /**
    * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
    */
@@ -58,7 +58,7 @@ export default {
    * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
    */
   'guide.retries':
-    'Lugemist ja kodeerimist proovitakse kuni kolm korda. Kui kirjutuskinnitus läheb kaduma, kontrollib konsool uuesti kirjutamise asemel ploki CRC-d. Kui plokki ei õnnestu kontrollida, kontrollige seda ise enne uue kirjutamise kinnitamist.',
+    'Lugemist ja kodeerimist proovitakse kuni kolm korda. Kui kirjutuskinnitus läheb kaduma, kontrollib konsool ploki CRC-d ega kirjuta seda uuesti. Kui plokki ei õnnestu kontrollida, kontrollige seda ise enne uue kirjutamise kinnitamist.',
   /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
   'guide.close': 'Selge',
 
