@@ -82,12 +82,12 @@ export const LANGUAGES: readonly LanguageEntry[] = [
   // { code: 'hu', name: 'Magyar', load: () => import('./locales/hu').then((m) => m.default) },
   { code: 'pl', name: 'Polski', load: () => import('./locales/pl').then((m) => m.default) },
   /* European Portuguese (pt-PT spelling). */
-  // {
-  //   code: 'pt',
-  //   htmlLang: 'pt-PT',
-  //   name: 'Português',
-  //   load: () => import('./locales/pt').then((m) => m.default),
-  // },
+  {
+    code: 'pt',
+    htmlLang: 'pt-PT',
+    name: 'Português',
+    load: () => import('./locales/pt').then((m) => m.default),
+  },
   /* Romanian (ro): `ro-RO` and `ro-MD` browsers match it by the primary subtag. */
   // { code: 'ro', name: 'Română', load: () => import('./locales/ro').then((m) => m.default) },
   // { code: 'sk', name: 'Slovenčina', load: () => import('./locales/sk').then((m) => m.default) },
