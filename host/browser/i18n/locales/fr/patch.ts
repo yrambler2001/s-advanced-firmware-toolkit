@@ -17,7 +17,7 @@ export default {
   title: '{target} · <address/>',
   /* The result line under Identify. */
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
-  'result.checking': 'Vérification de {target:gen}…',
+  'result.checking': 'Vérification {target:gen}…',
   /** The result line before Identify was pressed. "Both patches" are the two patch rows below. */
   'result.identify': 'Identifiez le firmware installé pour vérifier les deux correctifs.',
   /** The result line: `{patch}` is the matched patch's name ("3.8.1.24 8->32"): keep it. "Patched" = the patch is applied. */
@@ -57,5 +57,5 @@ export default {
   'unpatch.title': 'Retirer le correctif',
   /** The confirm dialog's text; same params as `patch.confirm`. */
   'unpatch.confirm':
-    'Retirer {patch} à 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
+    'Retirer {patch} de 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
 } as const satisfies Translation<'patch', 'fr'>;

@@ -171,7 +171,7 @@ export default {
   'progress.readingBlock': 'Lecture du bloc {number} sur {total} · 0x{addr}',
   'progress.writingBlock': 'Écriture du bloc {number} sur {total} · 0x{addr}',
   /** `{target}` is the image target inside a sentence ("firmware 1", "main bootloader"). */
-  'progress.decoding': 'Décodage de {target:gen}…',
+  'progress.decoding': 'Décodage {target:gen}…',
   'progress.decodingSettings': 'Décodage des paramètres…',
 
   /* ---- result: how a run ends, and the parts of a quick read that failed ---- */
