@@ -380,7 +380,7 @@ This page and the Seek firmware backup page (`packages/web/src/i18n/locales/<cod
 | write / flash (program flash)                    | `slots:table.flashPlain`                                                              |
 | firmware, plaintext/decrypted image, checksum    | `core:restore.warn.otherFirmware`, `slots:table.flashPlain`, `slots:preview.checksum` |
 
-Seek's page says "decrypted" and "encrypted" where this page says "decoded" and "encoded" (the same AES step): use your language's word for it, the one seek's translation uses, so a reader of both pages meets one word. Seek's word for a firmware slot or bank is not this page's "slot" (see Conventions).
+Seek's page says "decrypted" and "encrypted" for the same AES step this page calls "decoded" and "encoded". Translate what this page says: your language's usual word for encode and decode (as the board's `encode-…` commands are named), not seek's encrypt/decrypt. Seek's word for a firmware slot or bank is not this page's "slot" (see Conventions).
 
 ### Glossary
 
@@ -392,7 +392,7 @@ Seek's page says "decrypted" and "encrypted" where this page says "decoded" and 
 | flash block                            | 64 KiB of flash: the unit that is read, checked and written (the device's flash is 64 of them)                                                 |
 | boot block, boot chain                 | the blocks the device starts through; writing one wrongly can stop USB recovery and need J-Link                                                |
 | settings variant 1 / 2                 | the two layouts of the device's settings block (128 or 64 bytes)                                                                               |
-| encode / decode, encoded / decoded     | to encrypt a plaintext file into the image the board boots (with a hardware key) / the reverse; use seek's word for encrypt/decrypt            |
+| encode / decode, encoded / decoded     | to encrypt a plaintext file into the image the board boots (with a hardware key) / the reverse; say encode/decode, as the English does         |
 | plaintext                              | a readable, not yet encoded, file (an image the console encodes for you)                                                                       |
 | Key A, Key B, key slot 1, key slot 2   | the device's hardware AES keys: Key A is kept in slot 1, Key B in slot 2; translate "key" and "slot" (a key slot), keep the letters and digits |
 | CRC, CRC32                             | the checksum of a block or a transfer; the name stays                                                                                          |
