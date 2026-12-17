@@ -24,7 +24,7 @@ export default {
   /**
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
-  'header.guide': 'Ühendusjuhend',
+  'header.guide': 'Juhend',
 
   /* ---- connection guide (the dialog) ---- */
   /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
