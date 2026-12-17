@@ -26,7 +26,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from unicorn import (UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE,
+from unicorn import (UC_ARCH_ARM, UC_HOOK_CODE,
                      UC_MODE_MCLASS, UC_MODE_THUMB, Uc, UcError)
 from unicorn import arm_const as A
 
@@ -72,20 +72,25 @@ def run(bl, blmain, blapp, slot=None, stop_at=None, image=None, ram=None):
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     for base, size in [(SPIFI, FLASH_SIZE), (ALIAS, FLASH_SIZE), (0, FLASH_SIZE),
                        (0x10000000, 0x20000), (0x10080000, 0x12000),
-                       (0x20000000, 0x10000), (CREG, 0x1000), (SCS, 0x1000)]:
+                       (0x20000000, 0x10000), (SCS, 0x1000)]:
         uc.mem_map(base, size)
     uc.mem_write(SPIFI, bytes(flash))
     uc.mem_write(ALIAS, bytes(flash))
     uc.mem_write(0, bytes(flash))                     # shadow -> 0x14000000
-    uc.mem_write(M4MEMMAP, struct.pack("<I", SPIFI))
     if ram is not None:
         uc.mem_write(0x10000000, bytes(ram))
 
     out = {"result": "timeout", "memmap_writes": [], "entered": {}}
 
-    def on_memmap(uc, _access, _addr, _size, value, _ud):
-        out["memmap_writes"].append(value)            # emulate the remap
+    def read_memmap(uc, offset, size, _ud):
+        assert CREG + offset == M4MEMMAP and size == 4
+        writes = out["memmap_writes"]
+        return writes[-1] if writes else SPIFI
+
+    def write_memmap(uc, offset, size, value, _ud):
+        assert CREG + offset == M4MEMMAP and size == 4
         assert SPIFI <= value < SPIFI + FLASH_SIZE, hex(value)
+        out["memmap_writes"].append(value)
         off = value - SPIFI
         uc.mem_write(0, bytes(flash[off:]) + b"\xff" * off)
 
@@ -108,7 +113,7 @@ def run(bl, blmain, blapp, slot=None, stop_at=None, image=None, ram=None):
             out.update(result="asleep", at=addr, magic=magic, vtor=vtor, memmap=memmap)
             uc.emu_stop()
 
-    uc.hook_add(UC_HOOK_MEM_WRITE, on_memmap, begin=M4MEMMAP, end=M4MEMMAP + 3)
+    uc.mmio_map(CREG, 0x1000, read_memmap, None, write_memmap, None)
     uc.hook_add(UC_HOOK_CODE, on_code)
 
     sp, pc = struct.unpack_from("<2I", ram if ram is not None else bl, 0)
@@ -672,8 +677,9 @@ def main():
     check("image linked for 0x0 -> shadow remap",
           r["result"] == "asleep" and r["at"] < SLOT_SIZE      # running via shadow
           and r["memmap_writes"] == [BLAPP] and reset_like(a, probe_sp) and a.get("vtor") == 0
-          and r["magic"] == MAGIC,
-          f"M4MEMMAP<-{[hex(v) for v in r['memmap_writes']]}, wfi @0x{r.get('at', 0):08X}")
+          and r["magic"] == MAGIC and r["memmap"] == BLAPP and r["vtor"] == 0,
+          f"M4MEMMAP<-{[hex(v) for v in r['memmap_writes']]}, wfi @0x{r.get('at', 0):08X}, "
+          f"VTOR={a.get('vtor')}, PRIMASK={a.get('primask')}")
 
     # 3. Wrongly linked image: refused.
     r = run(bl, blm, probe["wrong"])

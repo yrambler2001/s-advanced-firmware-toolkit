@@ -37,7 +37,7 @@ jobs:
   host:
     name: CLI, web console and mock WebUSB tests
     if: github.event.repository.visibility == 'public'
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       pages-ready: ${{ steps.setup.outputs.enabled }}
@@ -49,12 +49,21 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Install Electron and USB test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth unzip libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libudev-dev
       - run: npm ci
       - run: npm test
-      - name: Type-check, build both web targets and test the mock app
-        run: npm run test:browser
-      - name: Test the mock bootloader
-        run: npm run test:electron:run -- --mock --bootloader
+      - name: Type-check and build both web targets
+        run: npm run build
+      - name: Test the mock app and bootloader under Xvfb
+        env:
+          ELECTRON_DISABLE_SANDBOX: '1'
+        run: |
+          xvfb-run -a npm run test:electron:run -- --mock
+          xvfb-run -a npm run test:electron:run -- --mock --bootloader
       - name: Check Pages setup
         id: setup
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
