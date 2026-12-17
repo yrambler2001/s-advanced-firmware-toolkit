@@ -33,7 +33,7 @@ export default {
    * The text under Start app. "This slot" is the address of the installed app shown in the heading above it (an app slot in flash, NOT a key slot). `**{connect}**` is the button's own word, in your language.
    */
   'app.detail':
-    'Zažene sliko na tem naslovu brez zapisovanja v bliskovni pomnilnik. Ko se USB znova poveže, izberite **{connect}** in nato aplikacijo (`{id}`).',
+    'Zažene sliko na tem naslovu brez zapisovanja v bliskovni pomnilnik. Ko se USB znova poveže, pritisnite **{connect}** in izberite aplikacijo (`{id}`).',
 
   /* ---- Start app (the confirm dialog's heading and button are common:startApp) ---- */
   /** The confirm dialog's text for Start app (its heading and button are `common:startApp`). `{address}` is a hex address (no 0x). */
@@ -43,8 +43,8 @@ export default {
    * The notice after the start command (it is also logged in English). `{connect}` is the connect button's label, word for word; `{id}` is the app's USB id: keep it.
    */
   'startApp.accepted':
-    'Zagonski nalagalnik je sprejel ukaz za zagon. Počakajte, da se USB znova poveže, nato izberite „{connect}“ in izberite aplikacijo ({id}).',
+    'Zagonski nalagalnik je sprejel ukaz za zagon. Počakajte, da se USB znova poveže, nato pritisnite „{connect}“ in izberite aplikacijo ({id}).',
   /** The notice when USB disconnected before the bootloader confirmed the start. Same params as `startApp.accepted`. */
   'startApp.disconnected':
-    'USB se je odklopil, preden je bil zagon potrjen. Počakajte, da se USB znova poveže, nato izberite „{connect}“ in izberite aplikacijo ({id}).',
+    'USB se je odklopil, preden je bil zagon potrjen. Počakajte, da se USB znova poveže, nato pritisnite „{connect}“ in izberite aplikacijo ({id}).',
 } as const satisfies Translation<'bootloader', 'sl'>;

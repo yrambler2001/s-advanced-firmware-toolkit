@@ -43,12 +43,12 @@ export default {
    * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
    */
   'guide.step3':
-    'Izberite **{connect}** in nato ploščo. Po ponovnem zagonu se prikaže kot zagonski nalagalnik USB (`{id}`). Konzola preveri različico in samodejno odpre zavihek **{bootloaderTab}**.',
+    'Pritisnite **{connect}** in izberite ploščo. Po ponovnem zagonu se prikaže kot zagonski nalagalnik USB (`{id}`). Konzola preveri različico in samodejno odpre zavihek **{bootloaderTab}**.',
   /**
    * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
    */
   'guide.step4':
-    'Če je zagonski nalagalnik povezan, izberite **{startApp}** in potrdite. Počakajte, da se USB znova poveže, nato aplikacijo (`{id}`) izberite z gumbom **{connect}**.',
+    'Če je zagonski nalagalnik povezan, pritisnite **{startApp}** in potrdite. Počakajte, da se USB znova poveže, nato aplikacijo (`{id}`) izberite z gumbom **{connect}**.',
   /**
    * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
    */
@@ -58,7 +58,7 @@ export default {
    * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
    */
   'guide.retries':
-    'Pri branju in kodiranju so dovoljeni do trije poskusi. Če se potrditev zapisa izgubi, konzola namesto ponovnega zapisa preveri CRC bloka. Če bloka ne more preveriti, ga preverite sami, preden potrdite nov zapis.',
+    'Pri branju in kodiranju so dovoljeni največ trije poskusi. Če se potrditev zapisa izgubi, konzola namesto ponovnega zapisa preveri CRC bloka. Če bloka ne more preveriti, ga preverite sami, preden potrdite nov zapis.',
   /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
   'guide.close': 'Razumem',
 
