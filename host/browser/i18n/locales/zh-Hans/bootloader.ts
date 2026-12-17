@@ -21,7 +21,7 @@ export default {
    */
   'status.app': '应用正在运行。使用“{commands}”→“{reset}”可返回引导程序。',
   /** `LPC4330 bootloader` is the name the device picker shows: keep it as it is. */
-  'status.none': '重置后，请在设备选择器中选择 LPC4330 bootloader。',
+  'status.none': '重置后，请在设备选择器中选择“LPC4330 bootloader”。',
   /** Button: connects the USB bootloader only (the bootloader appears in the browser's device picker). Length-sensitive. */
   connect: '连接引导程序',
 

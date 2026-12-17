@@ -53,7 +53,7 @@ export default {
    * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
    */
   'guide.backups':
-    '读取、编码和备份都会自动下载。继续之前，请确认每份备份都已保存。原始块写入在编程前也会下载之前的块。',
+    '读取、编码和备份生成的文件都会自动下载。继续之前，请确认每份备份都已保存。原始块写入在编程前也会下载之前的块。',
   /**
    * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
    */
@@ -100,7 +100,7 @@ export default {
   /**
    * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': '引导程序(Dev)',
+  'tab.bootloader': '引导程序（Dev）',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

@@ -51,5 +51,5 @@ export default {
   /**
    * `{file}` is the downloaded backup's file name: keep it. "Cancel" is the dialog's Cancel button (common:cancel): quote it word for word if you name it.
    */
-  'backup.detail': '请确认“{file}”已下载完成。如果备份被拦截或没有保存，请点“取消”。',
+  'backup.detail': '请确认“{file}”已下载完成。如果备份被拦截或没有保存，请点击“取消”。',
 } as const satisfies Translation<'shared', 'zh-Hans'>;
