@@ -3,7 +3,8 @@
 ## Build and test
 
 ```
-git clone --recursive <repo>    # or, in an existing clone:
+git clone https://github.com/yrambler2001/s-advanced-firmware-toolkit.git
+cd s-advanced-firmware-toolkit
 git submodule update --init     # fetches TinyUSB 0.21.0
 make            # combined app, bootloaders and build/flash-4mb.bin
 make app        # build/app.bin only
@@ -39,7 +40,24 @@ The emulator does not model real clock or USB timing. It checks:
 - bootloader-jmp's SRAM build started at `0x10000000` with flash block 0
   erased, and that both of its builds are the same code.
 
-### Electron WebUSB tests
+## CI and publishing
+
+[CI](../.github/workflows/ci.yml) skips all runner jobs while the repository
+is private. Once public, branch pushes, pull requests, version tags (`v*`)
+and manual runs build and test the firmware and host tools without hardware.
+
+1. After making the repository public, select **Settings → Pages → Build and
+   deployment → Source → GitHub Actions**.
+2. The visibility change starts CI on the default branch. If Pages wasn't
+   enabled when CI checked, select **Actions → CI → Run workflow → main**.
+3. Each successful push to `main` deploys only `dist/web/` to
+   [GitHub Pages](https://yrambler2001.github.io/s-advanced-firmware-toolkit/).
+   Pull requests never deploy.
+
+Pushing a `v*` tag creates a GitHub Release with generated notes after both
+jobs pass. No binaries, offline HTML, ZIPs or checksums are attached by CI.
+
+## Electron WebUSB tests
 
 `npm run test:browser` uses a simulated app. To test the simulated bootloader,
 run `npm run test:electron -- --mock --bootloader`. Neither needs a board.

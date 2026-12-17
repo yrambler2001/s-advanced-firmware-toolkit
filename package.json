@@ -1,5 +1,6 @@
 {
   "name": "bl-jmp-tools",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,7 +14,8 @@
     "check": "tsc -p host",
     "build": "npm run check && vite build --config host/vite.config.ts && vite build --config host/vite.config.ts --mode standalone",
     "test": "vitest run host/tests",
-    "test:electron": "npm run build && npx --yes electron@44.5.1 tests/electron/app.cjs",
+    "test:electron": "npm run build && npm run test:electron:run --",
+    "test:electron:run": "npx --yes electron@44.5.1 tests/electron/app.cjs",
     "test:browser": "npm run test:electron -- --mock"
   },
   "dependencies": {

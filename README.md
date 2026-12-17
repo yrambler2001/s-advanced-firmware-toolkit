@@ -1,12 +1,23 @@
-# LPC4330 SPIFI boot chain with a USB bootloader
+# S Advanced Firmware Toolkit
 
-This repository contains the MCU boot chain, a combined USB app, and a browser
-console and CLI that share the same TypeScript library. Run commands from the
-repository root. Building or starting the console does not program a board.
+[![CI](https://github.com/yrambler2001/s-advanced-firmware-toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yrambler2001/s-advanced-firmware-toolkit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[Launch Web Console](https://yrambler2001.github.io/s-advanced-firmware-toolkit/)** · [CLI and browser guide](docs/tools.md) · [Flashing instructions](docs/flashing.md)
+
+Back up flash, inspect settings and update LPC4330 firmware over USB using
+the WebUSB console or CLI. The toolkit includes the SPIFI boot chain, a USB
+app and the TypeScript library shared by both interfaces.
 
 ## Run the console
 
-Use Node.js 22.18+ (22 LTS) or 24.2+.
+**Website:** <https://yrambler2001.github.io/s-advanced-firmware-toolkit/>
+
+Open the website in Chrome or Edge without installing Node.js. Building or
+opening the console does not program a board.
+
+To run it locally, use Node.js 22.18+ (22 LTS) or 24.2+ and run these commands
+from the repository root:
 
 ```sh
 npm ci

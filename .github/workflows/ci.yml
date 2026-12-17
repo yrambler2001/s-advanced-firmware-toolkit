@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  public:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Firmware, emulator and Python USB tests
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install Arm toolchain and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-dev
+          python -m pip install unicorn==2.1.4 pyusb==1.3.1
+      - name: Build all images and run Unicorn
+        run: make test
+      - run: python tests/test_usb_bulk.py
+
+  host:
+    name: CLI, web console and mock WebUSB tests
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-15
+    timeout-minutes: 15
+    outputs:
+      pages-ready: ${{ steps.setup.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Type-check, build both web targets and test the mock app
+        run: npm run test:browser
+      - name: Test the mock bootloader
+        run: npm run test:electron:run -- --mock --bootloader
+      - name: Check Pages setup
+        id: setup
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          if [ "$enabled" != true ]; then
+            echo "::warning::Select GitHub Actions under Settings → Pages → Source, then run CI on main."
+          fi
+      - name: Stage the web console for Pages
+        if: steps.setup.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: dist/web
+
+  pages:
+    name: Deploy web console
+    needs: [firmware, host]
+    if: >-
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      needs.host.outputs.pages-ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Check that main has not advanced
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          echo "sha=$head" >> "$GITHUB_OUTPUT"
+      - name: Deploy to GitHub Pages
+        id: deploy
+        if: steps.main.outputs.sha == github.sha
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+
+  release:
+    name: Publish release notes
+    needs: [firmware, host]
+    if: github.event.repository.visibility == 'public' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Create a notes-only release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
