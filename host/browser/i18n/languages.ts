@@ -74,7 +74,7 @@ export const LANGUAGES: readonly LanguageEntry[] = [
   //   listCase: { lastOnly: ['ter', 'ess', 'abe', 'com'], before: 'gen' },
   //   load: () => import('./locales/et').then((m) => m.default),
   // },
-  // { code: 'es', name: 'Español', load: () => import('./locales/es').then((m) => m.default) },
+  { code: 'es', name: 'Español', load: () => import('./locales/es').then((m) => m.default) },
   { code: 'fr', name: 'Français', load: () => import('./locales/fr').then((m) => m.default) },
   { code: 'it', name: 'Italiano', load: () => import('./locales/it').then((m) => m.default) },
   // { code: 'lv', name: 'Latviešu', load: () => import('./locales/lv').then((m) => m.default) },
