@@ -24,7 +24,7 @@ export default {
   /**
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
-  'header.guide': 'Інструкція',
+  'header.guide': 'Інструкція з під’єднання',
 
   /* ---- connection guide (the dialog) ---- */
   /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
@@ -70,7 +70,7 @@ export default {
   /** The app is connected. Length-sensitive. */
   'status.connected': 'Під’єднано',
   /** Connecting is in progress. Length-sensitive. */
-  'status.connecting': 'Під’єднання …',
+  'status.connecting': 'Під’єднання…',
   /** Nothing is connected. Length-sensitive. */
   'status.disconnected': 'Від’єднано',
   /** Button: asks the browser to choose a USB device. Named word for word inside sentences (the guide, the Bootloader tab, the notices). Length-sensitive. */
@@ -112,7 +112,7 @@ export default {
   /** Not visible: the screen-reader name of the command input. The commands typed there (`ping`, `flash-map`) are English names and stay. */
   'monitor.command': 'Команда',
   /** The placeholder of the command input (a hint inside the empty field). */
-  'monitor.placeholder': 'Введіть команду …',
+  'monitor.placeholder': 'Введіть команду…',
   /** Button: sends the typed command (tooltip and accessible name). */
   'monitor.send': 'Надіслати команду',
 

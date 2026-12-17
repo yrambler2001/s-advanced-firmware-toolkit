@@ -23,7 +23,7 @@ export default {
   'status.app':
     'Застосунок працює. Щоб повернутися до завантажувача, скористайтеся «{commands}» → «{reset}».',
   /** `LPC4330 bootloader` is the name the device picker shows: keep it as it is. */
-  'status.none': 'Після скидання виберіть LPC4330 bootloader у вікні вибору пристрою.',
+  'status.none': 'Після скидання виберіть «LPC4330 bootloader» у вікні вибору пристрою.',
   /** Button: connects the USB bootloader only (the bootloader appears in the browser's device picker). Length-sensitive. */
   connect: 'Під’єднати завантажувач',
 

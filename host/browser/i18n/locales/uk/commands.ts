@@ -32,7 +32,7 @@ export default {
    * The text under the Read button. "ZIP" is a file format. "4 MiB" is the flash size (write MB in your language, README: Units). "Firmware", "main bootloader" and "settings" are image targets: `common:target.*`. "auto-detected" refers to the settings variant.
    */
   'quick.readDetail':
-    'Завантажує ZIP із позначкою часу: оригінальна флеш-пам’ять 4 МБ, а також декодовані прошивка, головний завантажувач і автоматично визначені налаштування.',
+    'Завантажує ZIP-файл із позначкою часу, що містить оригінальний образ флеш-пам’яті 4 МБ, а також декодовані прошивку, головний завантажувач і автоматично визначені налаштування.',
 
   /** Heading of the group of device actions (the two below). */
   'actions.title': 'Дії пристрою',
@@ -51,15 +51,15 @@ export default {
 
   /* ---- the Read button's outcome ---- */
   /** The line under the Read button after a read where some part failed. "errors.txt" is the file name in the ZIP: keep it. */
-  'read.partial': 'Запит на завантаження часткового ZIP надіслано. Див. errors.txt.',
+  'read.partial': 'Запит на завантаження часткового ZIP-файлу надіслано. Див. errors.txt.',
   /** The line under the Read button after a successful read (a sentence; the download was requested from the browser). */
-  'read.done': 'Запит на завантаження ZIP надіслано.',
+  'read.done': 'Запит на завантаження ZIP-файлу надіслано.',
   /** The line under the Read button after a read that was stopped by an error. */
-  'read.stopped': 'Зчитування зупинено. ZIP не створено.',
+  'read.stopped': 'Зчитування зупинено. ZIP-файл не створено.',
   /**
    * A notice. `{errors}` is a list of reasons, already in your language (separated with "; " through `common:list.semicolon`): put the colon where your language wants it.
    */
-  'read.partialNotice': 'Частковий ZIP: {errors}',
+  'read.partialNotice': 'Частковий ZIP-файл: {errors}',
 
   /**
    * A notice when Reset or Boot firmware is asked in the console with nothing connected. "the app" is the device's app (cafe:4111), the same word as in the guide.

@@ -31,7 +31,7 @@
  *   (`{status}`) and a command (`{command}`).
  * - Still English inside a translated sentence: `{error}` when the failure is
  *   a browser or USB stack message (the browser's own text), and what the
- *   device replied (the page shows the device's `error: …` replies as they
+ *   device replied (the page shows the device's `error:…` replies as they
  *   are, with no key here).
  * - Capitals: keep the English's. A template that starts lower case is said
  *   inside another sentence; one that starts upper case stands alone.
@@ -56,10 +56,10 @@ export default {
    * The user typed an address into the console (`read`, `crc`, `write`): flash is 4 MiB in 64 KiB blocks, so only multiples of 0x10000 are valid. Keep the hex values and "KiB" follows the units rule (KB).
    */
   'flash.address.range':
-    'Використайте зсув, вирівняний на 64 КБ, від 0x000000 до 0x3f0000, або відповідну йому адресу у флеш-пам’яті.',
+    'Використайте зсув, вирівняний на 64 КБ, від 0x000000 до 0x3f0000, або відповідну йому адресу у флеш-пам’яті.',
   'flash.crcReply': 'Неочікувана відповідь із CRC флеш-пам’яті.',
   'flash.mapUnexpected': 'Неочікувана карта флеш-пам’яті.',
-  'flash.mapInvalid': 'Недійсна карта флеш-пам’яті.',
+  'flash.mapInvalid': 'Некоректна карта флеш-пам’яті.',
 
   /* ---- bootloader ---- */
   'bootloader.versionReply': 'Очікувалася відповідь із версією завантажувача.',
@@ -69,20 +69,20 @@ export default {
   /* ---- image: blocks, formats and destinations (images.ts, app.ts) ---- */
   /** `{target}` is a settings variant, in its label form ("Settings variant 1"). */
   'image.settingsBlock':
-    'Для {target:gen} потрібен блок 64 КБ із {size} закодованими байтами та заповненням 0xff.',
+    'Для {target:gen} потрібен блок 64 КБ із {size} закодованими байтами та заповненням 0xff.',
   'image.headerBlank': 'Заголовок закодованого образу порожній.',
   'image.metadataMissing': 'Бракує метаданих образу.',
   /** `{magic}` is the image's tag in the file ("CODE", "BOOT"). */
   'image.trailerExpected':
     'Для цього образу очікувався кінцевий маркер {magic}. Перевірте місце призначення й файл.',
-  'image.encodedExpected': 'Очікувався закодований образ або повний блок 64 КБ.',
+  'image.encodedExpected': 'Очікувався закодований образ або повний блок 64 КБ.',
   'image.destination': 'Виберіть місце призначення запису.',
   'image.backupRequired': 'Запис образу потребує резервної копії.',
-  'image.fileSize': 'Виберіть файл розміром від 1 до 65 536 байтів.',
+  'image.fileSize': 'Виберіть файл розміром від 1 до 65 536 байтів.',
   'image.format': 'Виберіть вхідний формат.',
   'image.type': 'Виберіть тип образу.',
-  'image.encodeSize': 'Виберіть образ розміром від 1 до 65 024 байтів.',
-  'image.variantSize': 'Варіант {variant} потребує рівно {size} байтів.',
+  'image.encodeSize': 'Виберіть образ розміром від 1 до 65 024 байтів.',
+  'image.variantSize': 'Варіант {variant} потребує рівно {size} байтів.',
 
   /* ---- usb: the USB stack and the shape of a reply (transport.ts, session.ts) ---- */
   'usb.disconnected': 'USB-пристрій від’єднано.',
@@ -97,12 +97,12 @@ export default {
   /** `{status}` is the WebUSB transfer status ("stall", "babble"): it stays English. */
   'usb.readFailed': 'Помилка зчитування USB: {status}.',
   'usb.uploadCancelled': 'Надсилання через USB скасовано.',
-  'usb.writeFailed': 'Помилка запису USB: {written} із {length} байтів ({status}).',
+  'usb.writeFailed': 'Помилка запису USB: {written} із {length} байтів ({status}).',
   /** `{command}` is the command typed to the device ("read 14030000"): it stays English. */
-  'usb.readTimeout': '{command}: час вичерпано після {received} із {size} байтів.',
+  'usb.readTimeout': '{command}: час вичерпано після {received} із {size} байтів.',
 
   /* ---- command and download (session.ts) ---- */
-  'command.singleLine': 'Використайте один рядок, не довший за 127 байтів UTF-8.',
+  'command.singleLine': 'Використайте один рядок, не довший за 127 байтів UTF-8.',
   /** A download from the device has no checksum, so the app on the device is too old: "0.5" is its version number. */
   'download.missingCrc':
     'Немає CRC32 передавання. Оновіть застосунок на пристрої до версії 0.5 або новішої.',
@@ -114,7 +114,7 @@ export default {
   'upload.size': 'Неочікуваний розмір надсилання.',
 
   /* ---- write: one 64 KiB block (app.ts) ---- */
-  'write.fileSize': 'Виберіть файл розміром рівно 65 536 байтів.',
+  'write.fileSize': 'Виберіть файл розміром рівно 65 536 байтів.',
   /** The block the app is running from is never written. */
   'write.activeReadOnly': 'Блок робочого застосунку призначений лише для читання.',
   'write.incomplete': 'Неповний блок флеш-пам’яті.',
@@ -135,7 +135,7 @@ export default {
   'write.bootLayout': 'Неочікувана розкладка ланцюжка запуску. Запис скасовано.',
 
   /* ---- restore: the whole flash (app.ts) ---- */
-  'restore.fileSize': 'Виберіть сирий образ флеш-пам’яті розміром рівно 4 МБ (4 194 304 байти).',
+  'restore.fileSize': 'Виберіть сирий образ флеш-пам’яті розміром рівно 4 МБ (4 194 304 байти).',
   'restore.incomplete': 'Неповний образ флеш-пам’яті.',
   'restore.bootLayout': 'Неочікувана розкладка ланцюжка запуску.',
   /** `{index}` blocks of `{total}` were written and verified before the stop; `{error}` is the reason. */
@@ -147,13 +147,13 @@ export default {
   'backup.headerBlank': 'Заголовок головного завантажувача порожній. Копіювання скасовано.',
 
   /* ---- patch: firmware patches (patches.ts, app.ts) ---- */
-  'patch.bytes': 'Недійсні байти патча.',
+  'patch.bytes': 'Некоректні байти патча.',
   /** `{offset}` is a hex offset inside the firmware (keep it): the bytes there are not what the patch expects. */
-  'patch.editMismatch': 'Невідповідність зміни прошивки за {offset}. Запису не було.',
+  'patch.editMismatch': 'Невідповідність зміни прошивки за {offset}. Спроби запису не було.',
   'patch.decodedMismatch':
     'Декодована прошивка не збігається з образом за адресою 0x{addr}. Патчення вимкнено.',
   'patch.changed': 'Прошивка змінилася або не збігається. Визначте її ще раз.',
-  'patch.shaFailed': 'Результат патча не пройшов перевірку SHA-256. Запису не було.',
+  'patch.shaFailed': 'Результат патча не пройшов перевірку SHA-256. Спроби запису не було.',
   'patch.changedBeforeBackup':
     'Прошивка змінилася до створення резервної копії. Визначте її ще раз.',
   'patch.changedDuringConfirm': 'Прошивка змінилася під час підтвердження. Визначте її ще раз.',
@@ -162,15 +162,15 @@ export default {
 
   /* ---- settings ---- */
   'settings.empty': 'Блок налаштувань порожній. Варіант не змінено.',
-  'settings.layout': 'Невпізнана розкладка налаштувань. Варіант не змінено.',
+  'settings.layout': 'Нерозпізнана розкладка налаштувань. Варіант не змінено.',
   'settings.select': 'Виберіть варіант налаштувань.',
 
   /* ---- progress: the status line under a run ---- */
   'progress.readingBlock': 'Зчитування блока {number} із {total} · 0x{addr}',
   'progress.writingBlock': 'Запис блока {number} із {total} · 0x{addr}',
   /** `{target}` is the image target inside a sentence ("firmware 1", "main bootloader"). */
-  'progress.decoding': 'Декодування {target:gen} …',
-  'progress.decodingSettings': 'Декодування налаштувань …',
+  'progress.decoding': 'Декодування {target:gen}…',
+  'progress.decodingSettings': 'Декодування налаштувань…',
 
   /* ---- result: how a run ends, and the parts of a quick read that failed ---- */
   'result.cancelled': 'Скасовано. Жодного блока не записано.',

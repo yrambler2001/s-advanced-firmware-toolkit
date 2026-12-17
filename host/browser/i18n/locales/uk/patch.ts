@@ -17,7 +17,7 @@ export default {
   title: '{target} · <address/>',
   /* The result line under Identify. */
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
-  'result.checking': 'Перевірка {target:gen} …',
+  'result.checking': 'Перевірка {target:gen}…',
   /** The result line before Identify was pressed. "Both patches" are the two patch rows below. */
   'result.identify': 'Визначте встановлену прошивку, щоб перевірити обидва патчі.',
   /** The result line: `{patch}` is the matched patch's name ("3.8.1.24 8->32"): keep it. "Patched" = the patch is applied. */
@@ -28,7 +28,7 @@ export default {
   'result.unknown': 'Невідома прошивка. Жоден патч не збігається.',
   /* A patch's row: its state under the name. */
   /** A patch row's state before Identify: `{size}` is the patch size with the thousands separator of the browser, then the unit "bytes". */
-  'row.size': '{size} Б',
+  'row.size': '{size} Б',
   /** A patch row's state after Identify: this patch does not match the installed firmware. A label. */
   'row.noMatch': 'Не збігається',
   /** A patch row's state: the patch is applied. A label (an adjective). */
