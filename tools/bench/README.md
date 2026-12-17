@@ -23,6 +23,7 @@ running firmware's RAM, never into flash, so a power cycle brings back the stock
 | `devsample.py` | Reads the HT-201's line-buffer states and the stream endpoint's queue head (dQH[3]) over J-Link, about every 4 ms, without halting (RAM only). `--w18 4` first does the +0x18 = 4 test write. |
 | `cpuclk.py` | The core clock measured live from SysTick against the host clock; the CGU clock words and the NVIC priorities. Reads only, except that it switches on DWT CYCCNT if it is off. |
 | `hostlog.py <out> <s>` | The Mac's CPU busy share once a second, on the frames.csv clock. |
+| `interleave.sh [s] [sequence]` | Follow-up 4's session: the 4.18.2.0 board (outside the switch, `PORT_418`) and the HT-201 (`PORT_HT`) streamed in turn, every run with `--chunk-log --hostlog --no-probe`; the HT-201 gets its form and +0x18 = 4 before it streams. |
 
 ## Setup
 
@@ -504,3 +505,94 @@ settle it:
    `targets/compact_pro_ff_18hz_4_18_2_0` first. It shows whether 4.18 also sends on time.
 3. `cpuclk.py` on 4.18: its live CPU clock (SysTick).
 4. 4.18's settings page words (+0x1A and the rest, RAM read only): which one adds the 0.196 ms.
+
+## Follow-up 4, 2026-12-17: both cameras interleaved under the same host load
+
+The question was Follow-up 3's open point 5: were the 4.18 runs less late only because the Mac was
+quieter? The 4.18.2.0 board was plugged in next to the HT-201, and the two were streamed in turn.
+
+**Answer: (a), CONFIRMED.** At the same host load, the two cameras see the same drift-free last-chunk
+lateness and the same miss share. The earlier 4.18 figures (7.2-7.6 % of captures missed, 8.1-8.7 %
+of last bytes > 4 ms late) came from a quieter host. Today they are 11.7-13.7 % and 12.7-13.8 %.
+The gap was host load. The HT-201's earlier deadline is 0.1-0.2 ms in this session, and its effect
+is within the noise here.
+
+**The session (`interleave.sh`, 15:18-15:40 UTC).**
+
+- Eight runs of 150 s: 4.18, HT-201 D-no37, 4.18, HT-201 D, 4.18, D-no37, 4.18, D.
+- Every run: 16 reads in flight, a credit after each frame, `--chunk-log` and `hostlog.py`. There was
+  no J-Link probe while streaming and nothing was saved raw.
+- The HT-201 got its table form and +0x18 = 4 (RAM) through the J-Link before streaming
+  (`--w18-once 4`; read back 4/4), and the J-Link was closed.
+- While one camera streamed, the other was idle: the HT-201 in its bootloader, the 4.18 enumerated
+  and not streaming.
+- The 4.18 board was not power-cycled (`--no-power`). Each camera was picked by its port
+  (`stream.py --usb-port`).
+
+**The USB topology (ioreg).** The two cameras did not share a controller or a hub.
+
+- HT-201: `1-1.4`, AppleT6000USBXHCI@01000000, then a 1a40:0101 USB 2.0 hub (the switch). That hub
+  also carries the J-Link, a wireless microphone receiver and a mouse dongle.
+- 4.18: `2-1.1.2.4`, AppleT6000USBXHCI@02000000, then three Genesys 05e3:0610 USB 2.1 hubs. They
+  also carry the switch's RP2040 and a YubiKey, and that controller carries the USB 3 dock (LAN and
+  two other devices).
+- In the 11:53 runs, the 4.18 board was on the switch, the HT-201's path today. Its path differed
+  this time and its lateness still matched, so the hub and the controller are not the variable either.
+
+| run | camera | last byte > 4 ms late | missed publishes | missed captures | deadline (50 %) | host CPU busy | credit turnaround median |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| il1 `151840Z` | 4.18 | 12.7 % | 15.0 % | 11.7 % | 4.8 ms | 55 % | 316 µs |
+| il2 `152112Z` | HT-201 D-no37 | 12.9 % | 14.4 % | 12.0 % | 4.7 ms | 52 % | 312 µs |
+| il3 `152400Z` | 4.18 | 13.4 % | 15.8 % | 12.8 % | 4.8 ms | 59 % | 311 µs |
+| il4 `152632Z` | HT-201 D | 13.0 % | 16.0 % | 13.6 % | 4.6 ms | 57 % | 320 µs |
+| il5 `152920Z` | 4.18 | 13.8 % | 15.2 % | 13.3 % | 4.8 ms | 59 % | 318 µs |
+| il6 `153152Z` | HT-201 D-no37 | 12.0 % | 14.5 % | 12.6 % | 4.6 ms | 55 % | 313 µs |
+| il7 `153441Z` | 4.18 | 13.8 % | 16.6 % | 13.7 % | 4.8 ms | 56 % | 321 µs |
+| il8 `153712Z` | HT-201 D | 15.1 % | 18.3 % | 15.8 % | 4.6 ms | 58 % | 318 µs |
+
+The table's columns:
+
+- **Late and missed publishes:** over the whole run.
+- **Missed captures:** from analyze.py's summary.
+- **Host CPU busy:** the mean over the run's 15 s windows (iostat, whole machine).
+
+**Lateness against host load.** The 15 s windows of all eight runs, pooled by camera
+(`gap_analyze.py ... --windows-csv`):
+
+| host CPU busy | 4.18: late / missed (windows) | HT-201 D | HT-201 D-no37 |
+| --- | --- | --- | --- |
+| 40-50 % | - | 10.0 / 13.2 % (2) | 8.0 / 10.2 % (5) |
+| 50-60 % | 13.0 / 15.2 % (25) | 13.1 / 16.5 % (10) | 13.5 / 15.2 % (9) |
+| 60-70 % | 15.0 / 17.2 % (11) | 18.6 / 21.2 % (6) | 17.6 / 19.6 % (3) |
+
+Straight lines through each camera's windows, compared at the same load:
+
+| host CPU busy | 4.18 late / missed | HT-201 D | HT-201 D-no37 |
+| --- | --- | --- | --- |
+| 53 % | 12.4 / 14.7 % | 12.7 / 15.9 % | 12.7 / 14.6 % |
+| 56 % | 13.4 / 15.6 % | 14.2 / 17.3 % | 14.0 / 15.9 % |
+| 61 % | 14.7 / 16.8 % | 16.2 / 19.2 % | 15.7 / 17.7 % |
+
+The mean late share has a standard error of 0.4-0.9 points. Every camera's lateness rises with
+host load, by 0.3-0.4 points per point of CPU.
+
+**What the session shows.**
+
+- **4.18 against D-no37 (the same program shape): the same lateness and misses (CONFIRMED).** At
+  53 % CPU: 12.4 % against 12.7 % late, and 14.7 % against 14.6 % missed. The host turnaround was the
+  same for both cameras, 311-321 µs (the earlier 4.18 runs had 204-219 µs: a faster host).
+- **The deadline.** 4.18's is 4.8 ms, the HT-201's 4.6-4.7 ms (Follow-up 3 gave 4.9 against 4.6,
+  from coarser bins). At equal load, that 0.1-0.2 ms did not show as fewer misses on 4.18.
+- **D against D-no37.** At equal load and equal lateness, D misses 1.3-1.5 points more.
+  - CONFIRMED in part: the publish after a type-37 frame misses 21.7 % (its type-37 frame's last
+    byte is > 4 ms late 17.7 % of the time), against 17.2 % for picture to picture.
+  - Those are only 5 % of the publishes. INFERRED: the rest is noise from two runs each, or the
+    row restart after a miss.
+  - Either way, this is D's own cost and not a 4.18-against-HT-201 difference.
+- **Follow-up 3 point 5 is settled.** The HT-201 did worse in the earlier comparison because its
+  runs met a busier host than the two 4.18 runs did.
+
+```sh
+PORT_418=2-1.1.2.4 PORT_HT=1-1.4 tools/bench/interleave.sh 150
+tools/bench/.venv/bin/python tools/bench/gap_analyze.py output/bench/20261217T15{1840,2112,2400,2632,2920,3152,3441,3712}Z-* --windows-csv windows.csv
+```

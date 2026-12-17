@@ -20,13 +20,18 @@ The README's "Follow-up 3" uses it. For each run (output/bench/<run>/) it prints
   (idle = it had sent the batch and freed the buffer; a primed transfer; a filled buffer not yet
   submitted);
 - with hostlog.csv (hostlog.py): per --window-s window, the host's CPU busy share against the
-  lateness and the miss share.
+  lateness and the miss share. Over all the runs given, the windows are pooled by camera
+  (run.json profile; the HT-201's form): a table by CPU-busy band, each camera's straight line
+  late% = a + b x CPU%, and the two lines compared at the same load. --windows-csv writes the
+  windows. --skip-s drops the first seconds of each run from the windows (the setup, and
+  iostat's first line, which is the average since boot).
 """
 from __future__ import annotations
 
 import argparse
 import bisect
 import csv
+import json
 import statistics as st
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -70,8 +75,13 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--window-s", type=float, default=15)
+    ap.add_argument("--skip-s", type=float, default=10)
+    ap.add_argument("--windows-csv")
     args = ap.parse_args()
+    pooled = []  # (camera, run, cpu %, publishes, missed, frames late > 4 ms)
     for run in map(Path, args.runs):
+        rj = json.load(open(run / "run.json")) if (run / "run.json").exists() else {}
+        camera = "4.18.2.0" if str(rj.get("profile", "")).startswith("cpro") else f"HT-201 {rj.get('form', '?')}"
         F = load_frames(run)
         W = [f for f in F if f["type"] in (PICTURE, REFERENCE)][20:]
         a, b = floor_fit(W)
@@ -94,9 +104,31 @@ def main() -> int:
         d50 = next((k for k in sorted(n_) if m_[k] / n_[k] >= 0.5), None)
         print(f"  deadline (50 % missed) at credit phase {d50} ms; miss by phase: "
               + " ".join(f"{k}:{m_[k]}/{n_[k]}" for k in sorted(n_)))
+        turn = [(c["credit"] - p["t"]) / 1e6 for p, c in zip(F, F[1:]) if c["credit"] > p["t"]]
+        print(f"  camera {camera}; credit turnaround median {st.median(turn) * 1000:.0f} us")
         if d50 is not None:
             print(f"  publishes {len(pubs)}: missed {100 * sum(x[1] for x in pubs) / len(pubs):.1f}%, "
                   f"credit at or past the deadline {100 * sum(x[0] >= d50 for x in pubs) / len(pubs):.1f}%")
+        hl_path = run / "hostlog.csv"
+        if hl_path.exists():
+            H = [(int(r["t_mono_ns"]), float(r["us"]) + float(r["sy"])) for r in csv.DictReader(open(hl_path))]
+            t_skip = W[0]["t"] + args.skip_s * 1e9
+            wins = defaultdict(list)
+            for ph, miss, t, lt in pubs:
+                if t >= t_skip:
+                    wins[int((t - t_skip) // (args.window_s * 1e9))].append((lt > 4, miss))
+            out = []
+            for k, v in sorted(wins.items()):
+                lo = t_skip + k * args.window_s * 1e9
+                hs = [h for t, h in H if lo <= t < lo + args.window_s * 1e9]
+                if len(v) >= 60 and hs:
+                    out.append((st.mean(hs), len(v), sum(x[1] for x in v), sum(x[0] for x in v)))
+                    pooled.append((camera, run.name, *out[-1]))
+            if out:
+                cpu_all = st.mean(o[0] for o in out)
+                print(f"  host: {len(out)} windows, CPU busy {cpu_all:.0f}% (windows {min(o[0] for o in out):.0f}-{max(o[0] for o in out):.0f}%); "
+                      f"in the windows: last byte >4 ms late {100 * sum(o[3] for o in out) / sum(o[1] for o in out):.1f}%, "
+                      f"missed {100 * sum(o[2] for o in out) / sum(o[1] for o in out):.1f}%")
         chunks_path = run / "chunks.csv"
         if not chunks_path.exists():
             continue
@@ -141,23 +173,47 @@ def main() -> int:
             tot = sum(win.values())
             if tot:
                 print(f"  while a chunk was >2 ms late at the host ({tot} samples): " + ", ".join(f"{k} {100 * v / tot:.1f}%" for k, v in win.most_common()))
-        hl_path = run / "hostlog.csv"
-        if hl_path.exists():
-            H = [(int(r["t_mono_ns"]), float(r["us"]) + float(r["sy"])) for r in csv.DictReader(open(hl_path))]
-            wins = defaultdict(list)
-            for ph, miss, t, lt in pubs:
-                wins[int((t - W[0]["t"]) // (args.window_s * 1e9))].append((lt > 4, miss))
-            out = []
-            for k, v in sorted(wins.items()):
-                lo = W[0]["t"] + k * args.window_s * 1e9
-                hs = [h for t, h in H if lo <= t < lo + args.window_s * 1e9]
-                if len(v) >= 60 and hs:
-                    out.append((st.mean(hs), 100 * sum(x[0] for x in v) / len(v), 100 * sum(x[1] for x in v) / len(v)))
-            med = st.median(o[0] for o in out)
-            for name, part in (("quieter half", [o for o in out if o[0] <= med]), ("busier half", [o for o in out if o[0] > med])):
-                print(f"  host {name}: {len(part)} windows, CPU busy {st.mean(o[0] for o in part):.0f}%, "
-                      f"last byte >4 ms late {st.mean(o[1] for o in part):.1f}%, missed {st.mean(o[2] for o in part):.1f}%")
+    if pooled:
+        report_pooled(pooled, args.windows_csv)
     return 0
+
+
+def report_pooled(pooled: list, windows_csv: str | None) -> None:
+    if windows_csv:
+        with open(windows_csv, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["camera", "run", "cpu_busy_pct", "publishes", "missed", "late4"])
+            w.writerows(pooled)
+    cams = sorted({p[0] for p in pooled})
+    bands = [(0, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 101)]
+    print("\n== pooled 15 s windows: last byte >4 ms late % / missed % (windows) by host CPU busy band")
+    print("  CPU busy  | " + " | ".join(f"{c:^24s}" for c in cams))
+    for lo, hi in bands:
+        cells = []
+        for c in cams:
+            ws = [p for p in pooled if p[0] == c and lo <= p[2] < hi]
+            n = sum(p[3] for p in ws)
+            cells.append(f"{100 * sum(p[5] for p in ws) / n:5.1f} / {100 * sum(p[4] for p in ws) / n:5.1f} ({len(ws):2d})" if n else " " * 20 + "-")
+        print(f"  {lo:3d}-{min(hi, 100):3d}%  | " + " | ".join(f"{x:^24s}" for x in cells))
+    fits = {}
+    for c in cams:
+        xs = [p[2] for p in pooled if p[0] == c]
+        ys = [100 * p[5] / p[3] for p in pooled if p[0] == c]
+        ms = [100 * p[4] / p[3] for p in pooled if p[0] == c]
+        if len(xs) < 3:
+            continue
+        mx, my, mm = st.mean(xs), st.mean(ys), st.mean(ms)
+        sxx = sum((x - mx) ** 2 for x in xs)
+        b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+        bm = sum((x - mx) * (y - mm) for x, y in zip(xs, ms)) / sxx
+        res = [y - (my + b * (x - mx)) for x, y in zip(xs, ys)]
+        se = (sum(r * r for r in res) / (len(xs) - 2) / len(xs)) ** 0.5
+        fits[c] = (mx, my, b, mm, bm, se)
+        print(f"  {c}: {len(xs)} windows, CPU {min(xs):.0f}-{max(xs):.0f}%; late% = {my:.1f} + {b:.3f} x (CPU - {mx:.0f}); "
+              f"missed% = {mm:.1f} + {bm:.3f} x (CPU - {mx:.0f}); late% mean s.e. {se:.2f}")
+    allx = [p[2] for p in pooled]
+    for cpu in (q(allx, 0.25), st.median(allx), q(allx, 0.75)):
+        print(f"  at CPU {cpu:.0f}%: " + "; ".join(f"{c} late {f[1] + f[2] * (cpu - f[0]):.1f}% missed {f[3] + f[4] * (cpu - f[0]):.1f}%" for c, f in fits.items()))
 
 
 if __name__ == "__main__":

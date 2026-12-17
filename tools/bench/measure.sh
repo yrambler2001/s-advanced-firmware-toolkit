@@ -14,6 +14,11 @@
 # --early-credit first-chunk|spare: the host credits ahead (stream.py); without --fix only as a
 # short check (stock 3.10.1.25 cancels on it).
 # --chunk-log: stream.py also writes chunks.csv (every bulk transfer's arrival) and credits.csv.
+# --usb-port BUS-P1.P2: the camera to stream when two 289D:0011 are attached (stream.py --list-cameras).
+# --no-power: no power cycle at start or end (a direct-boot profile on a port outside the switch).
+# --hostlog: hostlog.py logs the host's CPU load into hostlog.csv during the stream.
+# --w18-once V: SENSOR-SETTING TEST (RAM only): set +0x18 to V (4) before streaming
+# (blank_rows_test.py for 2 s), then close the J-Link: no probe while the camera streams.
 #
 # Power-cycles the camera (USB switch), starts the bl-jmp app, boot-firmware,
 # writes the form into the running table in RAM (ram_patch.py; never flash),
@@ -32,9 +37,9 @@ switch_dir=${SWITCH_DIR:-$root/../../usb-port-switch-rp2040}
 cam_ch=${CAM_CH:-2}
 
 form=${1:-}; seconds=${2:-}
-[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift 2
-probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off; chunklog=
+probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4; poke=; rawwin=; fix=0; early=off; chunklog=; usbport=; nopower=0; hostlog=0; w18once=
 while [ $# -gt 0 ]; do
     case $1 in
         --no-probe) probe=0 ;;
@@ -46,6 +51,10 @@ while [ $# -gt 0 ]; do
         --fix) fix=1 ;;
         --early-credit) early=$2; shift ;;
         --chunk-log) chunklog=--chunk-log ;;
+        --usb-port) usbport=$2; shift ;;
+        --no-power) nopower=1 ;;
+        --hostlog) hostlog=1 ;;
+        --w18-once) w18once=$2; shift ;;
         --profile) export BENCH_PROFILE=$2; shift ;;
         --leave-running) leave=1 ;;
         --label) label=-$2; shift ;;
@@ -87,21 +96,27 @@ wait_for() {  # wait_for <vid:pid> <seconds>
     done
     return 1
 }
-wait_camera() {  # the Seek firmware enumerates as 289d:0011
-    "$py" - "$1" <<'EOF'
+wait_camera() {  # the Seek firmware enumerates as 289d:0011 (at --usb-port, if given)
+    "$py" - "$1" "$usbport" <<'EOF'
 import sys, time, usb.core
+port = sys.argv[2] if len(sys.argv) > 2 else ""
+match = (lambda d: f"{d.bus}-" + ".".join(map(str, d.port_numbers or ())) == port) if port else None
 end = time.monotonic() + float(sys.argv[1])
 while time.monotonic() < end:
-    if usb.core.find(idVendor=0x289D, idProduct=0x0011) is not None:
+    if usb.core.find(idVendor=0x289D, idProduct=0x0011, custom_match=match) is not None:
         sys.exit(0)
     time.sleep(0.25)
 sys.exit(1)
 EOF
 }
-cycle() { (cd "$switch_dir" && node switch.js cycle "$cam_ch" 2000) >> "$out/measure.log"; sleep 3; }
+cycle() {
+    if [ "$nopower" = 1 ]; then return 0; fi
+    (cd "$switch_dir" && node switch.js cycle "$cam_ch" 2000) >> "$out/measure.log"; sleep 3
+}
 
 cat > "$out/run.json" <<EOF
 {"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight, "fix": $fix, "early_credit": "$early", "profile": "${BENCH_PROFILE:-ht201}", "poke_schedule": "$poke", "raw_windows": "$rawwin",
+ "usb_port": "$usbport", "no_power": $nopower, "hostlog": $hostlog, "w18_once": "$w18once",
  "started_utc": "$ts", "bl_jmp_rev": "$(git -C "$root" rev-parse --short HEAD)"}
 EOF
 
@@ -109,7 +124,8 @@ EOF
 # camera whose own bootloader starts the firmware at power-up), from the profile.
 boot=bl-jmp
 [ -n "${BENCH_PROFILE:-}" ] && boot=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('boot', 'bl-jmp'))" "$here/profile-$BENCH_PROFILE.json")
-log "power-cycling camera (channel $cam_ch)"
+if [ "$nopower" = 1 ] && [ "$boot" != direct ]; then log "--no-power needs a direct-boot profile"; exit 2; fi
+if [ "$nopower" = 1 ]; then log "no power cycle (--no-power)"; else log "power-cycling camera (channel $cam_ch)"; fi
 cycle
 if [ "$boot" = direct ]; then
     wait_camera 25 || { log "the Seek firmware did not enumerate"; exit 1; }
@@ -125,7 +141,10 @@ else
 fi
 sleep 1
 
-if [ "$form" = stock ]; then
+if [ "$nopower" = 1 ]; then
+    [ "$form" = stock ] && [ "$fix" = 0 ] || { log "--no-power: the J-Link is not on this camera; stock only"; exit 2; }
+    log "--no-power: no J-Link step (the J-Link is wired to the other camera)"
+elif [ "$form" = stock ]; then
     "$py" "$here/ram_patch.py" --identify 2>&1 | tee -a "$out/measure.log" >&2
 else
     if ! "$py" "$here/ram_patch.py" "$form" --log "$out/ram_patch.json" 2>&1 | tee -a "$out/measure.log" >&2; then
@@ -141,8 +160,20 @@ if [ "$fix" = 1 ]; then
         exit 1
     fi
 fi
-"$py" "$here/code_patch.py" --identify 2>&1 | tee -a "$out/measure.log" >&2 || true
+[ "$nopower" = 1 ] || "$py" "$here/code_patch.py" --identify 2>&1 | tee -a "$out/measure.log" >&2 || true
 
+if [ -n "$w18once" ]; then
+    log "SENSOR-SETTING TEST: +0x18 = $w18once once (RAM only), then the J-Link is closed"
+    "$py" "$here/blank_rows_test.py" --schedule "0:$w18once" --seconds 2 --hz 20 --out "$out/probe_setup.csv" \
+        --pokes "$out/pokes.json" 2>> "$out/measure.log" || { log "+0x18 write failed; power-cycling, stopping"; cycle; exit 1; }
+    python3 -c "import json,sys; r=json.load(open(sys.argv[1]))['end']; sys.exit(0 if (r['w18_p0'], r['w18_p1']) == (int(sys.argv[2]),)*2 else 1)" \
+        "$out/pokes.json" "$w18once" || { log "+0x18 did not read back $w18once; power-cycling, stopping"; cycle; exit 1; }
+fi
+hostlog_pid=
+if [ "$hostlog" = 1 ]; then
+    python3 "$here/hostlog.py" "$out/hostlog.csv" $((seconds + 30)) &
+    hostlog_pid=$!
+fi
 probe_pid=
 if [ -n "$poke" ]; then
     log "SENSOR-SETTING TEST: +0x18 schedule $poke (RAM only)"
@@ -157,10 +188,11 @@ elif [ "$probe" = 1 ]; then
 fi
 log "streaming $seconds s (in flight $inflight, credit delay $delay ms, early credit $early, fix $fix, probe $probe)"
 rc=0
-"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" --early-credit "$early" $chunklog ${rawwin:+--raw-windows "$rawwin"} 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
+"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" --early-credit "$early" $chunklog ${usbport:+--usb-port "$usbport"} ${rawwin:+--raw-windows "$rawwin"} 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
 if [ -n "$probe_pid" ]; then sleep 1; kill -TERM "$probe_pid" 2>/dev/null || true; wait "$probe_pid" 2>/dev/null || true; fi
+if [ -n "$hostlog_pid" ]; then kill -TERM "$hostlog_pid" 2>/dev/null || true; wait "$hostlog_pid" 2>/dev/null || true; fi
 
-if [ "$leave" = 0 ]; then
+if [ "$leave" = 0 ] && [ "$nopower" = 0 ]; then
     log "power-cycling camera"
     cycle
     if [ "$boot" = direct ]; then

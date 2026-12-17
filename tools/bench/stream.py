@@ -47,6 +47,10 @@ A frame read that times out (--timeout-ms) is logged as a stall; the credit is t
   t_ns far after the chunk's due time with an early loop_ns means the host program was waiting, not busy)
   and DIR/credits.csv: frame (the frames.csv row the credit is for), start_ns (= credit_ns), end_ns (when
   the ImageData control transfer returned). Off by default; the other files do not change.
+
+--usb-port BUS-P1.P2... picks one camera when two are on the Mac (both enumerate as 289D:0011, e.g. the
+  HT-201 on its custom firmware and a Compact PRO): libusb's bus number and port path, as
+  --list-cameras prints them (e.g. 1-1.4). Without it, the first 289D:0011 found is used, as before.
 """
 from __future__ import annotations
 
@@ -105,9 +109,19 @@ def pro_init(out, inp, mode: int) -> list:
     return list(fw)
 
 
-def wait_enumerated(wait_s: float) -> None:
+def port_path(bus: int, ports) -> str:
+    return f"{bus}-" + ".".join(str(p) for p in (ports or ()))
+
+
+def find_camera(usb_port: str | None = None):
+    """The pyusb device: the first 289D:0011, or the one at usb_port (bus-p1.p2...)."""
+    match = None if not usb_port else (lambda d: port_path(d.bus, d.port_numbers) == usb_port)
+    return usb.core.find(idVendor=SEEK_VID, idProduct=PRO_PID, custom_match=match)
+
+
+def wait_enumerated(wait_s: float, usb_port: str | None = None) -> None:
     end = time.monotonic() + wait_s
-    while usb.core.find(idVendor=SEEK_VID, idProduct=PRO_PID) is None:
+    while find_camera(usb_port) is None:
         if time.monotonic() > end:
             raise SystemExit(f"stream: no {SEEK_VID:04x}:{PRO_PID:04x} camera on the bus")
         time.sleep(0.25)
@@ -198,7 +212,7 @@ class FrameSink:
 
 def run_sync(args, sink: FrameSink, info: dict) -> tuple[str, list]:
     """One bulk IN at a time (pyusb), the seek-fps checker's way."""
-    dev = usb.core.find(idVendor=SEEK_VID, idProduct=PRO_PID)
+    dev = find_camera(args.usb_port)
     try:
         dev.get_active_configuration()
     except usb.core.USBError:
@@ -250,7 +264,12 @@ def run_async(args, sink: FrameSink, info: dict) -> tuple[str, list]:
     import usb1
 
     ctx = usb1.USBContext()
-    h = ctx.openByVendorIDAndProductID(SEEK_VID, PRO_PID)
+    h = None
+    for d in ctx.getDeviceList(skip_on_error=True):
+        if (d.getVendorID(), d.getProductID()) == (SEEK_VID, PRO_PID) and (
+                not args.usb_port or port_path(d.getBusNumber(), d.getPortNumberList()) == args.usb_port):
+            h = d.open()
+            break
     if h is None:
         raise SystemExit("stream: cannot open the camera")
     h.claimInterface(0)
@@ -367,7 +386,7 @@ def early_loop(args, sink: FrameSink, state: dict, ctx, out, stalls: list, deadl
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seconds", type=float, default=120)
-    ap.add_argument("--out", required=True, help="output directory")
+    ap.add_argument("--out", help="output directory (required unless --list-cameras)")
     ap.add_argument("--mode", type=int, default=8, help="IP mode (default 8, Normal)")
     ap.add_argument("--in-flight", type=int, default=1, help="bulk INs kept queued (1: synchronous, as the checker)")
     ap.add_argument("--credit-delay-ms", type=float, default=0.0)
@@ -377,16 +396,24 @@ def main() -> int:
                     help="credit ahead (asynchronous host only; see above)")
     ap.add_argument("--chunk-log", action="store_true",
                     help="also write DIR/chunks.csv and DIR/credits.csv (asynchronous host, credit after frame)")
+    ap.add_argument("--usb-port", help="the camera's bus and port path (BUS-P1.P2...), see --list-cameras")
+    ap.add_argument("--list-cameras", action="store_true", help="print every 289D:0011 with its --usb-port and exit")
     ap.add_argument("--wait-s", type=float, default=15, help="wait this long for the camera to enumerate")
     ap.add_argument("--raw-windows", default="",
                     help="save raw frames to DIR/frames.raw (177,840 B each, the frames.csv 'raw' column indexes "
                          "them): every non-picture frame, and pictures in these windows, e.g. '30-45,120-135' "
                          "(seconds from the stream start)")
     args = ap.parse_args()
+    if not args.list_cameras and not args.out:
+        ap.error("--out is required")
+    if args.list_cameras:
+        for d in usb.core.find(find_all=True, idVendor=SEEK_VID, idProduct=PRO_PID):
+            print(port_path(d.bus, d.port_numbers), f"address {d.address}")
+        return 0
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    wait_enumerated(args.wait_s)
+    wait_enumerated(args.wait_s, args.usb_port)
     info = {"vid_pid": f"{SEEK_VID:04x}:{PRO_PID:04x}", "mode": args.mode, "in_flight": args.in_flight,
             "credit_delay_ms": args.credit_delay_ms, "timeout_ms": args.timeout_ms,
             "init_start_ns": time.monotonic_ns()}
@@ -399,6 +426,7 @@ def main() -> int:
         ap.error("--early-credit needs --in-flight > 1")
     info["early_credit"] = args.early_credit
     info["chunk_log"] = args.chunk_log
+    info["usb_port"] = args.usb_port
     run = run_sync if args.in_flight <= 1 else run_async
     end_reason, stalls = run(args, sink, info)
     sink.close()
