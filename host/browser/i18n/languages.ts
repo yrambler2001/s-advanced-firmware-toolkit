@@ -89,7 +89,7 @@ export const LANGUAGES: readonly LanguageEntry[] = [
     load: () => import('./locales/pt').then((m) => m.default),
   },
   /* Romanian (ro): `ro-RO` and `ro-MD` browsers match it by the primary subtag. */
-  // { code: 'ro', name: 'Română', load: () => import('./locales/ro').then((m) => m.default) },
+  { code: 'ro', name: 'Română', load: () => import('./locales/ro').then((m) => m.default) },
   // { code: 'sk', name: 'Slovenčina', load: () => import('./locales/sk').then((m) => m.default) },
   // { code: 'sl', name: 'Slovenščina', load: () => import('./locales/sl').then((m) => m.default) },
   /* Serbian in Latin script (gajica), the ekavian standard: `sr-Latn`; `sr-Cyrl` browsers match it by the primary subtag. */
