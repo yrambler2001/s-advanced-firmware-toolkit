@@ -36,7 +36,7 @@ export default {
   /** A patch row's state: the installed firmware is the original. A label (an adjective). */
   'row.stock': '原厂',
   /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
-  'row.temperature': '每 {every} 帧中有 1 帧（间隔 {seconds} 秒）用于测量温度，不在屏幕上显示；原厂固件：每 {stockEvery} 帧 1 帧（{stockSeconds} 秒）。',
+  'row.temperature': '每 {every} 帧中有 1 帧（间隔 {seconds} 秒）用于测量温度，因使用不同的校准设置而不在屏幕上显示；原厂固件：每 {stockEvery} 帧 1 帧（{stockSeconds} 秒）。',
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
   'patch.button': '打补丁',
   /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */

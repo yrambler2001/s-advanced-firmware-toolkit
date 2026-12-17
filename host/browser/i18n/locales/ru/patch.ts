@@ -36,7 +36,7 @@ export default {
   /** A patch row's state: the installed firmware is the original. A label (an adjective). */
   'row.stock': 'Заводская',
   /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
-  'row.temperature': '1 кадр из {every} (каждые {seconds} с) используется для измерения температуры и не показывается на экране; заводская прошивка: 1 из {stockEvery} ({stockSeconds} с).',
+  'row.temperature': '1 кадр из {every} (каждые {seconds} с) используется для измерения температуры и не показывается на экране, так как использует другие настройки калибровки; заводская прошивка: 1 из {stockEvery} ({stockSeconds} с).',
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
   'patch.button': 'Патчить',
   /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */

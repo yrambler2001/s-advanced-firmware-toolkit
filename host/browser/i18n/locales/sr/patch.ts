@@ -36,7 +36,7 @@ export default {
   /** A patch row's state: the installed firmware is the original. A label (an adjective). */
   'row.stock': 'Originalni',
   /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
-  'row.temperature': '1 kadar od {every} (svakih {seconds} s) koristi se za merenje temperature i ne prikazuje se na ekranu; originalni firmver: 1 od {stockEvery} ({stockSeconds} s).',
+  'row.temperature': '1 kadar od {every} (svakih {seconds} s) koristi se za merenje temperature i ne prikazuje se na ekranu jer koristi druga podešavanja kalibracije; originalni firmver: 1 od {stockEvery} ({stockSeconds} s).',
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
   'patch.button': 'Primeni',
   /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */
