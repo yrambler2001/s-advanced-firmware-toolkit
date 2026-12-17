@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Stream the HT-201 (Seek Pro-type protocol, 342x260) on IP mode 8 and log every frame.
+
+    tools/bench/.venv/bin/python tools/bench/stream.py --seconds 120 --out DIR [--credit-delay-ms N]
+
+The init is the Pro init the website's seek-fps checker sends (e2e/lib/bench/seek-fps/
+camera.ts sendInit, Swift `seek`): vendor control requests to interface 0. Each frame:
+one ImageData credit (0x53, 0x15B58 halfwords), then bulk INs on 0x81 until its 177,840 bytes are in (one transfer per device TD). The
+credit goes out right after the previous frame's last byte (plus
+--credit-delay-ms, to imitate a slow host).
+
+DIR/frames.csv, one row per received frame:
+  t_mono_ns   host arrival of the frame's last byte (time.monotonic_ns(), system-wide;
+              probe.py uses the same clock)
+  first_ns    arrival of its first chunk; credit_ns when its credit was sent
+  chunks      bulk transfers it took (the device sends one per TD, each ending short)
+  type        header halfword 2 (3 picture, 37/0x25 reference, 1/6/39 ... shutter, flat-field)
+  fc          the camera's sensor frame counter, header halfwords 3-4
+  cam_us      the camera's capture time stamp (us since its rate epoch), halfwords 12-15
+  line_mean   header halfword 5
+  nbytes      bytes received
+  crc         crc32 of the pixel body (after the 2 header lines): equal on consecutive pictures = frozen
+DIR/stream.json: the init, counts, timeouts (each with time) and the end reason.
+
+  max_gap_us  the longest wait between two of its chunks (host side)
+Each frame comes as one bulk transfer per device TD (20 lines, 13,680 B, ending short).
+The device has 4 such line buffers and frees one only when the host has read its TD
+(FW-V1 src/isr.c pinint_ring_process), so how the host reads matters:
+  --in-flight 1  one bulk IN at a time, synchronous (pyusb), like the seek-fps checker
+  --in-flight N  N bulk INs kept queued (python-libusb1, asynchronous)
+A frame read that times out (--timeout-ms) is logged as a stall; the credit is then re-sent
+(--no-recover to stop instead) so a stalled stream shows up and the run goes on.
+"""
+from __future__ import annotations
+
+import argparse
+import array
+import csv
+import json
+import struct
+import sys
+import time
+import zlib
+from pathlib import Path
+
+import usb.core
+import usb.util
+
+from benchlib import PRO_PID, SEEK_VID
+
+FRAME_BYTES = 177_840  # 342 x 260 x 2
+LINE_BYTES = 342 * 2
+CREDIT = bytes([0x58, 0x5B, 0x01, 0x00])  # 0x15B58 halfwords
+OUT_T, IN_T = 0x41, 0xC1  # vendor, interface
+
+REQ = {"GET_FIRMWARE_INFO": 0x4E, "GET_CHIP_ID": 0x36, "SET_OPERATION_MODE": 0x3C,
+       "SET_IMAGE_PROCESSING_MODE": 0x3E, "IMAGE_DATA": 0x53, "INIT_54": 0x54,
+       "INIT_55": 0x55, "INIT_56": 0x56}
+
+
+def pro_init(out, inp, mode: int) -> list:
+    """The checker's Pro init (camera.ts sendInit, isPro branch); returns the firmware info read.
+
+    out(request, data) and inp(request, length) are vendor control requests to interface 0."""
+    fw = bytes(inp(REQ["GET_FIRMWARE_INFO"], 4))
+    inp(REQ["GET_CHIP_ID"], 12)
+    o = lambda r, d: out(REQ[r], bytes(d))
+    o("INIT_54", [1, 0, 0, 0])
+    o("SET_OPERATION_MODE", [0, 0])
+    o("INIT_56", [0x06, 0x00, 0x08, 0x00, 0x00, 0x00])
+    o("INIT_55", [0x17, 0x00])
+    o("INIT_56", [0x01, 0x00, 0x00, 0x06, 0x00, 0x00])
+    o("INIT_56", [0x01, 0x00, 0x01, 0x06, 0x00, 0x00])
+    a = b = 0
+    while True:
+        o("INIT_56", [0x02, 0x00, b, a, 0x00, 0x00])
+        if b < 0xE0:
+            b += 0x20
+        else:
+            b = 0
+            a += 1
+        if a == 0x09 and b == 0xE0:
+            break
+    o("INIT_55", [0x15, 0x00])
+    o("SET_IMAGE_PROCESSING_MODE", [mode, 0x00])
+    o("SET_OPERATION_MODE", [0x01, 0x00])
+    return list(fw)
+
+
+def wait_enumerated(wait_s: float) -> None:
+    end = time.monotonic() + wait_s
+    while usb.core.find(idVendor=SEEK_VID, idProduct=PRO_PID) is None:
+        if time.monotonic() > end:
+            raise SystemExit(f"stream: no {SEEK_VID:04x}:{PRO_PID:04x} camera on the bus")
+        time.sleep(0.25)
+
+
+class FrameSink:
+    """Assembles chunks into frames and writes one CSV row per frame."""
+
+    def __init__(self, path: Path):
+        self.f = open(path, "w", newline="")
+        self.w = csv.writer(self.f)
+        self.w.writerow(["t_mono_ns", "first_ns", "credit_ns", "type", "fc", "cam_us", "line_mean",
+                         "nbytes", "chunks", "max_gap_us", "crc"])
+        self.buf = bytearray(FRAME_BYTES)
+        self.n = 0
+        self.new_frame(0)
+
+    def new_frame(self, credit_ns: int) -> None:
+        self.pos = self.chunks = self.first_ns = self.last_ns = self.max_gap = 0
+        self.credit_ns = credit_ns
+
+    def add(self, data, t: int) -> bool:
+        """Add one chunk; True when the frame is complete (and written)."""
+        k = min(len(data), FRAME_BYTES - self.pos)
+        self.buf[self.pos:self.pos + k] = data[:k]
+        if self.chunks == 0:
+            self.first_ns = t
+        else:
+            self.max_gap = max(self.max_gap, t - self.last_ns)
+        self.last_ns = t
+        self.pos += k
+        self.chunks += 1
+        if self.pos < FRAME_BYTES:
+            return False
+        h = struct.unpack_from("<16H", self.buf, 0)
+        fc = (h[3] << 16) | h[4]
+        cam_us = (h[12] << 48) | (h[13] << 32) | (h[14] << 16) | h[15]
+        crc = zlib.crc32(memoryview(self.buf)[2 * LINE_BYTES:])
+        self.w.writerow([t, self.first_ns, self.credit_ns, h[2], fc, cam_us, h[5], self.pos, self.chunks,
+                         self.max_gap // 1000, f"{crc:08x}"])
+        self.n += 1
+        if self.n % 50 == 0:
+            self.f.flush()
+        return True
+
+    def close(self) -> None:
+        self.f.close()
+
+
+def run_sync(args, sink: FrameSink, info: dict) -> tuple[str, list]:
+    """One bulk IN at a time (pyusb), the seek-fps checker's way."""
+    dev = usb.core.find(idVendor=SEEK_VID, idProduct=PRO_PID)
+    try:
+        dev.get_active_configuration()
+    except usb.core.USBError:
+        dev.set_configuration()
+    usb.util.claim_interface(dev, 0)
+    out = lambda r, d: dev.ctrl_transfer(OUT_T, r, 0, 0, d, 1000)
+    inp = lambda r, n: dev.ctrl_transfer(IN_T, r, 0, 0, n, 1000)
+    info["firmware_info"] = pro_init(out, inp, args.mode)
+    info["init_end_ns"] = time.monotonic_ns()
+    chunk = array.array("B", bytes(32768))
+    stalls, end_reason = [], "time"
+    info["stream_start_ns"] = start = time.monotonic_ns()
+    deadline = start + int(args.seconds * 1e9)
+    try:
+        while time.monotonic_ns() < deadline:
+            if args.credit_delay_ms:
+                time.sleep(args.credit_delay_ms / 1000)
+            credit_ns = time.monotonic_ns()
+            out(REQ["IMAGE_DATA"], CREDIT)
+            sink.new_frame(credit_ns)
+            try:
+                while True:
+                    k = dev.read(0x81, chunk, args.timeout_ms if sink.chunks == 0 else 1000)
+                    if sink.add(memoryview(chunk)[:k], time.monotonic_ns()):
+                        break
+            except usb.core.USBTimeoutError:
+                stalls.append({"t_mono_ns": time.monotonic_ns(), "credit_ns": credit_ns, "after_frame": sink.n,
+                               "bytes": sink.pos})
+                print(f"stream: frame read timed out ({len(stalls)}) after {sink.n} frames", file=sys.stderr)
+                if args.no_recover:
+                    end_reason = "timeout"
+                    break
+    except KeyboardInterrupt:
+        end_reason = "interrupted"
+    except usb.core.USBError as e:
+        end_reason = f"usb error: {e}"
+    for _ in range(3):
+        try:
+            out(REQ["SET_OPERATION_MODE"], bytes([0, 0]))
+        except usb.core.USBError:
+            pass
+    usb.util.release_interface(dev, 0)
+    usb.util.dispose_resources(dev)
+    return end_reason, stalls
+
+
+def run_async(args, sink: FrameSink, info: dict) -> tuple[str, list]:
+    """N bulk INs kept queued (python-libusb1): the device never waits for a host read."""
+    import usb1
+
+    ctx = usb1.USBContext()
+    h = ctx.openByVendorIDAndProductID(SEEK_VID, PRO_PID)
+    if h is None:
+        raise SystemExit("stream: cannot open the camera")
+    h.claimInterface(0)
+    out = lambda r, d: h.controlWrite(OUT_T, r, 0, 0, d, 1000)
+    inp = lambda r, n: h.controlRead(IN_T, r, 0, 0, n, 1000)
+    info["firmware_info"] = pro_init(out, inp, args.mode)
+    info["init_end_ns"] = time.monotonic_ns()
+    state = {"done": False, "last_data": 0, "error": None}
+
+    def on_transfer(tr):
+        st = tr.getStatus()
+        if st == usb1.TRANSFER_COMPLETED:
+            t = time.monotonic_ns()
+            state["last_data"] = t
+            n = tr.getActualLength()
+            if n and sink.add(tr.getBuffer()[:n], t):
+                state["done"] = True
+        elif st not in (usb1.TRANSFER_TIMED_OUT, usb1.TRANSFER_CANCELLED):
+            state["error"] = f"transfer status {st}"
+        if st != usb1.TRANSFER_CANCELLED and not state.get("stopping"):
+            tr.submit()
+
+    transfers = []
+    for _ in range(args.in_flight):
+        tr = h.getTransfer()
+        tr.setBulk(0x81, 32768, callback=on_transfer, timeout=0)
+        tr.submit()
+        transfers.append(tr)
+    stalls, end_reason = [], "time"
+    info["stream_start_ns"] = start = time.monotonic_ns()
+    deadline = start + int(args.seconds * 1e9)
+    try:
+        while time.monotonic_ns() < deadline and not state["error"]:
+            if args.credit_delay_ms:
+                time.sleep(args.credit_delay_ms / 1000)
+            credit_ns = time.monotonic_ns()
+            sink.new_frame(credit_ns)
+            state["done"] = False
+            out(REQ["IMAGE_DATA"], CREDIT)
+            limit = time.monotonic_ns() + args.timeout_ms * 1_000_000
+            while not state["done"]:
+                ctx.handleEventsTimeout(0.05)
+                now = time.monotonic_ns()
+                if now > limit and sink.chunks == 0 or sink.chunks and now - sink.last_ns > 1e9:
+                    stalls.append({"t_mono_ns": now, "credit_ns": credit_ns, "after_frame": sink.n, "bytes": sink.pos})
+                    print(f"stream: frame read timed out ({len(stalls)}) after {sink.n} frames", file=sys.stderr)
+                    break
+            if stalls and stalls[-1]["credit_ns"] == credit_ns and args.no_recover:
+                end_reason = "timeout"
+                break
+        if state["error"]:
+            end_reason = state["error"]
+    except KeyboardInterrupt:
+        end_reason = "interrupted"
+    state["stopping"] = True
+    for _ in range(3):
+        try:
+            out(REQ["SET_OPERATION_MODE"], bytes([0, 0]))
+        except usb1.USBError:
+            pass
+    for tr in transfers:
+        try:
+            tr.cancel()
+        except usb1.USBError:
+            pass
+    t_end = time.monotonic() + 1
+    while any(tr.isSubmitted() for tr in transfers) and time.monotonic() < t_end:
+        ctx.handleEventsTimeout(0.05)
+    h.releaseInterface(0)
+    h.close()
+    ctx.close()
+    return end_reason, stalls
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--seconds", type=float, default=120)
+    ap.add_argument("--out", required=True, help="output directory")
+    ap.add_argument("--mode", type=int, default=8, help="IP mode (default 8, Normal)")
+    ap.add_argument("--in-flight", type=int, default=1, help="bulk INs kept queued (1: synchronous, as the checker)")
+    ap.add_argument("--credit-delay-ms", type=float, default=0.0)
+    ap.add_argument("--timeout-ms", type=int, default=2000)
+    ap.add_argument("--no-recover", action="store_true", help="stop at the first frame timeout")
+    ap.add_argument("--wait-s", type=float, default=15, help="wait this long for the camera to enumerate")
+    args = ap.parse_args()
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    wait_enumerated(args.wait_s)
+    info = {"vid_pid": f"{SEEK_VID:04x}:{PRO_PID:04x}", "mode": args.mode, "in_flight": args.in_flight,
+            "credit_delay_ms": args.credit_delay_ms, "timeout_ms": args.timeout_ms,
+            "init_start_ns": time.monotonic_ns()}
+    sink = FrameSink(out / "frames.csv")
+    run = run_sync if args.in_flight <= 1 else run_async
+    end_reason, stalls = run(args, sink, info)
+    sink.close()
+    info.update({"stream_end_ns": time.monotonic_ns(), "frames": sink.n, "stalls": stalls, "end_reason": end_reason})
+    with open(out / "stream.json", "w") as f:
+        json.dump(info, f, indent=1)
+    print(f"stream: {sink.n} frames in {(info['stream_end_ns'] - info['stream_start_ns']) / 1e9:.1f} s, "
+          f"in flight {args.in_flight}, {len(stalls)} timeout(s), end: {end_reason}", file=sys.stderr)
+    return 0 if end_reason in ("time", "interrupted") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

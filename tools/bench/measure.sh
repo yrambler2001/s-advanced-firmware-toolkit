@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# One frame-rate measurement of the HT-201 (firmware 3.10.1.25), end to end.
+#
+#   tools/bench/measure.sh <stock|A|B|D> <seconds> [--in-flight N] [--no-probe]
+#                          [--credit-delay-ms N] [--probe-hz N] [--leave-running] [--label TEXT]
+#
+# --in-flight N: bulk INs the host keeps queued (default 4: the host never makes the
+# camera wait; 1: one read at a time, as the website's seek-fps checker reads).
+#
+# Power-cycles the camera (USB switch), starts the bl-jmp app, boot-firmware,
+# writes the form into the running table in RAM (ram_patch.py; never flash),
+# starts the J-Link probe, streams for <seconds> and writes the summary under
+# output/bench/<UTC timestamp>-<form>[-label]/. Ends by power-cycling the camera
+# back into the USB bootloader (unless --leave-running).
+#
+# Environment: SWITCH_DIR (the rp2040 switch checkout, default
+# ../../usb-port-switch-rp2040 from the repository root), CAM_CH (camera channel, default 2),
+# JLINK_SERIAL (pick a probe).
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+py="$here/.venv/bin/python"
+switch_dir=${SWITCH_DIR:-$root/../../usb-port-switch-rp2040}
+cam_ch=${CAM_CH:-2}
+
+form=${1:-}; seconds=${2:-}
+[ -n "$form" ] && [ -n "$seconds" ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+shift 2
+probe=1; delay=0; probe_hz=20; leave=0; label=; inflight=4
+while [ $# -gt 0 ]; do
+    case $1 in
+        --no-probe) probe=0 ;;
+        --credit-delay-ms) delay=$2; shift ;;
+        --probe-hz) probe_hz=$2; shift ;;
+        --in-flight) inflight=$2; shift ;;
+        --leave-running) leave=1 ;;
+        --label) label=-$2; shift ;;
+        *) echo "unknown option $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+case $form in stock|A|B|D) ;; *) echo "form must be stock, A, B or D" >&2; exit 2 ;; esac
+[ -x "$py" ] || { echo "no $py: python3 -m venv tools/bench/.venv && tools/bench/.venv/bin/pip install pylink-square pyusb" >&2; exit 2; }
+
+# The bench is shared: stop if another J-Link, switch or camera client runs.
+busy=$(pgrep -fl -i "jlink|seek-fps|usbcmd|switch.js|picotool" || true)
+if [ -n "$busy" ]; then echo "bench busy, not starting:" >&2; echo "$busy" >&2; exit 3; fi
+
+ts=$(date -u +%Y%m%dT%H%M%SZ)
+out="$root/output/bench/$ts-$form$label"
+mkdir -p "$out"
+log() { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$out/measure.log" >&2; }
+app() { (cd "$root" && npm run --silent app -- "$@"); }
+wait_for() {  # wait_for <vid:pid> <seconds>
+    local end=$((SECONDS + $2))
+    while [ $SECONDS -lt $end ]; do
+        if app list 2>/dev/null | grep -q "$1"; then return 0; fi
+        sleep 0.5
+    done
+    return 1
+}
+wait_camera() {  # the Seek firmware enumerates as 289d:0011
+    "$py" - "$1" <<'EOF'
+import sys, time, usb.core
+end = time.monotonic() + float(sys.argv[1])
+while time.monotonic() < end:
+    if usb.core.find(idVendor=0x289D, idProduct=0x0011) is not None:
+        sys.exit(0)
+    time.sleep(0.25)
+sys.exit(1)
+EOF
+}
+cycle() { (cd "$switch_dir" && node switch.js cycle "$cam_ch" 2000) >> "$out/measure.log"; sleep 3; }
+
+cat > "$out/run.json" <<EOF
+{"form": "$form", "seconds": $seconds, "probe": $probe, "probe_hz": $probe_hz, "credit_delay_ms": $delay, "in_flight": $inflight,
+ "started_utc": "$ts", "bl_jmp_rev": "$(git -C "$root" rev-parse --short HEAD)"}
+EOF
+
+log "power-cycling camera (channel $cam_ch)"
+cycle
+wait_for cafe:4101 20 || { log "no USB bootloader after the power cycle"; exit 1; }
+log "bootloader up; starting the app"
+app bootloader start-app --yes >> "$out/measure.log" 2>&1
+wait_for cafe:4111 15 || { log "app did not enumerate"; exit 1; }
+app patch identify >> "$out/measure.log" 2>&1 || true
+log "boot-firmware"
+app boot-firmware --yes >> "$out/measure.log" 2>&1
+wait_camera 20 || { log "the Seek firmware did not enumerate"; exit 1; }
+sleep 1
+
+if [ "$form" = stock ]; then
+    "$py" "$here/ram_patch.py" --identify 2>&1 | tee -a "$out/measure.log" >&2
+else
+    if ! "$py" "$here/ram_patch.py" "$form" --log "$out/ram_patch.json" 2>&1 | tee -a "$out/measure.log" >&2; then
+        log "RAM patch refused or failed; stopping (camera left running the stock flash image)"
+        exit 1
+    fi
+fi
+
+probe_pid=
+if [ "$probe" = 1 ]; then
+    "$py" "$here/probe.py" --hz "$probe_hz" --out "$out/probe.csv" 2>> "$out/measure.log" &
+    probe_pid=$!
+    sleep 1.5
+fi
+log "streaming $seconds s (in flight $inflight, credit delay $delay ms, probe $probe)"
+rc=0
+"$py" "$here/stream.py" --seconds "$seconds" --out "$out" --credit-delay-ms "$delay" --in-flight "$inflight" 2>&1 | tee -a "$out/measure.log" >&2 || rc=$?
+if [ -n "$probe_pid" ]; then sleep 1; kill -TERM "$probe_pid" 2>/dev/null || true; wait "$probe_pid" 2>/dev/null || true; fi
+
+if [ "$leave" = 0 ]; then
+    log "power-cycling camera back to the bootloader"
+    cycle
+    wait_for cafe:4101 20 || log "WARNING: no USB bootloader after the final power cycle"
+fi
+python3 "$here/analyze.py" "$out" --form "$form"
+log "done: $out"
+exit $rc

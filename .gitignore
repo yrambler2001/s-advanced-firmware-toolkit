@@ -8,6 +8,8 @@
 
 # tools/usb/usb.sh's private Python environment
 tools/.venv/
+# tools/bench's pylink / pyusb environment
+tools/bench/.venv/
 __pycache__/
 
 # node deps for the RPC bootchain tools
