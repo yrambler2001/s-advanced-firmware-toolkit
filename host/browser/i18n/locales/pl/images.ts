@@ -98,12 +98,12 @@ export default {
    * The confirm dialog's text. `{source}` is one of the two words above ("Device-encoded"/"Pre-encoded"): if it must agree with "file", rewrite the sentence around it. `{file}` is the chosen file's name in quotes: keep it. `{addr}` hex address, `{crc}` checksum.
    */
   'write.confirm':
-    'Plik {source}: „{file}”. Zastąp cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
+    'Plik {source}: „{file}”. Zostanie zastąpiony cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
   /**
    * The same text for an encoded file with a trailer. `{trailer}` is CODE (firmware) or BOOT (bootloader) as the device names it: keep it. The trailer is the tag at the end of the image; "reference metadata" is fixed metadata the console puts in the trailer (it is not read from the device).
    */
   'write.confirmTrailer':
-    'Plik {source}: „{file}”. Zastąp cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Znacznik końcowy {trailer} używa metadanych referencyjnych. Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
+    'Plik {source}: „{file}”. Zostanie zastąpiony cały blok 64 KB pod adresem 0x{addr} (CRC {crc}). Znacznik końcowy {trailer} używa metadanych referencyjnych. Przed zapisem zostanie pobrana kopia zapasowa bieżącego bloku. Nie odłączaj zasilania.',
   /**
    * The confirm dialog's heading and confirm button for the extra question before a boot block is written. "Unlock" = allow writing a block that is part of the boot chain. Length-sensitive.
    */
