@@ -237,7 +237,8 @@ async function main() {
         deadline.refresh();
         return contents.executeJavaScript("(" + operation + ")()", true);
     };
-    await win.loadFile(join(__dirname, "../../dist/app.html"));
+    // The page follows the machine's language; the checks below read English.
+    await win.loadFile(join(__dirname, "../../dist/app.html"), { query: { lang: "en" } });
     assert.equal(await run(() => document.querySelectorAll("script[src],link[rel=stylesheet]").length), 0);
     await installHarness(contents, mock, pid);
     const version = await run(connectSession);

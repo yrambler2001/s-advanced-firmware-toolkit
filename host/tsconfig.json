@@ -10,9 +10,10 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "jsx": "react-jsx",
+    "paths": { "@/*": ["./browser/*"] },
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["browser", "shared", "cli", "vite.config.ts"]
+  "include": ["browser", "shared", "cli", "vite.config.ts", "vitest.config.ts"]
 }
