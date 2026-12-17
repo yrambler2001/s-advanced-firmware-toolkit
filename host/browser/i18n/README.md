@@ -173,17 +173,17 @@ French, Italian, Spanish and Portuguese have no cases, but a name inside a sente
 
 Romanian puts the definite article at the end of the noun ("firmware-ul 1") and has a genitive-dative ("firmware-ului 1"), but no preposition contracts with the article: "din firmware-ul 1", "în firmware-ul 1", "pe firmware-ul 1", "cu firmware-ul 1" all take the same form. The selectors carry the article and the case:
 
-| Selector | Romanian meaning                                                                        | Romanian (firmware 1, settings variant 1, main bootloader)       |
-| -------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `:acc`   | the name with its article: subject, object, and after any preposition (din, în, pe, cu) | firmware-ul 1, varianta de setări 1, bootloaderul principal      |
-| `:gen`   | genitive-dative                                                                         | firmware-ului 1, variantei de setări 1, bootloaderului principal |
-| `:dat`   | the same form as `:gen`                                                                 | firmware-ului 1, variantei de setări 1                           |
-| `:loc`   | "în" + the `:acc` form                                                                  | în firmware-ul 1                                                 |
-| `:ins`   | the `:acc` form with a capital letter, for one name starting a sentence                 | Firmware-ul 1, Varianta de setări 1                              |
+| Selector | Romanian meaning                                                                        | Romanian (firmware 1, settings variant 1, main bootloader)        |
+| -------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `:acc`   | the name with its article: subject, object, and after any preposition (din, în, pe, cu) | firmware-ul 1, varianta de setări 1, bootloader-ul principal      |
+| `:gen`   | genitive-dative                                                                         | firmware-ului 1, variantei de setări 1, bootloader-ului principal |
+| `:dat`   | the same form as `:gen`                                                                 | firmware-ului 1, variantei de setări 1                            |
+| `:loc`   | "în" + the `:acc` form                                                                  | în firmware-ul 1                                                  |
+| `:ins`   | the `:acc` form with a capital letter, for one name starting a sentence                 | Firmware-ul 1, Varianta de setări 1                               |
 
 - **The plain name is the bare name** ("Firmware 1", "Bootloader principal"): a table cell, a heading, a name before a colon. The forms carry the article. Templates write `:acc` where the name is a subject or an object, so the grammar shows in the template.
 - **"al/a/ai/ale" belongs to the template.** A genitive right after a noun with its article needs nothing ("imaginea {target:gen}" → "imaginea firmware-ului 1"); after an adjective or a noun without its article, the template writes the possessive article that agrees with that noun ("blocul de 64 KB al {target:gen}").
-- **A list in `:gen`** repeats the case on each name ("firmware-ului 1 și bootloaderului principal"). `:ins` is for one name only, as in the Romance languages: a plural sentence starts another way.
+- **A list in `:gen`** repeats the case on each name ("firmware-ului 1 și bootloader-ului principal"). `:ins` is for one name only, as in the Romance languages: a plural sentence starts another way.
 - **A param that is not a name** (an error text, a count) goes after a colon: `'{target}: {error}'`.
 
 ### Hungarian: the article and the suffix belong to the name

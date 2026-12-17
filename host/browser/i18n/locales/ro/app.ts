@@ -16,9 +16,9 @@ import type { Translation } from '../../types';
 export default {
   /* ---- header ---- */
   /** The browser tab's title. `app` is the app's own name: keep it, and keep the "·". The words after it are `header.subtitle`. */
-  documentTitle: 'app · Consolă dispozitiv',
+  documentTitle: 'app · Consola dispozitivului',
   /** The words after the app name in the header (hidden on a narrow screen). Short. */
-  'header.subtitle': 'Consolă dispozitiv',
+  'header.subtitle': 'Consola dispozitivului',
   /** `{author}` is the author's name, yrambler2001: keep it as it is. */
   'header.byline': 'de {author}',
   /**
@@ -53,7 +53,7 @@ export default {
    * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
    */
   'guide.backups':
-    'Fișierele rezultate din citiri, codificări și copii de rezervă se descarcă automat. Verificați că fiecare copie de rezervă a fost salvată înainte de a continua. Scrierile de blocuri brute descarcă și blocul anterior înainte de programare.',
+    'Fișierele rezultate din citiri, codificări și copii de rezervă se descarcă automat. Asigurați-vă că fiecare copie de rezervă a fost salvată înainte de a continua. Scrierile de blocuri brute descarcă și blocul anterior înainte de programare.',
   /**
    * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
    */

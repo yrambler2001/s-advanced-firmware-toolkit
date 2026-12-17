@@ -52,5 +52,5 @@ export default {
    * `{file}` is the downloaded backup's file name: keep it. "Cancel" is the dialog's Cancel button (common:cancel): quote it word for word if you name it.
    */
   'backup.detail':
-    'Verificați că descărcarea fișierului „{file}” s-a încheiat. Anulați dacă copia de rezervă a fost blocată sau nu a fost salvată.',
+    'Verificați dacă descărcarea fișierului „{file}” s-a încheiat. Anulați dacă copia de rezervă a fost blocată sau nu a fost salvată.',
 } as const satisfies Translation<'shared', 'ro'>;
