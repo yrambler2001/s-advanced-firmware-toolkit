@@ -7,9 +7,9 @@ The pipeline is the one discussed on the bench:
      (tools/patch_bootloader_jtag.py);
   2. encode that patched image with the unit's app-6 (hardware Key1) and
      build a full 64 KiB block-0 file with the BOOT trailer
-     (tools/encode-bootloader-full.py);
+     (tools/usb/encode-bootloader-full.py);
   3. unless --no-write, program ONLY block 0 (0x14000000) over USB
-     through bootloader-app, with --unlock (tools/usbcmd.py).
+     through bootloader-app, with --unlock (tools/usb/usbcmd.py).
 
 Block 0 is the unit's real boot device. A bad write bricks the USB path;
 J-Link recovers it from the block-0 backup. The default is therefore
@@ -20,7 +20,7 @@ prohibition is untouched: this is the bench boot-chain unit (b1).
 
 Example, from a live app-4 dump of the factory bootloader:
 
-  tools/receive-bootloader.sh output/app-4/bl-plain.bin
+  tools/usb/receive-bootloader.sh output/app-4/bl-plain.bin
   tools/patch-bootloader-jtag.sh output/app-4/bl-plain.bin --write
 
 From the reconstructed plaintext image:
@@ -111,7 +111,7 @@ def main():
     print(f"    0x1c24 {result['stub'].hex()}")
 
     # ---- 2. encode (app-6 + full block) --------------------------------
-    # Same crypto path as tools/encode-bootloader-full.py: reuse that
+    # Same crypto path as tools/usb/encode-bootloader-full.py: reuse that
     # tool (and its committed BOOT trailer) so a patched block-0 write is
     # indistinguishable in format from the one that already round-tripped
     # on this unit.
@@ -121,7 +121,7 @@ def main():
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     block_path = outdir / f"bootloader-jtag-full-{stamp}.bin"
     container_path = outdir / f"bootloader-jtag-{stamp}.bin"
-    cmd = [py, str(TOOLS / "encode-bootloader-full.py"),
+    cmd = [py, str(TOOLS / "usb" / "encode-bootloader-full.py"),
            str(patched_path), str(block_path),
            "--timeout", str(args.timeout)]
     if args.port:
@@ -143,19 +143,19 @@ def main():
     # ---- 3. write (opt-in) ----------------------------------------------
     if not write:
         print("3/3 skipped (--no-write): files only, flash untouched")
-        print("next: tools/usb-flash.sh --unlock "
+        print("next: tools/usb/usb-flash.sh --unlock "
               f"{block_path} 0x14000000")
-        print("or:   tools/flash.sh "
+        print("or:   tools/jlink/flash.sh "
               f"{block_path} 0x14000000")
         print("confirm CREG5 after boot with J-Link:")
-        print("      tools/jlink.sh 'mem32 0x40043118,1'")
+        print("      tools/jlink/jlink.sh 'mem32 0x40043118,1'")
         return
 
     if args.transport == "usb":
         print("3/3 writing block 0 over USB (--unlock) ...")
         try:
             subprocess.run(
-                [str(TOOLS / "usb-flash.sh"), "--unlock",
+                [str(TOOLS / "usb" / "usb-flash.sh"), "--unlock",
                  str(block_path), "0x14000000"],
                 check=True)
         except subprocess.CalledProcessError as exc:
@@ -167,18 +167,18 @@ def main():
         print("3/3 writing block 0 over J-Link ...")
         try:
             subprocess.run(
-                [str(TOOLS / "flash.sh"), str(block_path), "0x14000000"],
+                [str(TOOLS / "jlink" / "flash.sh"), str(block_path), "0x14000000"],
                 check=True)
         except subprocess.CalledProcessError as exc:
             ap.exit(exc.returncode or 1,
                     "Error: J-Link flash failed\n")
 
-    print("wrote block 0. Power-cycle, wait for cafe:4001, then:")
-    print("  tools/usb.sh ping version flashinfo")
-    print("  tools/jlink.sh 'mem32 0x40043118,1'   # bit 7 clear, bits 9|6|5 set")
+    print("wrote block 0. Power-cycle, wait for cafe:4101, then:")
+    print("  tools/usb/usb.sh ping version flashinfo")
+    print("  tools/jlink/jlink.sh 'mem32 0x40043118,1'   # bit 7 clear, bits 9|6|5 set")
     print("recover block 0 if the unit does not enumerate:")
-    print("  tools/flash.sh output/bootchain_20261212223534/block0_factory.bin 0x14000000")
-    print("  tools/clear-debug.sh")
+    print("  tools/jlink/flash.sh output/bootchain_20261212223534/block0_factory.bin 0x14000000")
+    print("  tools/jlink/clear-debug.sh")
 
 
 if __name__ == "__main__":

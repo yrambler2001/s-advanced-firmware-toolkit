@@ -1,13 +1,37 @@
 {
   "name": "bl-jmp-tools",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24.2.0"
+  },
   "description": "Node tools for the USB boot chain and app",
   "scripts": {
-    "app": "node tools/app-11.js",
-    "app-11": "node tools/app-11.js"
+    "app": "node host/cli/main.ts",
+    "app-11": "node host/cli/main.ts",
+    "dev": "vite --config host/vite.config.ts",
+    "check": "tsc -p host",
+    "build": "npm run check && vite build --config host/vite.config.ts && vite build --config host/vite.config.ts --mode standalone",
+    "test": "vitest run host/tests",
+    "test:electron": "npm run build && npx --yes electron@44.5.1 tests/electron/app.cjs",
+    "test:browser": "npm run test:electron -- --mock"
   },
   "dependencies": {
-    "@serialport/bindings-cpp": "13.0.0",
-    "usb": "2.18.0"
+    "commander": "15.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "usb": "3.3.1",
+    "usb-legacy": "npm:usb@2.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/w3c-web-usb": "1.0.14",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2"
   }
 }

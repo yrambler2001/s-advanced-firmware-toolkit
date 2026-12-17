@@ -8,7 +8,7 @@ import usb.core
 import usb.util
 
 CAMERA = (0x289D, 0x0010)
-BOOTLOADER = (0xCAFE, 0x4001)
+BOOTLOADER = (0xCAFE, 0x4101)
 
 
 def devices(ids):
@@ -38,7 +38,7 @@ def main():
     deadline = time.monotonic() + args.wait
     while time.monotonic() < deadline:
         if devices(BOOTLOADER):
-            print('bootloader-app USB device cafe:4001 appeared; use tools/usb.sh ping version.')
+            print('bootloader-app USB device cafe:4101 appeared; use tools/usb/usb.sh ping version.')
             return
         time.sleep(0.2)
     sys.exit('bootloader-app did not appear; the RPC alone does not confirm a successful handoff.')

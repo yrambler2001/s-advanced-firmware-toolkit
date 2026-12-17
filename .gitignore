@@ -4,14 +4,15 @@
 *.map
 *.lst
 *.o
-bootloader-jmp/bl-*.h
+/build/
 
-# tools/usb.sh's private Python environment
+# tools/usb/usb.sh's private Python environment
 tools/.venv/
 __pycache__/
 
 # node deps for the RPC bootchain tools
 node_modules/
+/dist/
 
 # bootchain run artifacts (block images, logs)
 output/
