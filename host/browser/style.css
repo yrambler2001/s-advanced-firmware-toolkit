@@ -74,9 +74,6 @@ nav [aria-pressed=true] { color: var(--teal); box-shadow: inset 0 -2px var(--tea
 @container (max-width: 470px) {
   nav button { font-size: 13px; padding: 0 2px; }
 }
-@container (max-width: 410px) {
-  nav button { flex-basis: 30%; }
-}
 .pane { padding: 23px 25px 26px; }
 .pane h2, label { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 12px; }
 .grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
@@ -180,4 +177,10 @@ ol { padding-left: 20px; }
   #guide svg { display: none; }
   .hero { background-size: auto 48%, cover; background-position: right -46px bottom, center; }
   .actions svg { display: none; }
+}
+/* Three tabs a row in a narrow panel, each column as wide as its longest label needs (a long label in a wide font,
+ * DejaVu Sans on Linux, or in another language), the rest shared. Last, so the media queries above do not undo it. */
+@container (max-width: 410px) {
+  nav { display: grid; grid-template-columns: repeat(3, auto); padding: 0; }
+  nav button { padding: 0 2px; }
 }
