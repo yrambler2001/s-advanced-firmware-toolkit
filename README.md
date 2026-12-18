@@ -36,7 +36,7 @@ Browser walkthrough:
 
 The video shows the connection, whole-flash backup and 32 fps patch.
 
-todo link
+https://github.com/user-attachments/assets/3f26a0ab-fa53-4253-b557-aaf3efe0fded
 
 <details>
 <summary>Timeline</summary>
@@ -82,7 +82,7 @@ todo link
 
 The video shows the connection, whole-flash backup and 18 fps patch.
 
-todo link
+https://github.com/user-attachments/assets/e1520c99-7d84-44d2-babe-a885713ad4a2
 
 <details>
 <summary>Timeline</summary>
