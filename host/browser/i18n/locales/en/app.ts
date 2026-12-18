@@ -14,6 +14,11 @@
 import type { NamespaceMessages } from '../../types';
 
 export default {
+  'usbTest.label': "USB test",
+  'usbTest.disconnectFirst': "Disconnect first to run the USB test",
+  'usbTest.description': "Choose a device and run the USB test with default settings",
+  'usbTest.selectDevice': "Select device",
+  'usbTest.activity': "Testing USB",
   /* ---- header ---- */
   /** The browser tab's title. `app` is the app's own name: keep it, and keep the "·". The words after it are `header.subtitle`. */
   documentTitle: 'app · Device console',
@@ -25,42 +30,28 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Connection guide',
+  'header.github': 'The toolkit on GitHub',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Connection guide',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    "Use USB bulk bootloader 0.4 and app 0.5 or newer. Image and settings transfers require the new CRC32 format. Older USB serial devices won't appear in the picker.",
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Close other USB clients. Use **WebUSB** in Chrome or Edge on desktop, or Chrome over HTTPS on Android.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Choose **{connect}** and select the board. After a reset, it appears as the USB bootloader (`{id}`). The console checks the version and opens **{bootloaderTab}** automatically.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'If the bootloader is connected, choose **{startApp}** and confirm. Wait for USB to reconnect, then use **{connect}** to select the app (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Reads, encodes and backups download automatically. Check that each backup was saved before continuing. Raw block writes also download the previous block before programming.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'Reads and encodes get up to three attempts. If a write acknowledgement is lost, the console checks the block CRC instead of writing again. If it cannot verify the block, check it before confirming another write.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Got it',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows may need the WinUSB driver for each device mode: the original camera, the bootloader (cafe:4101), and the app (cafe:4111). Repeat the Zadig steps when each mode appears.",
+  "guide.title": "Connection guide",
+  "guide.github": "More info and videos on GitHub",
+  "guide.retry": "The test can fail when the device resets during the handshake and returns to the previous firmware. Retries are automatic. If it still fails, repeat the test; reconnect or power-cycle the device if it is no longer listed.",
+  "guide.step1": "Click {test} and choose the device. If {select} appears, click it and choose the device again after each reset or retry.",
+  "guide.step2": "Click {connect} and select the bootloader (cafe:4101). Open {bootloader}, click {start}, and confirm.",
+  "guide.step3": "Wait for USB to return, click {connect}, and select the app (cafe:4111). JTAG/SWD is enabled at this step.",
+  "guide.step4": "Click {read} to download the ZIP snapshot.",
+  "guide.step5": "Open {tab}, click {identify}, then click {patch} on the matching firmware row and confirm. Click {unpatch} to restore stock firmware.",
+  "platform.browser": "Reading a camera requires WebUSB in a supported browser. Close other USB clients; only one can connect at a time.",
+  "platform.ios": "Browsers on iPhone and iPad do not provide WebUSB, so use a supported desktop browser or Chrome on Android to connect a camera.",
+  "guide.close": "Got it",
+  "platform.title": "Platform notes",
+  "platform.macos": "Works out of the box in Chrome, Edge or any Chromium browser. No driver install, no admin rights. Quit any other program that is already talking to the camera first — only one process can hold the USB interface at a time.",
+  "platform.linux.access": "Give your user access to the device, then unplug and replug it:",
+  "platform.linux.sandbox": "Snap and Flatpak Chromium builds are often sandboxed away from raw USB devices; the `.deb` or `.rpm` build is the reliable one.",
+  "platform.windows": "Windows needs the WinUSB driver bound to the camera before any browser can reach it. Plug the camera in and open <zadig>Zadig</zadig>. Tick *Options → List All Devices* and untick *Options → Ignore Hubs or Composite Parents*. Pick your camera's own entry: the one ending in **(Composite Parent)** if there is one, for example `PIR206 Thermal Camera (Composite Parent)`, otherwise the one named after your camera, for example `CompactPRO FF`. Don't pick an entry ending in *(Interface N)*, such as `com.thermal.pir206.1 (Interface 1)`, or `iAP Interface`. Choose **WinUSB** and click **Replace Driver**, then unplug and replug the camera and reload the page. Tested with WinUSB 4.0.0 and 6.1.7600. To give the camera back to the vendor software, uninstall it in Device Manager with *Delete driver*, then replug.",
+  "platform.android": "Works in Chrome for Android with a USB-OTG cable, provided the phone can supply bus power to the camera. Android grants USB access through its own permission dialog. The download lands in your Downloads folder like any other file.",
+  "platform.ios.name": "iPhone and iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -98,9 +89,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Patch',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Bootloader(Dev)',
+  'tab.bootloader': 'Bootloader',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

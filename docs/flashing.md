@@ -26,7 +26,8 @@ Standalone apps 2–10 still use CDC.
 
 On a board already running this boot chain, back up flash first. Install just
 these two images via J-Link (each command verifies and resets the board).
-The app replaces anything in the shared app-10 slot. **Do not use the full
+The app lives in its own `0x143e0000` block; app-9 and standalone app-10 share
+`0x143d0000`. **Do not use the full
 `build/flash-4mb.bin` for this upgrade**: it erases unrelated firmware and settings.
 
 ```sh

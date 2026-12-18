@@ -9,6 +9,18 @@ import { ERROR_WORDS, PROGRESS_WORDS } from "./words.ts";
 export type Log = (kind: "tx" | "rx" | "sys", message: string) => void;
 export type Traffic = (direction: "tx" | "rx", length: number) => void;
 
+export async function waitForTransfer<Result>(operation: Promise<Result>, timeoutMs = 30000) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new TransferTimeout(ERROR_WORDS.usbTimeout())), timeoutMs);
+    });
+    try {
+        return await Promise.race([operation, timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 export abstract class UsbSession {
     readonly transport: WebUSBTransport;
     log: Log;
@@ -59,17 +71,7 @@ export abstract class UsbSession {
         }
     }
 
-    async waitFor<Result>(operation: Promise<Result>, timeoutMs = 30000) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new TransferTimeout(ERROR_WORDS.usbTimeout())), timeoutMs);
-        });
-        try {
-            return await Promise.race([operation, timeout]);
-        } finally {
-            clearTimeout(timer);
-        }
-    }
+    waitFor = waitForTransfer;
 
     async write(bytes: Bytes) {
         await this.waitFor(this.transport.write(bytes));

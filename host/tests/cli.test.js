@@ -6,6 +6,8 @@ import { basename, join } from "node:path";
 import { crc32 } from "node:zlib";
 import { usbPort } from "./mock-usb.cjs";
 import { snapshotBoard } from "./snapshot-board.cjs";
+import { transferBoard, expectedTransfers } from "./transfer-board.cjs";
+import { transferBlocks } from "../shared/index.ts";
 import { main as cli } from "../cli/main.ts";
 
 function main(args, source, print = () => {}, diagnostic = () => {}) {
@@ -364,5 +366,47 @@ test("grouped bootloader and reset dry runs check identity but do not send state
         await main([...args, "--dry-run", "--yes"], binding);
         assert.deepEqual(binding.port.writes.map(bytes => Buffer.from(bytes).toString()), ["version\n"]);
         assert.equal(binding.port.opened, false);
+    }
+});
+
+test("test previews the default packets without USB access", async () => {
+    const source = { getDevices: () => assert.fail("Unexpected USB discovery") };
+    const lines = [];
+    await main(["test", "--dry-run"], source, line => lines.push(line));
+    assert.deepEqual(lines, ["m0", "ack", "m2"].map((tag, i) => tag + " " + expectedTransfers.at(-3 + i)));
+});
+
+test("test uses the browser exchange and watches only the selected USB device", async () => {
+    const other = board(7);
+    const port = transferBoard({ ...usbPort(), ...board(3, 0x1234) }, () => { source.getDevices = async () => [other]; }, transferBlocks);
+    const source = { getDevices: async () => [port, other] };
+    const lines = [];
+    await main(["list", "--all"], source, line => lines.push(line));
+    assert.deepEqual(lines, ["1:3\tcafe:1234\tother", "1:7\tcafe:4111\tapp"]);
+    await assert.rejects(main(["test"], source), /Multiple USB/);
+    await assert.rejects(main(["test", "--device", "1:3", "--pid", "0x4111"], source), /No matching/);
+    assert.deepEqual(port.writes, []);
+    await main(["test", "--device", "1:3", "--vid", "0xcafe", "--pid", "0x1234", "--json"], source,
+        line => assert.deepEqual(JSON.parse(line), {
+            status: "finished", address: "1:3", outcome: "bootloader", disconnected: true,
+            matched: ["bootloader-app", "app-10", "app-11"], flashed: [],
+        }));
+    assert.deepEqual(port.writes, expectedTransfers);
+    assert.deepEqual(port.claims, [0]);
+    assert.equal(port.opened, false);
+});
+
+test("test closes the port on timeout without queuing overlapping reads", async () => {
+    const port = transferBoard({ ...usbPort(), ...board(3) }, () => {}, transferBlocks);
+    port.transferIn = vi.fn(() => new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+        const result = assert.rejects(main(["test", "--vid", "0xcafe"], { getDevices: async () => [port] }), /timed out/);
+        await vi.runAllTimersAsync();
+        await result;
+        assert.equal(port.transferIn.mock.calls.length, 1);
+        assert.equal(port.opened, false);
+    } finally {
+        vi.useRealTimers();
     }
 });

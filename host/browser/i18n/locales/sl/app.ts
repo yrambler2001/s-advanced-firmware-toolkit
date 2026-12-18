@@ -14,6 +14,11 @@
 import type { Translation } from '../../types';
 
 export default {
+  'usbTest.label': "Preizkus USB",
+  'usbTest.disconnectFirst': "Pred preizkusom USB prekinite povezavo",
+  'usbTest.description': "Izberite napravo in zaženite preizkus USB s privzetimi nastavitvami",
+  'usbTest.selectDevice': "Izberi napravo",
+  'usbTest.activity': "Preizkušanje USB",
   /* ---- header ---- */
   /** The browser tab's title. `app` is the app's own name: keep it, and keep the "·". The words after it are `header.subtitle`. */
   documentTitle: 'app · Konzola naprave',
@@ -25,42 +30,28 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Vodnik za povezavo',
+  'header.github': 'Orodja na GitHubu',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Vodnik za povezavo',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Uporabite zagonski nalagalnik USB bulk 0.4 in aplikacijo 0.5 ali novejšo. Prenosi slik in nastavitev zahtevajo novo obliko CRC32. Starejše serijske naprave USB se v oknu za izbiro naprave ne bodo prikazale.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Zaprite druge programe, ki uporabljajo USB. Uporabite **WebUSB** v brskalniku Chrome ali Edge v namiznem računalniku ali v brskalniku Chrome prek HTTPS v sistemu Android.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Pritisnite **{connect}** in izberite ploščo. Po ponovnem zagonu se prikaže kot zagonski nalagalnik USB (`{id}`). Konzola preveri različico in samodejno odpre zavihek **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Če je zagonski nalagalnik povezan, pritisnite **{startApp}** in potrdite. Počakajte, da se USB znova poveže, nato aplikacijo (`{id}`) izberite z gumbom **{connect}**.',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Datoteke, ki nastanejo pri branju, kodiranju in varnostnem kopiranju, se prenesejo samodejno. Preden nadaljujete, preverite, ali je bila vsaka varnostna kopija shranjena. Pri zapisu neobdelanih blokov se pred programiranjem prenese tudi prejšnji blok.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'Pri branju in kodiranju so dovoljeni največ trije poskusi. Če se potrditev zapisa izgubi, konzola namesto ponovnega zapisa preveri CRC bloka. Če bloka ne more preveriti, ga preverite sami, preden potrdite nov zapis.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Razumem',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows bo morda potreboval gonilnik WinUSB za vsak način naprave: izvirno kamero, zagonski nalagalnik (cafe:4101) in aplikacijo (cafe:4111). Ponovite korake Zadig, ko se prikaže vsak način.",
+  "guide.title": "Vodnik za povezavo",
+  "guide.github": "Več informacij in videoposnetki na GitHubu",
+  "guide.retry": "Preizkus lahko ne uspe, ko se naprava med rokovanjem ponastavi in ​​se vrne na prejšnjo vdelano programsko opremo. Ponovni poskusi so samodejni. Če še vedno ne uspe, ponovite test; znova priključite ali ponovno vklopite napravo, če je ni več na seznamu.",
+  "guide.step1": "Kliknite {test} in izberite napravo. Če se prikaže {select}, ga kliknite in po vsaki ponastavitvi ali ponovnem poskusu znova izberite napravo.",
+  "guide.step2": "Kliknite {connect} in izberite zagonski nalagalnik (cafe:4101). Odprite {bootloader}, kliknite {start} in potrdite.",
+  "guide.step3": "Počakajte, da se USB vrne, kliknite {connect} in izberite aplikacijo (cafe:4111). JTAG/SWD je v tem koraku omogočen.",
+  "guide.step4": "Kliknite {read} za prenos posnetka ZIP.",
+  "guide.step5": "Odprite {tab}, kliknite {identify}, nato kliknite {patch} v ustrezni vrstici vdelane programske opreme in potrdite. Kliknite {unpatch}, da obnovite osnovno vdelano programsko opremo.",
+  "platform.browser": "Branje s kamere zahteva povezavo WebUSB v podprtem brskalniku. Zaprite druge odjemalce USB; naenkrat se lahko poveže le eden.",
+  "platform.ios": "Brskalniki v napravah iPhone in iPad ne podpirajo povezave WebUSB, zato za povezavo kamere uporabite podprt namizni brskalnik ali Chrome v sistemu Android.",
+  "guide.close": "Razumem",
+  "platform.title": "Opombe za posamezne sisteme",
+  "platform.macos": "Deluje takoj v brskalnikih Chrome, Edge ali katerem koli drugem brskalniku Chromium. Brez namestitve gonilnika, brez skrbniških pravic. Najprej zaprite vse druge programe, ki že komunicirajo s kamero — vmesnik USB lahko hkrati zaseda le en proces.",
+  "platform.linux.access": "Svojemu uporabniku dajte dostop do naprave, nato jo odklopite in znova priklopite:",
+  "platform.linux.sandbox": "Različice Chromiuma iz paketov Snap in Flatpak so pogosto v peskovniku brez dostopa do surovih naprav USB; zanesljiva je različica `.deb` ali `.rpm`.",
+  "platform.windows": "Windows potrebuje gonilnik WinUSB, vezan na kamero, preden jo lahko doseže kateri koli brskalnik. Priklopite kamero in odprite <zadig>Zadig</zadig>. Označite *Options → List All Devices* in počistite *Options → Ignore Hubs or Composite Parents*. Izberite lastni vnos svoje kamere: tistega, ki se konča z **(Composite Parent)**, če obstaja, na primer `PIR206 Thermal Camera (Composite Parent)`, sicer vnos, poimenovan po vaši kameri, na primer `CompactPRO FF`. Ne izberite vnosa, ki se konča z *(Interface N)*, kot je `com.thermal.pir206.1 (Interface 1)`, niti vnosa `iAP Interface`. Izberite **WinUSB** in kliknite **Replace Driver**, nato kamero odklopite in znova priklopite ter znova naložite stran. Preizkušeno z WinUSB 4.0.0 in 6.1.7600. Če želite kamero vrniti programski opremi proizvajalca, jo v upravitelju naprav odstranite z možnostjo *Izbriši gonilnik*, nato jo znova priklopite.",
+  "platform.android": "Deluje v brskalniku Chrome za Android s kablom USB-OTG, če telefon lahko kameri zagotovi napajanje prek vodila. Android dostop do USB odobri v svojem pogovornem oknu za dovoljenja. Prenesena datoteka se shrani v mapo Prenosi kot vsaka druga datoteka.",
+  "platform.ios.name": "iPhone in iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -98,9 +89,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Popravek',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Nalagalnik(Dev)',
+  'tab.bootloader': 'Nalagalnik',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

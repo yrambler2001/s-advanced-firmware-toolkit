@@ -17,6 +17,7 @@ npm ci
 npm test                # shared USB protocol and CLI tests, translations (jsdom)
 npm run test:browser    # type-check, build both targets, exercise offline UI with mock USB,
                         # the 360 px layout in every language
+python3 tools/test_bootloader_jtagpatch.py    # no-hardware JTAG-enable patch self-check
 tools/.venv/bin/python tests/test_usb_bulk.py  # requires PyUSB
 ```
 

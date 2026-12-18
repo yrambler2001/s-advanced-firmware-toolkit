@@ -409,7 +409,8 @@ describe('the source of host/shared', () => {
 
   it('throws no sentence of its own: every error says a builder of words.ts', () => {
     const bare = shared
-      .filter(({ file }) => file !== 'words.ts')
+      // The USB transfer diagnostic also serves the CLI and reports protocol details in English.
+      .filter(({ file }) => file !== 'words.ts' && file !== 'usb-transfer-clr.ts')
       .flatMap(({ file, source }) =>
         [...source.matchAll(/new (?:Error|\w+Error|TransferTimeout|UploadMismatch)\(\s*["`]/g)].map(
           () => file,

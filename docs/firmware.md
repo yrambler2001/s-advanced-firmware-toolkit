@@ -109,6 +109,38 @@ authenticated, decrypted payloads. An optional output filename can be passed
 to each script. `receive-bootloader.sh` and `receive-firmware.sh` also accept
 `--device BUS:ADDRESS` and `--timeout`.
 
+**JTAG-enable byte patch.** The factory bootloader never touches CREG5
+(`0x40043118`), so SWD is only usable while the custom bootloader-app or
+another image that writes CREG5 is running. `tools/patch-bootloader-jtag.sh`
+takes the *decrypted* 8 KB image, retargets the reset path's final `B.W`
+(`0x10000354`) through a 32-byte CREG5 stub dropped into the unused zero
+tail at `0x10001C24`
+
+```
+*creg5 = (*creg5 & ~JTAG_CLEAR_BIT) | JTAG_ACCESS_BITS;   // bit 7 clear, 9|6|5 set
+```
+
+(the same write `bootloader-app/main.c` performs at the top of `main`),
+and then falls through to the untouched C entry. After this, every boot
+through the factory bootloader — power-on, watchdog, `boot <addr>` —
+enables JTAG/SWD before any application runs.
+
+```sh
+tools/usb/receive-bootloader.sh            # decrypted factory bootloader from app-4
+tools/patch-bootloader-jtag.sh output/app-4/bootloader-*.bin
+# files only (default). To actually write block 0:
+tools/patch-bootloader-jtag.sh output/app-4/bootloader-*.bin --write
+```
+
+`--write` programs **block 0** (`0x14000000`) over USB with `--unlock`
+(or `--transport jlink`). Block 0 is the unit's real boot device: a bad
+write takes USB down with it, and J-Link recovers from the block-0 backup
+(`output/bootchain_*/block0_factory.bin`). The 16 extra ciphertext bytes
+the factory block carries past the declared image length are not
+preserved; the full-block rebuild drops them. `--assemble` re-builds the
+stub with `arm-none-eabi` and refuses if it does not equal the committed
+bytes. `tools/test_bootloader_jtagpatch.py` is the no-hardware self-check.
+
 **`firmware/standalone/app-6/`** creates an LPC43S30 ROM boot container using the device's
 hardware key 1. It is linked at `0x143a0000` and enumerates as `cafe:4006`.
 The host sends `encode <length>`, waits for `ready <length>`, then sends the
@@ -178,24 +210,36 @@ and `0x1a` in each page, so re-encoding it may not reproduce the original
 ciphertext. Use the raw `-decoded.bin` output for a lossless round trip. App-9 verifies its encryption by decrypting
 and comparing the result to the supplied input before returning it.
 
-**Shared slot:** app-10 and app-11 are alternative builds for offset
-`0x3e0000`. Installing either replaces the other. `boot.sh 10` and `boot.sh app` both start
-whichever image is installed there.
+**Shared slot:** app-9 and app-10 are alternative builds for offset
+`0x3d0000`. Installing either replaces the other. app-10 is entered only
+through the patched XR RPC (or the AA02 overflow launcher); app-11 has its
+own block at `0x3e0000`.
 
-**`firmware/standalone/app-10/`** applies operation `a` to CREG5 (`0x40043118`) on startup. It
-is linked at `0x143e0000` and enumerates as `cafe:4010`.
+**`firmware/standalone/app-10/`** is an experimental launcher at `0x143d0000`
+for the patched Compact XR 4.8.2.1 `GetShutterPolarity` RPC. It defers the
+handoff out of USB interrupt context, stops USB and DMA, and enters
+bootloader-app at `0x14340000`. It is not a standalone USB app.
 
 ```sh
 make -C firmware/standalone/app-10
-tools/usb/usb-flash.sh build/app-10.bin 0x143e0000
-tools/usb/boot.sh 10
-tools/legacy/jtag-control.sh  # report the startup operation and current CREG5
+tools/jlink/flash.sh build/app-10.bin 0x143d0000
+tools/launch-bootloader.sh
+tools/usb/usb.sh ping version
 ```
 
-At startup the app clears `0x80` and sets `0x260`. The status tool reports
-the value before the write, the requested value, the value read back, and the
-current value. The register operations do not program OTP. Hardware
-can restrict register writes; the readback shows the value observed afterward.
+The launch tool sends a device-recipient USB vendor IN request (`0xc0`),
+request `0x39`, value and index zero, requesting two bytes. It expects exactly
+one `289d:0010` camera and waits for `cafe:4101` to appear. It uses PyUSB and
+libusb; the wrapper installs PyUSB into `tools/.venv` if needed.
+`tools/patch-xr-launcher.py` builds the experimental patched camera firmware
+image that enters app-10's reset vector.
+
+On the tested camera the RPC reached bootloader-app; `ping`, `version`,
+`flashinfo` and a flash block CRC passed. The launcher clears
+the camera firmware's `SLEEPONEXIT` setting so the bootloader's foreground USB
+task can run. Streaming handoff and flash writes are not verified. The factory
+boot chain is not modified. Do not start app-10 via the bootloader's `boot`
+command: its entry point expects the RPC handler's arguments.
 
 ## Shared code
 

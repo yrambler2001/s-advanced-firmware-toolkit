@@ -15,8 +15,8 @@ SPIFI flash                                  CPU address
 0x3b0000  build/app-7.bin                    0x143b0000  (64 KB)  firmware encoder
 0x3c0000  build/app-8.bin                    0x143c0000  (64 KB)  settings decoder
 0x3d0000  build/app-9.bin                    0x143d0000  (64 KB)  settings encoder
-0x3e0000  build/app-10.bin                   0x143e0000  (64 KB)  JTAG control
-      or  build/app.bin                      0x143e0000  (64 KB)  combined USB utility
+      or  build/app-10.bin                   0x143d0000  (64 KB)  bootloader launcher
+0x3e0000  build/app.bin                      0x143e0000  (64 KB)  combined USB utility
 0x3f0000  backed-up bootloader               0x143f0000  (64 KB)
 0x400000  end of a 4 MB part
 ```
@@ -43,7 +43,7 @@ boot ROM -> bootloader-jmp -> bootloader-main -> bootloader-app (USB bulk, cafe:
                                                     | boot <addr> -> app-7 (USB serial, cafe:4007)
                                                     | boot <addr> -> app-8 (USB serial, cafe:4008)
                                                     | boot <addr> -> app-9 (USB serial, cafe:4009)
-                                                    | boot <addr> -> app-10 (USB serial, cafe:4010)
+  patched XR GetShutterPolarity RPC -> app-10 -> bootloader-app
                                                     | boot <addr> -> app-11 (USB bulk, cafe:4111)
 ```
 

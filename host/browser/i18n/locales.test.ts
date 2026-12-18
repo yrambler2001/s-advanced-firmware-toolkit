@@ -116,7 +116,12 @@ export function parityProblems(code: string, dict: LooseDictionary): string[] {
 
 describe('every registered language matches English', () => {
   it.each(LANGUAGES.map((entry) => [entry.code, entry] as const))('%s', async (code, entry) => {
-    expect(parityProblems(code, await entry.load())).toEqual([]);
+    const dictionary = await entry.load();
+    expect(parityProblems(code, dictionary)).toEqual([]);
+    expect(dictionary.app['guide.step2']).toContain('cafe:4101');
+    expect(dictionary.app['guide.step3']).toContain('cafe:4111');
+    expect(dictionary.app['platform.windowsModes']).toContain('cafe:4101');
+    expect(dictionary.app['platform.windowsModes']).toContain('cafe:4111');
   });
 
   /* The switcher's order is checked in languages.test.tsx, from the names. */
@@ -226,7 +231,7 @@ describe('the parity check itself', () => {
       },
       app: {
         ...ENGLISH.app,
-        'guide.step3': '{connect:ine} `{id}` {bootloaderTab}',
+        'guide.step3': '{connect:ine}',
       },
     };
     expect(parityProblems('hu', fake)).toEqual([

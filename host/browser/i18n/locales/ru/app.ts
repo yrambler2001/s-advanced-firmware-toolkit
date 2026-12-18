@@ -14,6 +14,11 @@
 import type { Translation } from '../../types';
 
 export default {
+  'usbTest.label': "Тест USB",
+  'usbTest.disconnectFirst': "Перед запуском теста USB отключите устройство",
+  'usbTest.description': "Выберите устройство и запустите тест USB с настройками по умолчанию",
+  'usbTest.selectDevice': "Выбрать устройство",
+  'usbTest.activity': "Тестирование USB",
   /* ---- header ---- */
   /** The browser tab's title. `app` is the app's own name: keep it, and keep the "·". The words after it are `header.subtitle`. */
   documentTitle: 'app · Консоль устройства',
@@ -25,42 +30,28 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Инструкция по подключению',
+  'header.github': 'Проект на GitHub',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Инструкция по подключению',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Нужны USB-загрузчик (bulk) 0.4 и приложение 0.5 или новее. Для передачи образов и настроек требуется новый формат CRC32. Старые устройства с последовательным USB-портом в окне выбора не появятся.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Закройте другие программы, работающие с USB. Используйте **WebUSB** в Chrome или Edge на компьютере либо Chrome по HTTPS на Android.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Нажмите **{connect}** и выберите плату. После сброса она появится как USB-загрузчик (`{id}`). Консоль проверит версию и сама откроет вкладку **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Если подключён загрузчик, нажмите **{startApp}** и подтвердите. Дождитесь повторного подключения USB, затем нажмите **{connect}** и выберите приложение (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Считанные и закодированные файлы, а также резервные копии скачиваются автоматически. Прежде чем продолжать, убедитесь, что каждая копия сохранена. Прямая запись блока тоже скачивает предыдущий блок перед программированием.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'На чтение и кодирование даётся до трёх попыток. Если подтверждение записи потеряно, консоль проверяет CRC блока вместо повторной записи. Если блок проверить не удаётся, проверьте его, прежде чем подтверждать следующую запись.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Понятно',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows может потребоваться драйвер WinUSB для каждого режима устройства: исходной камеры, загрузчика (cafe:4101) и приложения (cafe:4111). Повторите шаги Zadig при появлении каждого режима.",
+  "guide.title": "Инструкция по подключению",
+  "guide.github": "Дополнительная информация и видео на GitHub",
+  "guide.retry": "Тест может завершиться неудачей, если устройство перезагрузится во время рукопожатия и вернется к предыдущей версии прошивки. Повторные попытки выполняются автоматически. Если это по-прежнему не удается, повторите тест; повторно подключите или выключите и включите устройство, если оно больше не отображается в списке.",
+  "guide.step1": "Нажмите {test} и выберите устройство. Если появится {select}, щелкните его и снова выбирайте устройство после каждого сброса или повторной попытки.",
+  "guide.step2": "Нажмите {connect} и выберите загрузчик (cafe:4101). Откройте {bootloader}, нажмите {start} и подтвердите.",
+  "guide.step3": "Подождите, пока USB вернется, нажмите {connect} и выберите приложение (cafe:4111). На этом этапе JTAG/SWD включен.",
+  "guide.step4": "Нажмите {read}, чтобы загрузить ZIP-снимок.",
+  "guide.step5": "Откройте {tab}, нажмите {identify}, затем нажмите {patch} в соответствующей строке прошивки и подтвердите. Нажмите {unpatch}, чтобы восстановить стандартную прошивку.",
+  "platform.browser": "Для чтения камеры требуется WebUSB в поддерживаемом браузере. Закройте другие USB-клиенты; одновременно может подключаться только один.",
+  "platform.ios": "Браузеры на iPhone и iPad не поддерживают WebUSB, поэтому для подключения камеры используйте поддерживаемый браузер для настольных компьютеров или Chrome на Android.",
+  "guide.close": "Понятно",
+  "platform.title": "Особенности платформ",
+  "platform.macos": "Работает сразу в Chrome, Edge или любом браузере на Chromium. Без установки драйверов и без прав администратора. Сначала закройте все программы, которые уже работают с камерой: USB-интерфейс может занимать только один процесс.",
+  "platform.linux.access": "Дайте своему пользователю доступ к устройству, затем отключите и снова подключите его:",
+  "platform.linux.sandbox": "Сборки Chromium из Snap и Flatpak часто изолированы от USB-устройств; надёжный вариант — сборка из `.deb` или `.rpm`.",
+  "platform.windows": "В Windows к камере должен быть привязан драйвер WinUSB, прежде чем к ней сможет обратиться любой браузер. Подключите камеру и откройте <zadig>Zadig</zadig>. Отметьте *Options → List All Devices* и снимите отметку с *Options → Ignore Hubs or Composite Parents*. Выберите собственный пункт камеры: тот, что оканчивается на **(Composite Parent)**, если он есть, например, `PIR206 Thermal Camera (Composite Parent)`, а иначе пункт с названием вашей камеры, например, `CompactPRO FF`. Не выбирайте ни пункт, оканчивающийся на *(Interface N)*, такой как `com.thermal.pir206.1 (Interface 1)`, ни `iAP Interface`. Выберите **WinUSB** и нажмите **Replace Driver**, затем отключите и снова подключите камеру и перезагрузите страницу. Проверено с WinUSB 4.0.0 и 6.1.7600. Чтобы вернуть камеру фирменной программе, удалите её в диспетчере устройств, отметив *Удалить драйвер*, затем переподключите камеру.",
+  "platform.android": "Работает в Chrome для Android с кабелем USB-OTG, если телефон может питать камеру по шине USB. Доступ к USB Android выдаёт через собственное окно разрешений. Скачанный файл попадает в папку «Загрузки», как любой другой.",
+  "platform.ios.name": "iPhone и iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -98,9 +89,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Патч',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Загрузчик(Dev)',
+  'tab.bootloader': 'Загрузчик',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

@@ -14,6 +14,11 @@
 import type { Translation } from '../../types';
 
 export default {
+  'usbTest.label': "USB 测试",
+  'usbTest.disconnectFirst': "运行 USB 测试前请先断开连接",
+  'usbTest.description': "选择设备并使用默认设置运行 USB 测试",
+  'usbTest.selectDevice': "选择设备",
+  'usbTest.activity': "正在测试 USB",
   /* ---- header ---- */
   /** The browser tab's title. `app` is the app's own name: keep it, and keep the "·". The words after it are `header.subtitle`. */
   documentTitle: 'app · 设备控制台',
@@ -25,42 +30,28 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': '连接指南',
+  'header.github': 'GitHub 上的本工具箱',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': '连接指南',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    '请使用 USB bulk 引导程序 0.4 和应用 0.5 或更新版本。镜像和设置的传输需要新的 CRC32 格式。较旧的 USB 串口设备不会出现在选择器中。',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    '关闭其他 USB 客户端。在桌面端的 Chrome 或 Edge 中使用 **WebUSB**，或在 Android 上通过 HTTPS 使用 Chrome。',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    '选择 **{connect}** 并选中开发板。复位后，它会显示为 USB 引导程序（`{id}`）。控制台会检查版本，并自动打开 **{bootloaderTab}**。',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    '如果已连接引导程序，请选择 **{startApp}** 并确认。等待 USB 重新连接，然后用 **{connect}** 选择应用（`{id}`）。',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    '读取、编码和备份生成的文件都会自动下载。继续之前，请确认每份备份都已保存。原始块写入在编程前也会下载之前的块。',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    '读取和编码最多会尝试三次。如果写入确认丢失，控制台会检查块的 CRC，而不会再次写入。如果无法验证该块，请先检查它，再确认下一次写入。',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': '知道了',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows 可能需要针对每种设备模式的 WinUSB 驱动程序：原始相机、引导加载程序 (cafe:4101) 和应用程序 (cafe:4111)。当每种模式出现时，重复 Zadig 步骤。",
+  "guide.title": "连接指南",
+  "guide.github": "在 GitHub 上查看更多信息和视频",
+  "guide.retry": "当设备在握手期间重置并返回到之前的固件时，测试可能会失败。重试是自动的。若仍失败，则重复测试；如果设备不再列出，请重新连接或重新启动该设备。",
+  "guide.step1": "单击 {test} 并选择设备。如果出现 {select}，请单击它并在每次重置或重试后再次选择设备。",
+  "guide.step2": "单击 {connect} 并选择引导加载程序 (cafe:4101)。打开{bootloader}，点击{start}，然后确认。",
+  "guide.step3": "等待USB返回，点击{connect}，然后选择应用程序（cafe:4111）。 JTAG/SWD 在此步骤启用。",
+  "guide.step4": "单击 {read} 下载 ZIP 快照。",
+  "guide.step5": "打开{tab}，单击{identify}，然后在匹配的固件行上单击{patch}并确认。单击 {unpatch} 恢复原厂固件。",
+  "platform.browser": "读取相机需要在受支持的浏览器中使用 WebUSB。关闭其他USB客户端；一次只有一个人可以连接。",
+  "platform.ios": "iPhone 和 iPad 上的浏览​​器不提供 WebUSB，因此请使用受支持的桌面浏览器或 Android 上的 Chrome 来连接相机。",
+  "guide.close": "知道了",
+  "platform.title": "平台说明",
+  "platform.macos": "在 Chrome、Edge 或任何 Chromium 浏览器中开箱即用。无需安装驱动，无需管理员权限。请先退出任何正在与相机通信的其他程序——同一时间只能有一个进程占用 USB 接口。",
+  "platform.linux.access": "给你的用户授予访问该设备的权限，然后拔下设备再重新插上：",
+  "platform.linux.sandbox": "Snap 和 Flatpak 版的 Chromium 常被沙盒隔离，无法访问原始 USB 设备；`.deb` 或 `.rpm` 版才可靠。",
+  "platform.windows": "Windows 需要先为相机绑定 WinUSB 驱动，浏览器才能访问它。插上相机，打开 <zadig>Zadig</zadig>。勾选 *Options → List All Devices*，并取消勾选 *Options → Ignore Hubs or Composite Parents*。选择相机本身的条目：如果有以 **(Composite Parent)** 结尾的条目，就选它，例如 `PIR206 Thermal Camera (Composite Parent)`；否则选以你的相机命名的条目，例如 `CompactPRO FF`。不要选择以 *(Interface N)* 结尾的条目（例如 `com.thermal.pir206.1 (Interface 1)`），也不要选择 `iAP Interface`。选择 **WinUSB** 并点击 **Replace Driver**，然后拔下相机再重新插上，并重新加载页面。已在 WinUSB 4.0.0 和 6.1.7600 上测试。要把相机交还给厂商软件，请在设备管理器中卸载它并勾选 *删除驱动程序*，然后重新插上。",
+  "platform.android": "在 Android 版 Chrome 中配合 USB-OTG 线使用，前提是手机能为相机提供总线供电。Android 会通过它自己的权限对话框授予 USB 访问权限。下载的文件会像其他文件一样保存到“下载”文件夹。",
+  "platform.ios.name": "iPhone 和 iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -98,7 +89,7 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': '补丁',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
   'tab.bootloader': '引导程序（Dev）',
 

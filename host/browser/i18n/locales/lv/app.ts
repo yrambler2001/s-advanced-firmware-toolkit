@@ -14,6 +14,11 @@
 import type { Translation } from '../../types';
 
 export default {
+  'usbTest.label': "USB tests",
+  'usbTest.disconnectFirst': "Pirms USB testa pārtrauciet savienojumu",
+  'usbTest.description': "Izvēlieties ierīci un palaidiet USB testu ar noklusējuma iestatījumiem",
+  'usbTest.selectDevice': "Izvēlēties ierīci",
+  'usbTest.activity': "USB testēšana",
   /* ---- header ---- */
   /** The browser tab's title. `app` is the app's own name: keep it, and keep the "·". The words after it are `header.subtitle`. */
   documentTitle: 'app · Ierīces konsole',
@@ -25,42 +30,28 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Pievienošanas ceļvedis',
+  'header.github': 'Rīkkopa vietnē GitHub',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Pievienošanas ceļvedis',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Izmantojiet USB bulk sāknētāju 0.4 un lietotni 0.5 vai jaunāku. Attēlu un iestatījumu pārsūtīšanai nepieciešams jaunais CRC32 formāts. Vecākas USB seriālās ierīces atlasītājā neparādīsies.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Aizveriet citus USB klientus. Izmantojiet **WebUSB** pārlūkprogrammā Chrome vai Edge datorā vai pārlūkprogrammā Chrome ar HTTPS operētājsistēmā Android.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Izvēlieties **{connect}** un atlasiet plati. Pēc atiestatīšanas tā parādās kā USB sāknētājs (`{id}`). Konsole pārbauda versiju un automātiski atver cilni **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Ja sāknētājs ir pievienots, izvēlieties **{startApp}** un apstipriniet. Pagaidiet, kamēr USB atkal pievienojas, un tad ar **{connect}** atlasiet lietotni (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Nolasīšanas, kodēšanas un rezerves kopiju faili tiek lejupielādēti automātiski. Pirms turpināt, pārbaudiet, vai katra rezerves kopija ir saglabāta. Neapstrādātu bloku ierakstīšana arī pirms programmēšanas lejupielādē iepriekšējo bloku.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'Nolasīšanai un kodēšanai ir līdz trīs mēģinājumiem. Ja ieraksta apstiprinājums pazūd, konsole ierakstīšanas atkārtošanas vietā pārbauda bloka CRC. Ja bloku nevar pārbaudīt, pārbaudiet to paši, pirms apstiprināt nākamo ierakstīšanu.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Sapratu',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows var būt nepieciešams WinUSB draiveris katram ierīces režīmam: oriģinālajai kamerai, sāknēšanas ielādei (cafe:4101) un lietotnei (cafe:4111). Atkārtojiet Zadig darbības, kad parādās katrs režīms.",
+  "guide.title": "Pievienošanas ceļvedis",
+  "guide.github": "Papildu informācija un video vietnē GitHub",
+  "guide.retry": "Pārbaude var neizdoties, ja ierīce tiek atiestatīta rokasspiediena laikā un atgriežas pie iepriekšējās programmaparatūras. Atkārtoti mēģinājumi ir automātiski. Ja tas joprojām neizdodas, atkārtojiet testu; atkārtoti pievienojiet vai ieslēdziet ierīci, ja tā vairs nav sarakstā.",
+  "guide.step1": "Noklikšķiniet uz {test} un izvēlieties ierīci. Ja parādās {select}, noklikšķiniet uz tā un izvēlieties ierīci vēlreiz pēc katras atiestatīšanas vai atkārtota mēģinājuma.",
+  "guide.step2": "Noklikšķiniet uz {connect} un atlasiet sāknēšanas ielādētāju (cafe:4101). Atveriet {bootloader}, noklikšķiniet uz {start} un apstipriniet.",
+  "guide.step3": "Pagaidiet, līdz USB atgriežas, noklikšķiniet uz {connect} un atlasiet lietotni (cafe:4111). Šajā darbībā ir iespējots JTAG/SWD.",
+  "guide.step4": "Noklikšķiniet uz {read}, lai lejupielādētu ZIP momentuzņēmumu.",
+  "guide.step5": "Atveriet {tab}, noklikšķiniet uz {identify}, pēc tam atbilstošās programmaparatūras rindā noklikšķiniet uz {patch} un apstipriniet. Noklikšķiniet uz {unpatch}, lai atjaunotu krājuma programmaparatūru.",
+  "platform.browser": "Lai lasītu kameru, ir nepieciešams WebUSB atbalstītā pārlūkprogrammā. Aizveriet citus USB klientus; vienlaikus var izveidot savienojumu tikai viens.",
+  "platform.ios": "Pārlūkprogrammas iPhone un iPad nenodrošina WebUSB, tāpēc, lai pievienotu kameru, izmantojiet atbalstītu darbvirsmas pārlūkprogrammu vai Chrome operētājsistēmā Android.",
+  "guide.close": "Sapratu",
+  "platform.title": "Piezīmes par platformām",
+  "platform.macos": "Darbojas uzreiz pārlūkprogrammā Chrome, Edge vai jebkurā Chromium pārlūkprogrammā. Nav jāinstalē draiveris, nav vajadzīgas administratora tiesības. Vispirms aizveriet jebkuru citu programmu, kas jau sazinās ar kameru, — USB saskarni vienlaikus var turēt tikai viens process.",
+  "platform.linux.access": "Piešķiriet savam lietotājam piekļuvi ierīcei, pēc tam atvienojiet to un pievienojiet atkal:",
+  "platform.linux.sandbox": "Snap un Flatpak Chromium būvējumi bieži ir smilškastē nošķirti no tiešas piekļuves USB ierīcēm; uzticams ir `.deb` vai `.rpm` būvējums.",
+  "platform.windows": "Operētājsistēmā Windows kamerai ir jāpiesaista WinUSB draiveris, pirms jebkura pārlūkprogramma tai var piekļūt. Pievienojiet kameru un atveriet <zadig>Zadig</zadig>. Atzīmējiet *Options → List All Devices* un noņemiet atzīmi no *Options → Ignore Hubs or Composite Parents*. Izvēlieties jūsu kameras pašas ierakstu: to, kas beidzas ar **(Composite Parent)**, ja tāds ir, piemēram, `PIR206 Thermal Camera (Composite Parent)`, citādi ierakstu, kas nosaukts jūsu kameras vārdā, piemēram, `CompactPRO FF`. Neizvēlieties ierakstu, kas beidzas ar *(Interface N)*, piemēram, `com.thermal.pir206.1 (Interface 1)`, un arī ne `iAP Interface`. Izvēlieties **WinUSB** un noklikšķiniet uz **Replace Driver**, pēc tam atvienojiet un atkal pievienojiet kameru un pārlādējiet lapu. Pārbaudīts ar WinUSB 4.0.0 un 6.1.7600. Lai atdotu kameru ražotāja programmatūrai, atinstalējiet to ierīču pārvaldniekā, atzīmējot *noņemt draiveri*, pēc tam pievienojiet to atkal.",
+  "platform.android": "Darbojas pārlūkprogrammā Chrome operētājsistēmā Android ar USB-OTG kabeli, ja vien tālrunis var nodrošināt kamerai barošanu. Android piešķir USB piekļuvi ar savu atļauju dialogu. Lejupielāde nonāk mapē Lejupielādes tāpat kā jebkurš cits fails.",
+  "platform.ios.name": "iPhone un iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -98,9 +89,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Ielāps',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Sāknētājs(Dev)',
+  'tab.bootloader': 'Sāknētājs',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

@@ -331,7 +331,9 @@ test("quick read captures the original flash once and requests all decoded files
             bytes(`dump-settings ${variant}\n`)]);
         assert.equal(snapshot.variant, variant);
         assert.deepEqual(snapshot.errors, []);
-        assert.deepEqual(snapshot.files, [
+        const readme = new TextDecoder().decode(snapshot.files[0][1]);
+        for (const [name] of snapshot.files) assert.ok(readme.includes(`\`${name}\``));
+        assert.deepEqual(snapshot.files.slice(1), [
             ["flash.bin", flash], ["firmware.bin", firmware], ["main-bootloader.bin", bootloader],
             [`settings-${variant}-decoded.bin`, settings.slice(0, size)],
             [`settings-${variant}-processed.bin`, settings.slice(size)],
@@ -346,7 +348,8 @@ test("quick read reports rejected decodes and never guesses a settings variant",
     const { files, errors, variant } = await device.readSnapshot();
     assert.equal(variant, undefined);
     assert.deepEqual(writes, [bytes("dump-firmware\n"), bytes("dump-main-bootloader\n")]);
-    assert.deepEqual(files.map(([name]) => name), ["flash.bin", "firmware.bin", "errors.txt"]);
+    assert.deepEqual(files.map(([name]) => name), ["README.md", "flash.bin", "firmware.bin", "errors.txt"]);
+    assert.match(new TextDecoder().decode(files[0][1]), /partial snapshot/);
     assert.match(errors[0], /Main bootloader: .*validation/);
     assert.match(errors[1], /Settings: .*empty/);
     assert.equal(new TextDecoder().decode(files.at(-1)[1]), errors.join("\n") + "\n");

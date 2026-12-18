@@ -85,6 +85,33 @@ Boot blocks (offsets `0x000000`, `0x330000`, `0x340000`) also require
 `--unlock` or a second browser confirmation. **A bad boot block can
 disable USB recovery and require J-Link.**
 
+## USB transfer test
+
+The browser **test** button and CLI `test` command share one implementation.
+It reads the three embedded boot blocks (`bootloader-app`, `app-10`, `app-11`)
+over the stock RPC flash path, writes only blocks whose contents do not match
+(using the reset command between writes), and then runs the binary handshake on
+interface 0 with endpoints `01` and `81`. After the final packet it watches the
+original device identity: a device that stays away is taken as the bootloader,
+a device that returns as the previous firmware is reported as a reboot.
+In the browser, disconnect the current session, click **test** beside
+**Connect device**, and choose the intended USB device; the picker is filtered
+to vendors `0x289d` and `0xcafe`.
+
+```sh
+npm run --silent app -- test --dry-run
+npm run --silent app -- list --all
+npm run --silent app -- test --device BUS:ADDRESS --verbose
+```
+
+Replace `BUS:ADDRESS` with the address from `list --all`. The test can select
+devices outside the normal app and bootloader list. It filters to vendors
+`0x289d` and `0xcafe` by default; override with `--vid` and narrow with `--pid`
+in decimal or `0x`-prefixed hex. The CLI requires exactly one match. A dry run prints sample packets without accessing USB. Use `--wait SECONDS` to change the
+overall observation window; retries (up to 10 extra attempts after an echo
+reset or reboot) and the settle window are fixed. If WebUSB does not list the reset device
+automatically, the browser shows a **Select device** button to pick it again.
+
 ## Browser console (WebUSB only)
 
 Run `npm ci` and `npm run build` from
@@ -100,12 +127,13 @@ If local file access is restricted, run
 `python3 -m http.server 8111 --bind 127.0.0.1 --directory dist/web`
 and open `http://127.0.0.1:8111/`.
 
-**Bootloader(Dev)** opens automatically when you select the bootloader.
+**Bootloader** opens automatically when you select the bootloader.
 You can also use **Connect bootloader** there to show only bootloaders.
 Choose **Start app** and confirm to run the image at `0x143e0000` without
-writing flash. This starts whichever image occupies the shared slot; it does
-not install the app. Once USB reconnects, choose **Connect device** again
-and select the app (`cafe:4111`). Reset returns to the bootloader.
+writing flash. This starts app-11 at its own block (app-9 and standalone
+app-10 share `0x143d0000`); it does not install the app. Once USB reconnects,
+choose **Connect device** again and select the app (`cafe:4111`). Reset
+returns to the bootloader.
 
 **Android 16:** Serve the contents of `dist/web/` over trusted HTTPS
 and open the page in Chrome. A plain HTTP address on another computer's
@@ -121,7 +149,7 @@ Allow multiple downloads if prompted: **Read settings** saves the decoded
 and processed files separately.
 
 - **Commands → Read** (browser prompt: `read`) downloads a UTC-timestamped
-  ZIP containing the unchanged,
+  ZIP containing a `README.md` describing its files, the unchanged,
   CRC-checked 4 MiB `flash.bin`, decoded `firmware.bin` and `main-bootloader.bin`,
   and both decoded and firmware-processed settings for the variant
   identified from that flash copy. If identification or a device decoder
@@ -204,8 +232,7 @@ firmware and image SHA-256, and how to flash it. Nothing else changes:
 
 - **Known firmware:** `plain-lpc4330/<version>-stock.bin`,
   `plain-lpc4330/<version>-patch-<id>.bin`, `plain-lpc4330/README.txt`.
-- **Unknown firmware** (or firmware that did not decode): no images; the ZIP
-  is exactly what it was before.
+- **Unknown firmware** (or firmware that did not decode): no plain-LPC4330 images.
 - **Known firmware whose images cannot be built** (for example, the settings
   did not decode): no images, `notes.txt` says why. The read itself still
   succeeds and is not `partial`.
@@ -399,13 +426,14 @@ Script paths in the table are relative to `tools/` (bash; J-Link ones need SEGGE
 | `usb/receive-firmware.sh [OUT]` | Receive decrypted firmware from app-11; default timestamped file in `output/app-5` |
 | `usb/receive-settings.sh {1,2} [OUT]` | Receive decoded settings from app-11 into `output/app-8` |
 | `usb/encode-settings.sh {1,2} INPUT [OUT]` | Encrypt settings with app-11 and save a 64 KiB block in `output/app-9` |
-| `legacy/jtag-control.sh` | Read app-10’s startup CREG5 operation and current value |
 | `usb/encode-bootloader.sh INPUT [OUT]` | Send plaintext to app-11 and save the ROM container in `output/app-6` |
 | `usb/encode-bootloader-full.sh INPUT [OUT]` | Create a ROM image and full 64 KiB bootloader block in one run |
+| `patch-bootloader-jtag.sh INPUT [--write]` | Patch the decrypted bootloader with the CREG5 JTAG-enable stub, encode it with app-6, and (only with `--write`) program block 0. Default writes nothing |
 | `usb/encode-firmware-update.sh INPUT [OUT]` | Encode a firmware update using app-11 and hardware key 2 |
 | `usb/encode-firmware.sh INPUT [OUT]` | Encode a firmware image using app-11 |
 | `usb/encode-firmware-full.sh INPUT [OUT]` | Create an encrypted firmware image and full 64 KiB block in one run |
-| `usb/boot.sh app` or `usb/boot.sh N` | Start the installed combined app or numbered image (1–11) at its address in `firmware/layout.mk` |
+| `usb/boot.sh app` or `usb/boot.sh N` | Start the installed combined app or numbered image (1–9, 11) at its address in `firmware/layout.mk`. App-10 is launched only through the patched XR RPC |
+| `launch-bootloader.sh [--wait SECONDS]` | Send the patched XR GetShutterPolarity RPC and wait for bootloader-app USB (`cafe:4101`) |
 | `usb/upload-app.sh [FILE]` | USB: build, program and start the app-2 demo and check its version. With FILE, upload and start it in the primary app slot instead |
 | `usb/usb.sh [ARGS ...]` | USB: `usbcmd.py` with PyUSB from `tools/.venv` (made on first run). No args gives an interactive prompt |
 | `build/zig.sh ARGS ...` | the pinned Zig (0.17.1, clang 22.1.8) that builds bootloader-jmp, from `tools/.venv` (installed on first run) |

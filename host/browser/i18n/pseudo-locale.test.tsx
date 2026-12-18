@@ -87,7 +87,7 @@ const STAYS_ENGLISH: readonly { readonly pattern: RegExp; readonly why: string }
   },
   { pattern: /\bLPC4330\b/g, why: 'the chip: the heading and its name in a sentence' },
   {
-    pattern: exactly(['WebUSB', 'Chrome', 'Edge', 'Android', 'HTTPS', 'USB']),
+    pattern: exactly(['WebUSB', 'Chrome', 'Edge', 'Android', 'HTTPS', 'USB', 'macOS', 'Windows', 'Linux']),
     why: 'names of technologies and programs',
   },
   {
@@ -127,7 +127,7 @@ const ENGLISH_WORD = /[A-Za-z]{2,}/;
  * - `.language-name`: the switcher's pill shows the language's own name;
  * - script, style: not text.
  */
-const SKIPPED = '[role="log"], .identity, .brand strong, script, style';
+const SKIPPED = '[role="log"], .identity, .brand strong, .platform-notes pre, script, style';
 const ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'] as const;
 
 /** Every text a reader meets in `root` that still has English in it, with where it was. */

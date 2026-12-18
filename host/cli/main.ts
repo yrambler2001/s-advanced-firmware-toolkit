@@ -1,10 +1,11 @@
 import { openAsBlob } from "node:fs";
 import { Argument, Command, CommanderError, Option } from "commander";
 import {
-    App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames, temperatureText, timestamp,
+    App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames,
+    previewTransferTest, runTransferTest, temperatureText, timestamp, transferVendorId, vendorId,
     type BinaryFile, type ImageFormat, type Log,
 } from "../shared/index.ts";
-import { address, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
+import { address, allDevices, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
 import { approve, outputs, requireConsent, save, writeReview, type Options } from "./files.ts";
 
 type Print = (line: string) => void;
@@ -46,8 +47,12 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
         if (!options().quiet) diagnostic(line);
     };
 
-    async function list() {
-        const boards = (await devices(source)).map(board => ({
+    async function list({ all = false } = {}) {
+        const vendors = new Set([transferVendorId, vendorId]);
+        const found = all
+            ? (await allDevices(source)).filter(board => vendors.has(board.vendorId))
+            : await devices(source);
+        const boards = found.map(board => ({
             address: address(board), id: `${board.vendorId.toString(16)}:${board.productId.toString(16)}`, mode: mode(board),
         }));
         output(boards.map(board => `${board.address}\t${board.id}\t${board.mode}`).join("\n"), boards);
@@ -112,7 +117,43 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
         });
     }
 
-    program.command("list").description("list USB bootloaders and apps").action(list);
+    program.command("list").description("list USB bootloaders and apps")
+        .option("--all", "include 289d devices for the transfer test").action(list);
+    program.command("test").description("check and stage the embedded boot images, then run the transfer exchange")
+        .option("--vid <id>", "filter by USB vendor ID (decimal or 0x-prefixed hex)", Number)
+        .option("--pid <id>", "filter by USB product ID (decimal or 0x-prefixed hex)", Number)
+        .option("--wait <seconds>", "time to watch for device departure after m2", Number, 40)
+        .option("--dry", "preview packets without accessing USB (same as --dry-run)")
+        .action(async ({ vid, pid, wait, dry }: { vid?: number; pid?: number; wait: number; dry?: boolean }) => {
+            if (dry || options().dryRun) {
+                const entries = Object.entries(previewTransferTest())
+                    .map(([name, bytes]) => [name, Buffer.from(bytes).toString("hex")]);
+                output(entries.map(pair => pair.join(" ")).join("\n"), { status: "dry-run", packets: Object.fromEntries(entries) });
+                return;
+            }
+            const defaultVendors = new Set([transferVendorId, vendorId]);
+            const candidates = (await allDevices(source)).filter(board =>
+                (vid === undefined ? defaultVendors.has(board.vendorId) : board.vendorId === vid) &&
+                (pid === undefined || board.productId === pid));
+            const board = selectBoard(candidates, "either", options().device);
+            const target = address(board);
+            const result = await runTransferTest(board, {
+                waitSeconds: wait,
+                isConnected: async () => (await allDevices(source)).some(other =>
+                    other.vendorId === board.vendorId && other.productId === board.productId),
+                reconnect: async previous => (await allDevices(source)).find(other =>
+                    other.vendorId === board.vendorId && other.productId === board.productId && other !== previous) ?? null,
+                log(kind, line) {
+                    if (kind === "sys" || options().verbose) progress(`${kind.toUpperCase()}  ${line}`);
+                },
+            });
+            const message = result.outcome === "bootloader"
+                ? "USB test finished. Device left the bus for the bootloader."
+                : result.outcome === "rebooted"
+                    ? "USB test finished. Device returned as the previous firmware."
+                    : "USB test finished. Device stayed connected.";
+            output(message, { status: "finished", address: target, ...result });
+        });
     for (const text of ["ping", "version", "uptime", "help", "jtag-status", "status", "reset", "boot-firmware"]) {
         const required = ["jtag-status", "status", "boot-firmware"].includes(text) ? "app" : "either";
         program.command(text).action(() => command(text, required, text === "reset" || text === "boot-firmware"));

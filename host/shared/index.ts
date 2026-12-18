@@ -13,3 +13,5 @@ export * from "./session.ts";
 export * from "./transport.ts";
 export * from "./words.ts";
 export * from "./zip.ts";
+export * from "./transfer-images/index.ts";
+export * from "./usb-transfer-clr.ts";

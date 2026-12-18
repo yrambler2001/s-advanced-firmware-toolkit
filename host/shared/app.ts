@@ -7,6 +7,7 @@ import { imageBlock, imageTargets, trailerOffset, type ImageFormat, type ImageWr
 import { editFirmware, firmwareDigest, type FirmwareIdentification, type PatchMap } from "./patches.ts";
 import { buildPlainImages, plainNotes, type PlainBuilder } from "./plain4330.ts";
 import { UsbSession } from "./session.ts";
+import { snapshotReadme } from "./snapshot-readme.ts";
 import { ERROR_WORDS, PROGRESS_WORDS, RESULT_WORDS } from "./words.ts";
 import type { CoreMessage, TargetId } from "./message.ts";
 
@@ -312,6 +313,7 @@ export class App11 extends UsbSession {
         }
         const plainMessage = await this.#plainImages(files, flash, variant, plain);
         if (errors.length) files.push(["errors.txt", this.encoder.encode(errors.join("\n") + "\n")]);
+        files.unshift(["README.md", this.encoder.encode(snapshotReadme(files))]);
         return { files, errors, errorMessages, variant, plain: plainMessage };
     }
 

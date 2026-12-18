@@ -14,6 +14,11 @@
 import type { Translation } from '../../types';
 
 export default {
+  'usbTest.label': "USB testas",
+  'usbTest.disconnectFirst': "Prieš paleisdami USB testą, atsijunkite",
+  'usbTest.description': "Pasirinkite įrenginį ir paleiskite USB testą su numatytaisiais nustatymais",
+  'usbTest.selectDevice': "Pasirinkti įrenginį",
+  'usbTest.activity': "USB testavimas",
   /* ---- header ---- */
   /** The browser tab's title. `app` is the app's own name: keep it, and keep the "·". The words after it are `header.subtitle`. */
   documentTitle: 'app · Įrenginio konsolė',
@@ -25,42 +30,28 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Prijungimo vadovas',
+  'header.github': 'Įrankių rinkinys „GitHub“ svetainėje',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Prijungimo vadovas',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Naudokite USB bulk paleidyklę 0.4 ir programėlę 0.5 arba naujesnę. Atvaizdų ir nustatymų perdavimui reikalingas naujasis CRC32 formatas. Senesni USB nuosekliojo ryšio įrenginiai parinkiklyje nebus rodomi.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Uždarykite kitus USB klientus. Naudokite **WebUSB** „Chrome“ arba „Edge“ naršyklėje kompiuteryje arba „Chrome“ per HTTPS „Android“ įrenginyje.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Pasirinkite **{connect}** ir parinkite plokštę. Po perkrovimo ji rodoma kaip USB paleidyklė (`{id}`). Konsolė patikrina versiją ir automatiškai atidaro skirtuką **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Jei paleidyklė prijungta, pasirinkite **{startApp}** ir patvirtinkite. Palaukite, kol USB vėl prisijungs, tada naudodami **{connect}** parinkite programėlę (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Nuskaitymų, užkodavimų ir atsarginių kopijų failai atsisiunčiami automatiškai. Prieš tęsdami patikrinkite, ar kiekviena atsarginė kopija išsaugota. Neapdorotų blokų įrašymas prieš programuojant taip pat atsisiunčia ankstesnį bloką.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'Nuskaitymas ir užkodavimas bandomi iki trijų kartų. Jei įrašymo patvirtinimas prarandamas, konsolė vietoj pakartotinio įrašymo patikrina bloko CRC. Jei bloko patikrinti nepavyksta, patikrinkite jį patys, prieš patvirtindami kitą įrašymą.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Supratau',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "„Windows“ gali prireikti „WinUSB“ tvarkyklės kiekvienam įrenginio režimui: originaliam fotoaparatui, įkrovos įkrovikliui (cafe:4101) ir programai (cafe:4111). Pakartokite Zadig veiksmus, kai pasirodys kiekvienas režimas.",
+  "guide.title": "Prijungimo vadovas",
+  "guide.github": "Daugiau informacijos ir vaizdo įrašų „GitHub“",
+  "guide.retry": "Bandymas gali nepavykti, kai įrenginys iš naujo nustatomas rankos paspaudimo metu ir grįžta į ankstesnę programinę-aparatinę įrangą. Pakartotiniai bandymai yra automatiniai. Jei vis tiek nepavyksta, pakartokite testą; iš naujo prijunkite arba įjunkite įrenginį, jei jo nebėra sąraše.",
+  "guide.step1": "Spustelėkite {test} ir pasirinkite įrenginį. Jei pasirodo {select}, spustelėkite jį ir po kiekvieno nustatymo iš naujo arba pakartotinai pasirinkite įrenginį.",
+  "guide.step2": "Spustelėkite {connect} ir pasirinkite įkrovos įkroviklį (cafe:4101). Atidarykite {bootloader}, spustelėkite {start} ir patvirtinkite.",
+  "guide.step3": "Palaukite, kol USB grįš, spustelėkite {connect} ir pasirinkite programą (cafe:4111). JTAG/SWD yra įjungtas atliekant šį veiksmą.",
+  "guide.step4": "Spustelėkite {read}, kad atsisiųstumėte ZIP momentinę kopiją.",
+  "guide.step5": "Atidarykite {tab}, spustelėkite {identify}, tada spustelėkite {patch} atitinkamoje programinės įrangos eilutėje ir patvirtinkite. Spustelėkite {unpatch}, kad atkurtumėte atsarginę programinę-aparatinę įrangą.",
+  "platform.browser": "Norint skaityti fotoaparatą, reikalingas WebUSB palaikomoje naršyklėje. Uždarykite kitus USB klientus; vienu metu gali prisijungti tik vienas.",
+  "platform.ios": "„iPhone“ ir „iPad“ naršyklėse nepateikiamas „WebUSB“, todėl fotoaparatui prijungti naudokite palaikomą darbalaukio naršyklę arba „Chrome“ sistemoje „Android“.",
+  "guide.close": "Supratau",
+  "platform.title": "Pastabos apie platformas",
+  "platform.macos": "Veikia iškart Chrome, Edge ar bet kurioje kitoje Chromium naršyklėje. Nereikia diegti tvarkyklės ir nereikia administratoriaus teisių. Pirmiausia išjunkite kitas programas, kurios jau bendrauja su kamera — USB sąsają vienu metu gali naudoti tik vienas procesas.",
+  "platform.linux.access": "Suteikite savo naudotojui prieigą prie įrenginio, tada jį atjunkite ir vėl prijunkite:",
+  "platform.linux.sandbox": "Snap ir Flatpak Chromium versijos dažnai izoliuotos nuo tiesioginės prieigos prie USB įrenginių; patikima yra `.deb` arba `.rpm` versija.",
+  "platform.windows": "Windows sistemoje prie kameros turi būti priskirta WinUSB tvarkyklė, kitaip jos nepasieks jokia naršyklė. Prijunkite kamerą ir atidarykite <zadig>Zadig</zadig>. Pažymėkite *Options → List All Devices* ir panaikinkite žymėjimą *Options → Ignore Hubs or Composite Parents*. Pasirinkite pačios kameros įrašą: tą, kuris baigiasi **(Composite Parent)**, jei toks yra, pavyzdžiui, `PIR206 Thermal Camera (Composite Parent)`, kitu atveju įrašą, pavadintą jūsų kameros vardu, pavyzdžiui, `CompactPRO FF`. Nesirinkite įrašo, kuris baigiasi *(Interface N)*, pavyzdžiui, `com.thermal.pir206.1 (Interface 1)`, ir įrašo `iAP Interface`. Pasirinkite **WinUSB** ir spustelėkite **Replace Driver**, tada atjunkite ir vėl prijunkite kamerą ir iš naujo įkelkite puslapį. Išbandyta su WinUSB 4.0.0 ir 6.1.7600. Norėdami grąžinti kamerą gamintojo programinei įrangai, pašalinkite ją įrenginių tvarkytuvėje pažymėję *Naikinti tvarkyklę*, tada vėl prijunkite.",
+  "platform.android": "Veikia Chrome naršyklėje Android įrenginyje su USB-OTG kabeliu, jei telefonas gali tiekti kamerai maitinimą. Android USB prieigą suteikia savo leidimų dialogo lange. Atsisiųstas failas atsiduria aplanke „Atsisiuntimai“, kaip ir bet kuris kitas failas.",
+  "platform.ios.name": "iPhone ir iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -98,9 +89,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Pataisa',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Paleidyklė(Dev)',
+  'tab.bootloader': 'Paleidyklė',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

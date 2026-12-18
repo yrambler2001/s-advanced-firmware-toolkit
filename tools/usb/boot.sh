@@ -9,7 +9,11 @@ usage() {
 case "$1" in
     app|11) key=APP11_BASE ;;
     1) key=APP_SLOT_BASE ;;
-    [2-9]|10) key=APP${1}_BASE ;;
+    10)
+        echo 'app-10 requires the patched XR GetShutterPolarity RPC; direct boot is unsupported' >&2
+        exit 1
+        ;;
+    [2-9]) key=APP${1}_BASE ;;
     *) usage ;;
 esac
 addr=$(awk -v key="$key" '$1 == key { print $3 }' "$here/../../firmware/layout.mk")

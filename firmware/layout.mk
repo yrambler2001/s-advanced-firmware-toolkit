@@ -2,6 +2,7 @@
 # 0x14000000). Each image is one 64 KB erase block. This is the only place
 # to change it: the Makefiles pass it to the C code (LAYOUT_DEFS), and
 # the host scripts and tests/emulator/emu.py read it.
+# app-9 and app-10 share the 0x143d0000 block.
 #
 # bootloader-jmp is always at 0x14000000 (the boot ROM starts there).
 SPIFI_SIZE    := 0x400000
@@ -16,7 +17,7 @@ APP6_BASE     := 0x143a0000
 APP7_BASE     := 0x143b0000
 APP8_BASE     := 0x143c0000
 APP9_BASE     := 0x143d0000
-APP10_BASE    := 0x143e0000
+APP10_BASE    := 0x143d0000
 APP11_BASE    := 0x143e0000
 
 LAYOUT_DEFS := -DSPIFI_SIZE=$(SPIFI_SIZE)u -DBLMAIN_BASE=$(BLMAIN_BASE)u \
