@@ -73,6 +73,12 @@ calibration settings and not shown on screen. Stock firmware sends one every
 capture, so the temperature frame takes a picture's place. Details are in the
 [CLI and browser guide](docs/tools.md).
 
+For these versions, **Read** also builds 4 MB flash images for the same board
+after its LPC43S30 is replaced by a plain LPC4330 (no AES): stock and each
+patch, in the ZIP's `plain-lpc4330/` folder. A plain LPC4330 on these boards
+boots only with its boot pins strapped for SPIFI or SPIFI burned into OTP:
+see [Plain-LPC4330 images](docs/tools.md#plain-lpc4330-images).
+
 ## Build firmware
 
 Install `arm-none-eabi-gcc`, GNU Make and Python 3. The first stage uses
