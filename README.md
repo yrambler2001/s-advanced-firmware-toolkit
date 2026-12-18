@@ -64,8 +64,8 @@ as unknown firmware and is left alone.
 | Patch | Firmware | Change |
 | --- | --- | --- |
 | 1 | 3.8.1.24 (Seek Scan, Mosaic) | 8 -> 32 fps |
-| 2 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 9th capture (0.51 s) |
-| 3 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 18th capture (1.01 s) |
+| 2 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 9th capture (0.5 s) |
+| 3 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 18th capture (1 s) |
 
 3.10.1.25 measures temperature on frames of its own, taken with other
 calibration settings and not shown on screen. Stock firmware sends one every

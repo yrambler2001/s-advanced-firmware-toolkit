@@ -29,7 +29,7 @@
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
     "patchedSha256": "d28dfb86c5232c224103c974871ecac82958f3cbc722528ca00516904c31e592",
     "temperatureFrameEvery": 9,
-    "temperatureFrameSeconds": 0.51,
+    "temperatureFrameSeconds": 0.5,
     "stockTemperatureFrameEvery": 8,
     "stockTemperatureFrameSeconds": 0.57,
     "edits": [
@@ -106,7 +106,7 @@
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
     "patchedSha256": "9055c1569a41602b7e66817b2452d0cd5d7ca6992c792acf626f65a8d902c66d",
     "temperatureFrameEvery": 18,
-    "temperatureFrameSeconds": 1.01,
+    "temperatureFrameSeconds": 1,
     "stockTemperatureFrameEvery": 8,
     "stockTemperatureFrameSeconds": 0.57,
     "edits": [

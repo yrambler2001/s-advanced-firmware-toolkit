@@ -95,7 +95,7 @@ export function Flash({ model }: ConsoleProps) {
     </div>;
 }
 
-const seconds = (value: number) => value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const seconds = (value: number) => value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 export function Patch({ model }: ConsoleProps) {
     const { tab, disabled, activity, device, match, showMatch, run, ask, backup } = model;

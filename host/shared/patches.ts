@@ -18,16 +18,19 @@ export type PatchMap = Record<string, Patch>;
 export const patchMap: PatchMap = definitions;
 export const patchNames: Record<string, string> = {
     "1": "3.8.1.24 8->32",
-    "2": "3.10.1.25 7->18 (temperature frame every 9th, 0.51 s)",
-    "3": "3.10.1.25 7->18 (temperature frame every 18th, 1.01 s)",
+    "2": "3.10.1.25 7->18 (temperature frame every 9th, 0.5 s)",
+    "3": "3.10.1.25 7->18 (temperature frame every 18th, 1 s)",
 };
+
+/** Seconds as the patch rows show them: at most two decimals, no trailing zeros (0.5, 1, 0.57). */
+const secondsText = (value: number) => String(Number(value.toFixed(2)));
 
 /** The temperature-frame line in English (the CLI), or "" for a patch without one. */
 export function temperatureText(patch: Patch) {
     if (!patch.temperatureFrameEvery || !patch.temperatureFrameSeconds) return "";
     const stock = patch.stockTemperatureFrameEvery && patch.stockTemperatureFrameSeconds
-        ? `; stock: 1 in ${patch.stockTemperatureFrameEvery} (${patch.stockTemperatureFrameSeconds.toFixed(2)} s)` : "";
-    return `1 frame in ${patch.temperatureFrameEvery} (${patch.temperatureFrameSeconds.toFixed(2)} s apart) is used to measure temperature and is not shown on screen, as it uses different calibration settings${stock}.`;
+        ? `; stock: 1 in ${patch.stockTemperatureFrameEvery} (${secondsText(patch.stockTemperatureFrameSeconds)} s)` : "";
+    return `1 frame in ${patch.temperatureFrameEvery} (${secondsText(patch.temperatureFrameSeconds)} s apart) is used to measure temperature and is not shown on screen, as it uses different calibration settings${stock}.`;
 }
 
 export type FirmwareIdentification = { digest: string; length: number } & (
