@@ -149,7 +149,7 @@ Allow multiple downloads if prompted: **Read settings** saves the decoded
 and processed files separately.
 
 - **Commands → Read** (browser prompt: `read`) downloads a UTC-timestamped
-  ZIP containing the unchanged,
+  ZIP containing a `README.md` describing its files, the unchanged,
   CRC-checked 4 MiB `flash.bin`, decoded `firmware.bin` and `main-bootloader.bin`,
   and both decoded and firmware-processed settings for the variant
   identified from that flash copy. If identification or a device decoder
@@ -232,8 +232,7 @@ firmware and image SHA-256, and how to flash it. Nothing else changes:
 
 - **Known firmware:** `plain-lpc4330/<version>-stock.bin`,
   `plain-lpc4330/<version>-patch-<id>.bin`, `plain-lpc4330/README.txt`.
-- **Unknown firmware** (or firmware that did not decode): no images; the ZIP
-  is exactly what it was before.
+- **Unknown firmware** (or firmware that did not decode): no plain-LPC4330 images.
 - **Known firmware whose images cannot be built** (for example, the settings
   did not decode): no images, `notes.txt` says why. The read itself still
   succeeds and is not `partial`.

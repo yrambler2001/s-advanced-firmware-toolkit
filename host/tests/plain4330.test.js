@@ -203,7 +203,7 @@ function readFlash(settings) {
     return flash;
 }
 
-const base = ["flash.bin", "firmware.bin", "main-bootloader.bin", "settings-1-decoded.bin", "settings-1-processed.bin"];
+const base = ["README.md", "flash.bin", "firmware.bin", "main-bootloader.bin", "settings-1-decoded.bin", "settings-1-processed.bin"];
 
 test("the Read adds plain-lpc4330/ for known firmware and nothing for unknown firmware", async () => {
     const f = fixture();
@@ -211,6 +211,8 @@ test("the Read adds plain-lpc4330/ for known firmware and nothing for unknown fi
     const known = await read(f.patched, f.settings, flash, input => buildPlainImages(input, f.table, f.patches));
     assert.deepEqual(known.files.map(([name]) => name), [...base,
         "plain-lpc4330/9.9.9.9-stock.bin", "plain-lpc4330/9.9.9.9-patch-7.bin", "plain-lpc4330/README.txt"]);
+    const readme = new TextDecoder().decode(known.files[0][1]);
+    for (const [name] of known.files) assert.ok(readme.includes(`\`${name}\``));
     assert.deepEqual(known.errors, []);
     assert.equal(known.plain.code, "read.plainAdded");
     assert.equal(known.plain.text, "Plain-LPC4330 images for firmware 9.9.9.9 added (plain-lpc4330/ in the ZIP).");
