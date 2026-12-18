@@ -53,6 +53,26 @@ npm run --silent app -- list
 npm run --silent app -- version
 ```
 
+## Patches
+
+**Patch → Identify** in the console (`npm run --silent app -- patch identify`
+in the CLI) checks the firmware against the
+[patch map](host/shared/patch-map.json) by its decoded SHA-256. Stock
+firmware can be patched and patched firmware reverted; any other build reads
+as unknown firmware and is left alone.
+
+| Patch | Firmware | Change |
+| --- | --- | --- |
+| 1 | 3.8.1.24 (Seek Scan, Mosaic) | 8 -> 32 fps |
+| 2 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 9th capture (0.51 s) |
+| 3 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 18th capture (1.01 s) |
+
+3.10.1.25 measures temperature on frames of its own, taken with other
+calibration settings and not shown on screen. Stock firmware sends one every
+8th capture (0.57 s), between two pictures. Patches 2 and 3 send every
+capture, so the temperature frame takes a picture's place. Details are in the
+[CLI and browser guide](docs/tools.md).
+
 ## Build firmware
 
 Install `arm-none-eabi-gcc`, GNU Make and Python 3. The first stage uses

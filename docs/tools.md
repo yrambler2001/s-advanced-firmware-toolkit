@@ -166,10 +166,6 @@ and processed files separately.
   often the temperature reference frame comes: 1 in 9 (0.51 s) for 2, 1 in
   18 (1.01 s) for 3; stock is 1 in 8 (0.57 s). That frame measures temperature
   and is not shown on screen, as it uses different calibration settings. Each row shows this line.
-  The earlier 3.10.1.25 patch 2 (form A, SHA-256 `77016921...`) was removed:
-  a camera that still carries it reads as unknown firmware and cannot be
-  unpatched here. Restore its Firmware 1 block from the backup saved when it
-  was patched (**Flash**, or `app flash write`), then apply patch 2 or 3.
   Both actions re-read the firmware, check each edit and the resulting
   SHA-256, and encode the new plaintext on the device. Confirm the change
   and save the downloaded 64 KiB backup before proceeding. Only Firmware 1
