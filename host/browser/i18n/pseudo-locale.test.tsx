@@ -72,7 +72,7 @@ const STAYS_ENGLISH: readonly { readonly pattern: RegExp; readonly why: string }
   { pattern: /\b[0-9A-Fa-f]{8,}\b/g, why: 'CRCs and SHA-256 digests, as hex' },
   {
     pattern: exactly(Object.values(patchNames)),
-    why: 'patch names whole (`3.10.1.25 7->18 (temperature frame every 16th, 0.90 s)`, host/shared `patchNames`): data',
+    why: 'patch names whole (`3.10.1.25 7->18 (temperature frame every 18th, 1.01 s)`, host/shared `patchNames`): data',
   },
   {
     pattern: /\b\d+(?:\.\d+){2,3}\b(?: \d+->\d+)?/g,

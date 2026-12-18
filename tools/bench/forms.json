@@ -1,5 +1,5 @@
 {
-  "comment": "Frame-rate table forms for the HT-201 custom sensor firmware 3.10.1.25 (Firmware 1, the stock image of bl-jmp patch-map entries 2 and 3). Offsets are decrypted-image offsets; the image runs as a flat copy, so runtime = base + offset. Edits use host/shared/patch-map.json's {offset, before, after} form, always against stock. Rows: 54 bytes, byte 0 = count; row 20 (+0x1AF0) publishes the type-0x25 frame, rows 21-24 (+0x1B26, +0x1B5C, +0x1B92, +0x1BC8) the type-3 pictures. Source: FW-V1 docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 12.2, 12.3, 18.3.",
+  "comment": "Frame-rate table forms for the HT-201 custom sensor firmware 3.10.1.25 (Firmware 1, the stock image of bl-jmp patch-map entries 2 and 3). Offsets are decrypted-image offsets; the image runs as a flat copy, so runtime = base + offset. Edits use host/shared/patch-map.json's {offset, before, after} form, always against stock. Rows: 54 bytes, byte 0 = count; row 20 (+0x1AF0) publishes the type-0x25 frame, rows 21-24 (+0x1B26, +0x1B5C, +0x1B92, +0x1BC8) the type-3 pictures. Source: FW-V1 docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 12.2, 12.3, 18.3, 22.",
   "firmware": "3.10.1.25",
   "length": 51712,
   "base": "0x10000000",
@@ -64,7 +64,7 @@
       "type37PerLoop": 1
     },
     "D10": {
-      "description": "Form D10 (bl-jmp patch-map entry 2, there with the transfer fix and 4 blank rows): row 21 count 3 as D, rows 22-24 count 2 as B, every capture a picture; loop 10 captures, 9 pictures, type 0x25 once per loop (0.564 s at 56.365 ms)",
+      "description": "Form D10 (bl-jmp patch-map entry 2 until 2026-12-18, there with the transfer fix and 4 blank rows): row 21 count 3 as D, rows 22-24 count 2 as B, every capture a picture; loop 10 captures, 9 pictures, type 0x25 once per loop (0.564 s at 56.365 ms)",
       "sha256": "1d74ffaf59b900ff14cebbfa3d1a5f07f8d2894afc6430cdf134e0419af1ed24",
       "capturesPerLoop": 10,
       "picturesPerLoop": 9,
@@ -74,6 +74,37 @@
         { "offset": "0x1B62", "before": "000001", "after": "100301" },
         { "offset": "0x1B98", "before": "000001", "after": "100301" },
         { "offset": "0x1BCE", "before": "000001", "after": "100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D9": {
+      "description": "Form D9 (bl-jmp patch-map entry 2 since 2026-12-18, there with the transfer fix and 4 blank rows): rows 21-24 count 2, every capture a picture; loop 9 captures, 8 pictures, type 0x25 once per loop (0.507 s at 56.365 ms)",
+      "sha256": "75f8e63f87dcba508e635a65c09f823ef2e26b3a6c63b35dec03e6440f945792",
+      "capturesPerLoop": 9,
+      "picturesPerLoop": 8,
+      "edits": [
+        { "offset": "0x1B26", "before": "01", "after": "02" },
+        { "offset": "0x1B2F", "before": "000000", "after": "100301" },
+        { "offset": "0x1B62", "before": "000001", "after": "100301" },
+        { "offset": "0x1B98", "before": "000001", "after": "100301" },
+        { "offset": "0x1BCE", "before": "000001", "after": "100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D18": {
+      "description": "Form D18 (FW-V1 custom_sensor-custom_firmware-to18 since 2026-12-18; bl-jmp patch-map entry 3, there with the transfer fix and 4 blank rows): rows 21-24 publish 5/4/4/4 captures; loop 18 captures, 17 pictures, type 0x25 once per loop (1.015 s at 56.365 ms)",
+      "sha256": "abc94195db20ed0c493ed968ceec537a678f6b33a96de631f80de700419c0641",
+      "capturesPerLoop": 18,
+      "picturesPerLoop": 17,
+      "edits": [
+        { "offset": "0x1B26", "before": "01", "after": "05" },
+        { "offset": "0x1B2F", "before": "000000000000000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1B5C", "before": "02", "after": "04" },
+        { "offset": "0x1B62", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1B92", "before": "02", "after": "04" },
+        { "offset": "0x1B98", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1BC8", "before": "02", "after": "04" },
+        { "offset": "0x1BCE", "before": "000001100301000000000000", "after": "100301100301100301100301" }
       ],
       "type37PerLoop": 1
     },

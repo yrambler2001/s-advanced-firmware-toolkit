@@ -695,3 +695,19 @@ Both: 150 s, 16 in flight, a credit after each frame, no J-Link while streaming,
 - **The "stalls" are not host stalls.** They are 3-4 capture intervals; 49 of D10's 51 3-capture intervals span a
   type-37 frame (a type 37 and one missed capture), and D10 has 1.6x the type-37 frames. Every frame had 13 chunks;
   no short frames, unknown types or backward counter steps.
+
+## Patches 2 and 3 become D9 and D18, 2026-12-18 (emulator only)
+
+The host decides when the camera may send a frame, so the owner set the type-37 cadence to round times. Both patches
+keep the transfer fix and 4 blank rows; only the table rows change (FW-V1 `docs/FPS_SCAN_CUSTOM_SENSOR.md` sec. 22):
+
+| patch | form | rows 21-24 | loop | type 37 every | image |
+|---|---|---|---|---|---|
+| `"2"` | D9 | 2 / 2 / 2 / 2 | 9 captures, 8 pictures | 9 x 56.365 = 507 ms | `d28dfb86...` |
+| `"3"` | D18 | 5 / 4 / 4 / 4 | 18 captures, 17 pictures | 18 x 56.365 = 1015 ms | `9055c156...` |
+
+`forms.json` has both (`D9`, `D18`) for `ram_patch.py` and `analyze.py`. D18's row 21 holds 5 picture steps (a row has
+16 step slots). A missed publish restarts its row, so on a camera each loop stretches with the miss rate, as D's did
+above. At 10 % missed captures, with misses independent, the expected loop is 10.5 captures (0.59 s) for D9 and 23.8
+captures (1.34 s) for D18. The fifth step in one row costs about 0.6 of a capture (33 ms) of that. Neither form has run
+on the camera yet.

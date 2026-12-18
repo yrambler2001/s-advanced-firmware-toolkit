@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One frame-rate measurement of the HT-201 (firmware 3.10.1.25), end to end.
 #
-#   tools/bench/measure.sh <stock|A|B|D|D10|D-no37> <seconds> [--in-flight N] [--no-probe]
+#   tools/bench/measure.sh <stock|A|B|D|D10|D9|D18|D-no37> <seconds> [--in-flight N] [--no-probe]
 #                          [--credit-delay-ms N] [--probe-hz N] [--leave-running] [--label TEXT]
 #
 # --in-flight N: bulk INs the host keeps queued (default 4: the host never makes the
@@ -73,7 +73,7 @@ if [ -n "${BENCH_PROFILE:-}" ]; then
         || { echo "no profile $here/profile-$BENCH_PROFILE.json" >&2; exit 2; }
     case " $forms " in *" $form "*) ;; *) echo "form must be one of: $forms" >&2; exit 2 ;; esac
 else
-    case $form in stock|A|B|D|D10|D-no37) ;; *) echo "form must be stock, A, B, D, D10 or D-no37 (a test form)" >&2; exit 2 ;; esac
+    case $form in stock|A|B|D|D10|D9|D18|D-no37) ;; *) echo "form must be stock, A, B, D, D10, D9, D18 or D-no37 (a test form)" >&2; exit 2 ;; esac
 fi
 [ -z "$from" ] || [ "$inflash" = 1 ] || { echo "--from needs --in-flash" >&2; exit 2; }
 [ -x "$py" ] || { echo "no $py: python3 -m venv tools/bench/.venv && tools/bench/.venv/bin/pip install pylink-square pyusb" >&2; exit 2; }

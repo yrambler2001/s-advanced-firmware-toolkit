@@ -27,41 +27,41 @@
   "2": {
     "length": 51712,
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
-    "patchedSha256": "46f356297c9beacb82a75cfac9102901baa5c55f14322e107be258c8dd2321ee",
-    "temperatureFrameEvery": 10,
-    "temperatureFrameSeconds": 0.56,
+    "patchedSha256": "d28dfb86c5232c224103c974871ecac82958f3cbc722528ca00516904c31e592",
+    "temperatureFrameEvery": 9,
+    "temperatureFrameSeconds": 0.51,
     "stockTemperatureFrameEvery": 8,
     "stockTemperatureFrameSeconds": 0.57,
     "edits": [
       {
         "offset": "0x1B26",
         "before": "01",
-        "after": "03",
-        "comment": "form D10, row 21 count 1 -> 3: three picture captures per pass"
+        "after": "02",
+        "comment": "form D9, row 21 count 1 -> 2: two picture captures per pass"
       },
       {
         "offset": "0x1B2F",
-        "before": "000000000000",
-        "after": "100301100301",
-        "comment": "form D10, row 21 steps: two more picture steps (10 03 01) after the stock one"
+        "before": "000000",
+        "after": "100301",
+        "comment": "form D9, row 21 steps: one more picture step (10 03 01) after the stock one"
       },
       {
         "offset": "0x1B62",
         "before": "000001",
         "after": "100301",
-        "comment": "form D10, row 22 steps: the no-op capture publishes (count stays 2): two pictures per pass"
+        "comment": "form D9, row 22 steps: the no-op capture publishes (count stays 2): two pictures per pass"
       },
       {
         "offset": "0x1B98",
         "before": "000001",
         "after": "100301",
-        "comment": "form D10, row 23 steps: the no-op capture publishes (count stays 2): two pictures per pass"
+        "comment": "form D9, row 23 steps: the no-op capture publishes (count stays 2): two pictures per pass"
       },
       {
         "offset": "0x1BCE",
         "before": "000001",
         "after": "100301",
-        "comment": "form D10, row 24 steps: the no-op capture publishes (count stays 2): 9 pictures in 10 captures"
+        "comment": "form D9, row 24 steps: the no-op capture publishes (count stays 2): 8 pictures in 9 captures"
       },
       {
         "offset": "0x4A7C",
@@ -104,59 +104,59 @@
   "3": {
     "length": 51712,
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
-    "patchedSha256": "eb56dab48524d608a6542d7a7ec38a2f34b50761d76415055304399b639f2a68",
-    "temperatureFrameEvery": 16,
-    "temperatureFrameSeconds": 0.9,
+    "patchedSha256": "9055c1569a41602b7e66817b2452d0cd5d7ca6992c792acf626f65a8d902c66d",
+    "temperatureFrameEvery": 18,
+    "temperatureFrameSeconds": 1.01,
     "stockTemperatureFrameEvery": 8,
     "stockTemperatureFrameSeconds": 0.57,
     "edits": [
       {
         "offset": "0x1B26",
         "before": "01",
-        "after": "03",
-        "comment": "form D, row 21 count 1 -> 3: three picture captures per pass"
+        "after": "05",
+        "comment": "form D18, row 21 count 1 -> 5: five picture captures per pass (the one row of 5; the others hold 4)"
       },
       {
         "offset": "0x1B2F",
-        "before": "000000000000",
-        "after": "100301100301",
-        "comment": "form D, row 21 steps: two more picture steps (10 03 01) after the stock one"
+        "before": "000000000000000000000000",
+        "after": "100301100301100301100301",
+        "comment": "form D18, row 21 steps: four more picture steps (10 03 01) after the stock one"
       },
       {
         "offset": "0x1B5C",
         "before": "02",
         "after": "04",
-        "comment": "form D, row 22 count 2 -> 4: four picture captures per pass"
+        "comment": "form D18, row 22 count 2 -> 4: four picture captures per pass"
       },
       {
         "offset": "0x1B62",
         "before": "000001100301000000000000",
         "after": "100301100301100301100301",
-        "comment": "form D, row 22 steps: the no-op capture publishes, plus two more picture steps"
+        "comment": "form D18, row 22 steps: the no-op capture publishes, plus two more picture steps"
       },
       {
         "offset": "0x1B92",
         "before": "02",
         "after": "04",
-        "comment": "form D, row 23 count 2 -> 4: four picture captures per pass"
+        "comment": "form D18, row 23 count 2 -> 4: four picture captures per pass"
       },
       {
         "offset": "0x1B98",
         "before": "000001100301000000000000",
         "after": "100301100301100301100301",
-        "comment": "form D, row 23 steps: the no-op capture publishes, plus two more picture steps"
+        "comment": "form D18, row 23 steps: the no-op capture publishes, plus two more picture steps"
       },
       {
         "offset": "0x1BC8",
         "before": "02",
         "after": "04",
-        "comment": "form D, row 24 count 2 -> 4: four picture captures per pass"
+        "comment": "form D18, row 24 count 2 -> 4: four picture captures per pass"
       },
       {
         "offset": "0x1BCE",
         "before": "000001100301000000000000",
         "after": "100301100301100301100301",
-        "comment": "form D, row 24 steps: the no-op capture publishes, plus two more picture steps (15 pictures in 16 captures)"
+        "comment": "form D18, row 24 steps: the no-op capture publishes, plus two more picture steps (17 pictures in 18 captures)"
       },
       {
         "offset": "0x4A7C",

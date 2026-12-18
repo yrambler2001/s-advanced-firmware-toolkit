@@ -18,8 +18,8 @@ export type PatchMap = Record<string, Patch>;
 export const patchMap: PatchMap = definitions;
 export const patchNames: Record<string, string> = {
     "1": "3.8.1.24 8->32",
-    "2": "3.10.1.25 7->18 (temperature frame every 10th, 0.56 s)",
-    "3": "3.10.1.25 7->18 (temperature frame every 16th, 0.90 s)",
+    "2": "3.10.1.25 7->18 (temperature frame every 9th, 0.51 s)",
+    "3": "3.10.1.25 7->18 (temperature frame every 18th, 1.01 s)",
 };
 
 /** The temperature-frame line in English (the CLI), or "" for a patch without one. */

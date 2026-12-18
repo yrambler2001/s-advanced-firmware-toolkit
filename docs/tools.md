@@ -163,8 +163,8 @@ and processed files separately.
   Patches 2 and 3 start from the same stock 3.10.1.25 image, so stock
   firmware enables **Patch** on both rows; a patched image matches one row.
   Both make every capture a picture (about 7 -> 18 fps) and differ in how
-  often the temperature reference frame comes: 1 in 10 (0.56 s) for 2, 1 in
-  16 (0.90 s) for 3; stock is 1 in 8 (0.57 s). That frame measures temperature
+  often the temperature reference frame comes: 1 in 9 (0.51 s) for 2, 1 in
+  18 (1.01 s) for 3; stock is 1 in 8 (0.57 s). That frame measures temperature
   and is not shown on screen, as it uses different calibration settings. Each row shows this line.
   The earlier 3.10.1.25 patch 2 (form A, SHA-256 `77016921...`) was removed:
   a camera that still carries it reads as unknown firmware and cannot be
