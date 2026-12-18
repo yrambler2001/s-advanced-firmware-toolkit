@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Guida al collegamento',
+  'header.github': 'Gli strumenti su GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows potrebbe aver bisogno del driver WinUSB per ciascuna modalità del dispositivo: la fotocamera originale, il bootloader (cafe:4101) e l'app (cafe:4111). Ripeti i passaggi di Zadig quando viene visualizzata ciascuna modalità.",
   "guide.title": "Guida al collegamento",
+  "guide.github": "Altre informazioni e video su GitHub",
   "guide.retry": "Il test può fallire quando il dispositivo si reimposta durante l'handshake e ritorna al firmware precedente. I nuovi tentativi sono automatici. Se il problema persiste, ripetere il test; ricollegare o spegnere e riaccendere il dispositivo se non è più elencato.",
   "guide.step1": "Fare clic su {test} e scegliere il dispositivo. Se viene visualizzato {select}, fare clic su di esso e scegliere nuovamente il dispositivo dopo ogni ripristino o riprovare.",
   "guide.step2": "Fare clic su {connect} e selezionare il bootloader (cafe:4101). Apri {bootloader}, fai clic su {start} e conferma.",

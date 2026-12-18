@@ -3,7 +3,9 @@
 [![CI](https://github.com/yrambler2001/s-advanced-firmware-toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yrambler2001/s-advanced-firmware-toolkit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Launch Web Console](https://yrambler2001.github.io/s-advanced-firmware-toolkit/)** · [CLI and browser guide](docs/tools.md) · [Flashing instructions](docs/flashing.md)
+**[Launch Web Console](https://yrambler2001.github.io/s-advanced-firmware-toolkit/)**
+
+Main Seek Thermal Firmware Toolkit: [Website](https://yrambler2001.github.io/seek-thermal-firmware-toolkit/) · [GitHub repository](https://github.com/yrambler2001/seek-thermal-firmware-toolkit)
 
 Back up flash, inspect settings, update LPC4330 firmware over USB, and enable
 JTAG/SWD using the WebUSB console or CLI.
@@ -16,7 +18,7 @@ is no longer listed).
 
 Browser walkthrough:
 
-1. Click **test** and choose the device. If **Select device** appears, click it
+1. Click **USB test** and choose the device. If **Select device** appears, click it
    and choose the device again (once per reset or retry).
 2. Click **Connect device** and pick the bootloader (`cafe:4101`), then open
    **Bootloader** and click **Start app** (confirm the prompt).

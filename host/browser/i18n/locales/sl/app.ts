@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Vodnik za povezavo',
+  'header.github': 'Orodja na GitHubu',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows bo morda potreboval gonilnik WinUSB za vsak način naprave: izvirno kamero, zagonski nalagalnik (cafe:4101) in aplikacijo (cafe:4111). Ponovite korake Zadig, ko se prikaže vsak način.",
   "guide.title": "Vodnik za povezavo",
+  "guide.github": "Več informacij in videoposnetki na GitHubu",
   "guide.retry": "Preizkus lahko ne uspe, ko se naprava med rokovanjem ponastavi in ​​se vrne na prejšnjo vdelano programsko opremo. Ponovni poskusi so samodejni. Če še vedno ne uspe, ponovite test; znova priključite ali ponovno vklopite napravo, če je ni več na seznamu.",
   "guide.step1": "Kliknite {test} in izberite napravo. Če se prikaže {select}, ga kliknite in po vsaki ponastavitvi ali ponovnem poskusu znova izberite napravo.",
   "guide.step2": "Kliknite {connect} in izberite zagonski nalagalnik (cafe:4101). Odprite {bootloader}, kliknite {start} in potrdite.",

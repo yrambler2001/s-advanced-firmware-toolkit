@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Connection guide',
+  'header.github': 'The toolkit on GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows may need the WinUSB driver for each device mode: the original camera, the bootloader (cafe:4101), and the app (cafe:4111). Repeat the Zadig steps when each mode appears.",
   "guide.title": "Connection guide",
+  "guide.github": "More info and videos on GitHub",
   "guide.retry": "The test can fail when the device resets during the handshake and returns to the previous firmware. Retries are automatic. If it still fails, repeat the test; reconnect or power-cycle the device if it is no longer listed.",
   "guide.step1": "Click {test} and choose the device. If {select} appears, click it and choose the device again after each reset or retry.",
   "guide.step2": "Click {connect} and select the bootloader (cafe:4101). Open {bootloader}, click {start}, and confirm.",

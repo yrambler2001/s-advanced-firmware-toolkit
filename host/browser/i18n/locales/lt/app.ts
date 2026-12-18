@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Prijungimo vadovas',
+  'header.github': 'Įrankių rinkinys „GitHub“ svetainėje',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "„Windows“ gali prireikti „WinUSB“ tvarkyklės kiekvienam įrenginio režimui: originaliam fotoaparatui, įkrovos įkrovikliui (cafe:4101) ir programai (cafe:4111). Pakartokite Zadig veiksmus, kai pasirodys kiekvienas režimas.",
   "guide.title": "Prijungimo vadovas",
+  "guide.github": "Daugiau informacijos ir vaizdo įrašų „GitHub“",
   "guide.retry": "Bandymas gali nepavykti, kai įrenginys iš naujo nustatomas rankos paspaudimo metu ir grįžta į ankstesnę programinę-aparatinę įrangą. Pakartotiniai bandymai yra automatiniai. Jei vis tiek nepavyksta, pakartokite testą; iš naujo prijunkite arba įjunkite įrenginį, jei jo nebėra sąraše.",
   "guide.step1": "Spustelėkite {test} ir pasirinkite įrenginį. Jei pasirodo {select}, spustelėkite jį ir po kiekvieno nustatymo iš naujo arba pakartotinai pasirinkite įrenginį.",
   "guide.step2": "Spustelėkite {connect} ir pasirinkite įkrovos įkroviklį (cafe:4101). Atidarykite {bootloader}, spustelėkite {start} ir patvirtinkite.",

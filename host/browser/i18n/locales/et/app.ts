@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Juhend',
+  'header.github': 'Tööriistakomplekt GitHubis',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows võib vajada WinUSB draiverit iga seadme režiimi jaoks: originaalkaamera, alglaadur (cafe:4101) ja rakendus (cafe:4111). Iga režiimi ilmumisel korrake Zadigi samme.",
   "guide.title": "Ühendusjuhend",
+  "guide.github": "Lisateave ja videod GitHubis",
   "guide.retry": "Test võib ebaõnnestuda, kui seade kätlemise ajal lähtestub ja naaseb eelmisele püsivarale. Korduskatsed on automaatsed. Kui see ikka ebaõnnestub, korrake testi; ühendage seade uuesti või lülitage see sisse, kui seda enam loendis pole.",
   "guide.step1": "Klõpsake nuppu {test} ja valige seade. Kui kuvatakse {select}, klõpsake seda ja valige seade pärast iga lähtestamist või uuesti proovimist uuesti.",
   "guide.step2": "Klõpsake nuppu {connect} ja valige alglaadur (cafe:4101). Avage {bootloader}, klõpsake nuppu {start} ja kinnitage.",

@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Guide de connexion',
+  'header.github': 'La boîte à outils sur GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows peut avoir besoin du pilote WinUSB pour chaque mode de périphérique : l'appareil photo d'origine, le chargeur de démarrage (cafe:4101) et l'application (cafe:4111). Répétez les étapes Zadig lorsque chaque mode apparaît.",
   "guide.title": "Guide de connexion",
+  "guide.github": "Plus d’informations et vidéos sur GitHub",
   "guide.retry": "Le test peut échouer lorsque l'appareil se réinitialise pendant la négociation et revient au micrologiciel précédent. Les tentatives sont automatiques. Si l'échec persiste, répétez le test ; reconnectez ou redémarrez l'appareil s'il n'est plus répertorié.",
   "guide.step1": "Cliquez sur {test} et choisissez l'appareil. Si {select} apparaît, cliquez dessus et choisissez à nouveau l'appareil après chaque réinitialisation ou réessayez.",
   "guide.step2": "Cliquez sur {connect} et sélectionnez le chargeur de démarrage (cafe:4101). Ouvrez {bootloader}, cliquez sur {start} et confirmez.",

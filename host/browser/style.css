@@ -47,6 +47,9 @@ header .wrap { height: 72px; }
 .language label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .language select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 16px; opacity: 0; appearance: none; cursor: pointer; }
 .language select:focus-visible { outline: none; }
+.github-link { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border: 1px solid #d5dede; border-radius: 50%; color: var(--muted); }
+.github-link:hover { background: #f1faf7; border-color: #84bcae; }
+.github-link svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
 .panel { border-radius: 15px; overflow: hidden; background: white; border: 1px solid var(--line); box-shadow: 0 2px 4px #17372d05; }
 .hero {
   background: url("./board.svg?inline") no-repeat right center / auto 100%, linear-gradient(110deg, #f1fcf8, #d0f2e8);
@@ -179,7 +182,7 @@ ol { padding-left: 20px; }
   .primary { padding: 0 13px; }
 }
 @media (max-width: 390px) {
-  #guide { font-size: 13px; padding: 0 4px; }
+  #guide { font-size: 13px; line-height: 1.2; padding: 0 4px; }
   #guide svg { display: none; }
   .hero { background-size: auto 48%, cover; background-position: right -46px bottom, center; }
   .actions svg { display: none; }

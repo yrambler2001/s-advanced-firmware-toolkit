@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Průvodce připojením',
+  'header.github': 'Sada nástrojů na GitHubu',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows může potřebovat ovladač WinUSB pro každý režim zařízení: původní fotoaparát, bootloader (cafe:4101) a aplikaci (cafe:4111). Opakujte kroky Zadig, když se objeví každý režim.",
   "guide.title": "Průvodce připojením",
+  "guide.github": "Další informace a videa na GitHubu",
   "guide.retry": "Test může selhat, když se zařízení během handshake resetuje a vrátí se k předchozímu firmwaru. Opakované pokusy jsou automatické. Pokud stále selhává, opakujte test; znovu připojte nebo vypněte zařízení, pokud již není uvedeno.",
   "guide.step1": "Klikněte na {test} a vyberte zařízení. Pokud se zobrazí {select}, klikněte na něj a po každém resetu nebo opakování vyberte zařízení znovu.",
   "guide.step2": "Klikněte na {connect} a vyberte bootloader (cafe:4101). Otevřete {bootloader}, klikněte na {start} a potvrďte.",

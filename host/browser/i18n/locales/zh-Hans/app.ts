@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': '连接指南',
+  'header.github': 'GitHub 上的本工具箱',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows 可能需要针对每种设备模式的 WinUSB 驱动程序：原始相机、引导加载程序 (cafe:4101) 和应用程序 (cafe:4111)。当每种模式出现时，重复 Zadig 步骤。",
   "guide.title": "连接指南",
+  "guide.github": "在 GitHub 上查看更多信息和视频",
   "guide.retry": "当设备在握手期间重置并返回到之前的固件时，测试可能会失败。重试是自动的。若仍失败，则重复测试；如果设备不再列出，请重新连接或重新启动该设备。",
   "guide.step1": "单击 {test} 并选择设备。如果出现 {select}，请单击它并在每次重置或重试后再次选择设备。",
   "guide.step2": "单击 {connect} 并选择引导加载程序 (cafe:4101)。打开{bootloader}，点击{start}，然后确认。",

@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Csatlakozási útmutató',
+  'header.github': 'Az eszközkészlet a GitHubon',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "A Windowsnak szüksége lehet a WinUSB illesztőprogramra minden eszközmódhoz: az eredeti kamerához, a rendszerbetöltőhöz (cafe:4101) és az alkalmazáshoz (cafe:4111). Az egyes módok megjelenésekor ismételje meg a Zadig lépéseit.",
   "guide.title": "Csatlakozási útmutató",
+  "guide.github": "További információk és videók a GitHubon",
   "guide.retry": "A teszt sikertelen lehet, ha az eszköz a kézfogás során visszaáll, és visszatér az előző firmware-hez. Az újrapróbálkozások automatikusak. Ha továbbra is sikertelen, ismételje meg a tesztet; csatlakoztassa újra vagy kapcsolja be az eszközt, ha már nem szerepel a listában.",
   "guide.step1": "Kattintson a {test} elemre, és válassza ki az eszközt. Ha megjelenik a {select}, kattintson rá, és válassza ki újra az eszközt minden alaphelyzetbe állítás vagy újrapróbálkozás után.",
   "guide.step2": "Kattintson a {connect} elemre, és válassza ki a rendszertöltőt (cafe:4101). Nyissa meg a {bootloader} elemet, kattintson a {start} elemre, és erősítse meg.",

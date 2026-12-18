@@ -339,8 +339,13 @@ async function checkLanguageLayout(code, htmlLang) {
     };
     await eachTab("no device");
     const guide = document.getElementById("instructions");
-    guide.showModal();
+    document.getElementById("guide").click();
+    if (guide.scrollTop !== 0) problems.push("connection guide: did not open at the top");
     check("connection guide");
+    guide.scrollTop = guide.scrollHeight;
+    guide.close();
+    document.getElementById("guide").click();
+    if (guide.scrollTop !== 0) problems.push("connection guide: did not reopen at the top");
     guide.close();
     // A notice that needs no device: an invalid flash offset typed into the console.
     tabs()[0].click();

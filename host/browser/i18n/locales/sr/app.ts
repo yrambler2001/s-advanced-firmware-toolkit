@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Vodič za povezivanje',
+  'header.github': 'Alati na GitHubu',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Vindovs-u će možda biti potreban WinUSB drajver za svaki režim uređaja: originalnu kameru, pokretač (cafe:4101) i aplikaciju (cafe:4111). Ponovite Zadig korake kada se pojavi svaki režim.",
   "guide.title": "Vodič za povezivanje",
+  "guide.github": "Više informacija i snimaka na GitHubu",
   "guide.retry": "Test može da ne uspe kada se uređaj resetuje tokom rukovanja i vrati se na prethodni firmver. Ponovni pokušaji su automatski. Ako i dalje ne uspe, ponovite test; ponovo povežite ili uključite uređaj ako više nije na listi.",
   "guide.step1": "Kliknite na {test} i izaberite uređaj. Ako se pojavi {select}, kliknite na njega i ponovo izaberite uređaj nakon svakog resetovanja ili pokušaja ponovo.",
   "guide.step2": "Kliknite na {connect} i izaberite pokretač (cafe:4101). Otvorite {bootloader}, kliknite na {start} i potvrdite.",

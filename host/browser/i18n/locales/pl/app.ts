@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Instrukcja połączenia',
+  'header.github': 'Toolkit w serwisie GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "System Windows może potrzebować sterownika WinUSB dla każdego trybu urządzenia: oryginalnej kamery, programu ładującego (cafe:4101) i aplikacji (cafe:4111). Powtórz kroki Zadig, gdy pojawi się każdy tryb.",
   "guide.title": "Instrukcja połączenia",
+  "guide.github": "Więcej informacji i filmy na GitHubie",
   "guide.retry": "Test może zakończyć się niepowodzeniem, gdy urządzenie zresetuje się podczas uzgadniania i powróci do poprzedniego oprogramowania. Ponowne próby są automatyczne. Jeśli nadal się nie powiedzie, powtórz test; podłącz ponownie lub wyłącz zasilanie urządzenia, jeśli nie ma go już na liście.",
   "guide.step1": "Kliknij {test} i wybierz urządzenie. Jeśli pojawi się {select}, kliknij go i wybierz urządzenie ponownie po każdym zresetowaniu lub ponownej próbie.",
   "guide.step2": "Kliknij {connect} i wybierz program ładujący (cafe:4101). Otwórz {bootloader}, kliknij {start} i potwierdź.",

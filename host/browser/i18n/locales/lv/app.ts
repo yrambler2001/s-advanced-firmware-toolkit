@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Pievienošanas ceļvedis',
+  'header.github': 'Rīkkopa vietnē GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows var būt nepieciešams WinUSB draiveris katram ierīces režīmam: oriģinālajai kamerai, sāknēšanas ielādei (cafe:4101) un lietotnei (cafe:4111). Atkārtojiet Zadig darbības, kad parādās katrs režīms.",
   "guide.title": "Pievienošanas ceļvedis",
+  "guide.github": "Papildu informācija un video vietnē GitHub",
   "guide.retry": "Pārbaude var neizdoties, ja ierīce tiek atiestatīta rokasspiediena laikā un atgriežas pie iepriekšējās programmaparatūras. Atkārtoti mēģinājumi ir automātiski. Ja tas joprojām neizdodas, atkārtojiet testu; atkārtoti pievienojiet vai ieslēdziet ierīci, ja tā vairs nav sarakstā.",
   "guide.step1": "Noklikšķiniet uz {test} un izvēlieties ierīci. Ja parādās {select}, noklikšķiniet uz tā un izvēlieties ierīci vēlreiz pēc katras atiestatīšanas vai atkārtota mēģinājuma.",
   "guide.step2": "Noklikšķiniet uz {connect} un atlasiet sāknēšanas ielādētāju (cafe:4101). Atveriet {bootloader}, noklikšķiniet uz {start} un apstipriniet.",

@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Guía de conexión',
+  'header.github': 'Las herramientas en GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Es posible que Windows necesite el controlador WinUSB para cada modo de dispositivo: la cámara original, el gestor de arranque (cafe:4101) y la aplicación (cafe:4111). Repita los pasos de Zadig cuando aparezca cada modo.",
   "guide.title": "Guía de conexión",
+  "guide.github": "Más información y vídeos en GitHub",
   "guide.retry": "La prueba puede fallar cuando el dispositivo se reinicia durante el protocolo de enlace y vuelve al firmware anterior. Los reintentos son automáticos. Si aún falla, repita la prueba; Vuelva a conectar o reinicie el dispositivo si ya no aparece en la lista.",
   "guide.step1": "Haga clic en {test} y elija el dispositivo. Si aparece {select}, haga clic en él y elija el dispositivo nuevamente después de cada reinicio o reintento.",
   "guide.step2": "Haga clic en {connect} y seleccione el gestor de arranque (cafe:4101). Abra {bootloader}, haga clic en {start} y confirme.",

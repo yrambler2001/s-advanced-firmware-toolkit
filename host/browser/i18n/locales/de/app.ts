@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Anleitung',
+  'header.github': 'Das Toolkit auf GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows benötigt möglicherweise den WinUSB-Treiber für jeden Gerätemodus: die Originalkamera, den Bootloader (cafe:4101) und die App (cafe:4111). Wiederholen Sie die Zadig-Schritte, wenn jeder Modus angezeigt wird.",
   "guide.title": "Verbindungsanleitung",
+  "guide.github": "Weitere Informationen und Videos auf GitHub",
   "guide.retry": "Der Test kann fehlschlagen, wenn das Gerät während des Handshakes zurückgesetzt wird und zur vorherigen Firmware zurückkehrt. Wiederholungsversuche erfolgen automatisch. Wenn der Test weiterhin fehlschlägt, wiederholen Sie den Test. Schließen Sie das Gerät erneut an oder schalten Sie es aus und wieder ein, wenn es nicht mehr aufgeführt ist.",
   "guide.step1": "Klicken Sie auf {test} und wählen Sie das Gerät aus. Wenn {select} angezeigt wird, klicken Sie darauf und wählen Sie das Gerät nach jedem Zurücksetzen oder erneuten Versuch erneut aus.",
   "guide.step2": "Klicken Sie auf {connect} und wählen Sie den Bootloader (cafe:4101) aus. Öffnen Sie {bootloader}, klicken Sie auf {start} und bestätigen Sie.",

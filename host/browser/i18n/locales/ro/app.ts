@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Ghid de conectare',
+  'header.github': 'Instrumentele pe GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows poate avea nevoie de driverul WinUSB pentru fiecare mod de dispozitiv: camera originală, bootloader-ul (cafe:4101) și aplicația (cafe:4111). Repetați pașii Zadig când apare fiecare mod.",
   "guide.title": "Ghid de conectare",
+  "guide.github": "Mai multe informații și videoclipuri pe GitHub",
   "guide.retry": "Testul poate eșua atunci când dispozitivul se resetează în timpul strângerii de mână și revine la firmware-ul anterior. Reîncercările sunt automate. Dacă tot eșuează, repetați testul; reconectați sau opriți dispozitivul dacă acesta nu mai este listat.",
   "guide.step1": "Faceți clic pe {test} și alegeți dispozitivul. Dacă apare {select}, faceți clic pe el și alegeți din nou dispozitivul după fiecare resetare sau reîncercare.",
   "guide.step2": "Faceți clic pe {connect} și selectați bootloader-ul (cafe:4101). Deschideți {bootloader}, faceți clic pe {start} și confirmați.",

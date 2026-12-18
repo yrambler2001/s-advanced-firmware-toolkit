@@ -30,10 +30,12 @@ export default {
    * Button in the header (book icon and this label): opens the connection guide dialog (`guide.title`). Length-sensitive: on a phone it shares the header row with the language switcher.
    */
   'header.guide': 'Інструкція з під’єднання',
+  'header.github': 'Проєкт на GitHub',
 
   /* Connection walkthrough and platform support. */
   "platform.windowsModes": "Windows може знадобитися драйвер WinUSB для кожного режиму пристрою: оригінальної камери, завантажувача (cafe:4101) і програми (cafe:4111). Повторюйте кроки Zadig, коли з’являється кожен режим.",
   "guide.title": "Інструкція з під’єднання",
+  "guide.github": "Більше інформації та відео на GitHub",
   "guide.retry": "Перевірка може бути невдалою, якщо пристрій перезавантажується під час рукостискання та повертається до попередньої мікропрограми. Повторні спроби відбуваються автоматично. Якщо це все ще не вдається, повторіть тест; повторно підключіть або вимкніть живлення пристрою, якщо його більше немає в списку.",
   "guide.step1": "Натисніть {test} і виберіть пристрій. Якщо з’являється {select}, клацніть його та вибирайте пристрій знову після кожного скидання або повторної спроби.",
   "guide.step2": "Натисніть {connect} і виберіть завантажувач (cafe:4101). Відкрийте {bootloader}, натисніть {start} і підтвердьте.",
