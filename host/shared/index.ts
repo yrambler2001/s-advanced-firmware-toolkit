@@ -8,6 +8,7 @@ export * from "./flash.ts";
 export * from "./images.ts";
 export * from "./message.ts";
 export * from "./patches.ts";
+export * from "./plain4330.ts";
 export * from "./session.ts";
 export * from "./transport.ts";
 export * from "./words.ts";

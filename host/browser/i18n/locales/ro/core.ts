@@ -186,4 +186,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Setări: {error}',
+  'read.plainAdded': 'Imaginile pentru un LPC4330 obișnuit cu firmware-ul {version} au fost adăugate (plain-lpc4330/ în ZIP).',
+  'read.plainUnknown': 'Nicio imagine pentru un LPC4330 obișnuit: firmware necunoscut.',
+  'read.plainFailed': 'Imaginile pentru un LPC4330 obișnuit nu au fost create. Vedeți notes.txt din ZIP.',
 } as const satisfies Translation<'core', 'ro'>;

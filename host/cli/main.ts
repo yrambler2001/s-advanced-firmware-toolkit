@@ -2,7 +2,7 @@ import { openAsBlob } from "node:fs";
 import { Argument, Command, CommanderError, Option } from "commander";
 import {
     App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames,
-    previewTransferTest, runTransferTest, timestamp, transferVendorId, vendorId,
+    previewTransferTest, runTransferTest, temperatureText, timestamp, transferVendorId, vendorId,
     type BinaryFile, type ImageFormat, type Log,
 } from "../shared/index.ts";
 import { address, allDevices, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
@@ -175,7 +175,7 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
             const paths = flags.output ? outputs(directory, flags.output) : undefined;
             await app(async session => {
                 const date = new Date();
-                const { files, errors, variant } = await session.readSnapshot(progress);
+                const { files, errors, variant, plain } = await session.readSnapshot(progress);
                 const zip = createZip(files, date);
                 const prefix = errors.length ? "read-partial" : "read";
                 const result = save(directory, [[prefix, new Uint8Array(await zip.arrayBuffer())]],
@@ -184,7 +184,7 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
                     exitCode = 2;
                     diagnostic("Partial ZIP: " + errors.join("; "));
                 }
-                output(`${result.path} (${result.bytes} bytes)`, { ...result, variant, errors });
+                output(`${result.path} (${result.bytes} bytes)\n${plain.text}`, { ...result, variant, errors, plain: plain.text });
             });
         });
 
@@ -274,7 +274,8 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
     legacy("encode-settings").addArgument(new Argument("<variant>").choices(["1", "2"])).arguments("<input> <output>").action(encode);
 
     const patches = program.command("patch").description("verified Firmware 1 changes");
-    patches.command("list").action(() => output(Object.entries(patchNames).map(([id, name]) => id + "\t" + name).join("\n"), patchNames));
+    patches.command("list").action(() => output(Object.entries(patchNames).map(([id, name]) =>
+        [id, name, temperatureText(patchMap[id])].filter(Boolean).join("\t")).join("\n"), patchNames));
     patches.command("identify").action(() => app(async session => {
         const { id, patched, length, digest } = await session.identifyFirmware(patchMap);
         const state = id ? patched ? "patched" : "stock" : "unknown";

@@ -1,0 +1,176 @@
+{
+  "comment": "Frame-rate table forms for the HT-201 custom sensor firmware 3.10.1.25 (Firmware 1, the stock image of bl-jmp patch-map entries 2 and 3). Offsets are decrypted-image offsets; the image runs as a flat copy, so runtime = base + offset. Edits use host/shared/patch-map.json's {offset, before, after} form, always against stock. Rows: 54 bytes, byte 0 = count; row 20 (+0x1AF0) publishes the type-0x25 frame, rows 21-24 (+0x1B26, +0x1B5C, +0x1B92, +0x1BC8) the type-3 pictures. Source: FW-V1 docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 12.2, 12.3, 18.3, 22.",
+  "firmware": "3.10.1.25",
+  "length": 51712,
+  "base": "0x10000000",
+  "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
+  "rowTable": {
+    "offset": "0x16B8",
+    "rowBytes": 54,
+    "rows": 27
+  },
+  "forms": {
+    "stock": {
+      "description": "Stock: loop 20-21-22-23-24, 8 captures, 4 pictures 2 captures apart, type 0x25 every 8 captures",
+      "sha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
+      "capturesPerLoop": 8,
+      "picturesPerLoop": 4,
+      "edits": [],
+      "type37PerLoop": 1,
+      "pictureStep": 2
+    },
+    "A": {
+      "description": "Form A (formerly bl-jmp patch-map entry 2, removed 2026-12-17): rows 22-24 count 1, loop 5 captures, pictures 1,1,1,2 captures apart",
+      "sha256": "77016921203d45e5c01e987790453759f278f7f9750d853cf5e850513c19518e",
+      "capturesPerLoop": 5,
+      "picturesPerLoop": 4,
+      "edits": [
+        { "offset": "0x1B5C", "before": "02", "after": "01" },
+        { "offset": "0x1B62", "before": "000001100301", "after": "100301000000" },
+        { "offset": "0x1B92", "before": "02", "after": "01" },
+        { "offset": "0x1B98", "before": "000001100301", "after": "100301000000" },
+        { "offset": "0x1BC8", "before": "02", "after": "01" },
+        { "offset": "0x1BCE", "before": "000001100301", "after": "100301000000" }
+      ],
+      "type37PerLoop": 1
+    },
+    "B": {
+      "description": "Form B: rows 22-24 keep count 2, both captures publish; loop 8 captures, 7 pictures",
+      "sha256": "f66e1aa6af2a418e240f41a413ef1151fb9ded40ad151a67a5fd2041f40df122",
+      "capturesPerLoop": 8,
+      "picturesPerLoop": 7,
+      "edits": [
+        { "offset": "0x1B62", "before": "000001", "after": "100301" },
+        { "offset": "0x1B98", "before": "000001", "after": "100301" },
+        { "offset": "0x1BCE", "before": "000001", "after": "100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D": {
+      "description": "Form D (FW-V1 custom_sensor-custom_firmware-to18): rows 21-24 publish 3/4/4/4 captures; loop 16 captures, 15 pictures, type 0x25 once per loop",
+      "sha256": "aaff898c5ba7e05d05ef8abd1c754d443cffc9169fc565b9284dd1fa8b6e5cba",
+      "capturesPerLoop": 16,
+      "picturesPerLoop": 15,
+      "edits": [
+        { "offset": "0x1B26", "before": "01", "after": "03" },
+        { "offset": "0x1B2F", "before": "000000000000", "after": "100301100301" },
+        { "offset": "0x1B5C", "before": "02", "after": "04" },
+        { "offset": "0x1B62", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1B92", "before": "02", "after": "04" },
+        { "offset": "0x1B98", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1BC8", "before": "02", "after": "04" },
+        { "offset": "0x1BCE", "before": "000001100301000000000000", "after": "100301100301100301100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D10": {
+      "description": "Form D10 (bl-jmp patch-map entry 2 until 2026-12-18, there with the transfer fix and 4 blank rows): row 21 count 3 as D, rows 22-24 count 2 as B, every capture a picture; loop 10 captures, 9 pictures, type 0x25 once per loop (0.564 s at 56.365 ms)",
+      "sha256": "1d74ffaf59b900ff14cebbfa3d1a5f07f8d2894afc6430cdf134e0419af1ed24",
+      "capturesPerLoop": 10,
+      "picturesPerLoop": 9,
+      "edits": [
+        { "offset": "0x1B26", "before": "01", "after": "03" },
+        { "offset": "0x1B2F", "before": "000000000000", "after": "100301100301" },
+        { "offset": "0x1B62", "before": "000001", "after": "100301" },
+        { "offset": "0x1B98", "before": "000001", "after": "100301" },
+        { "offset": "0x1BCE", "before": "000001", "after": "100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D9": {
+      "description": "Form D9 (bl-jmp patch-map entry 2 since 2026-12-18, there with the transfer fix and 4 blank rows): rows 21-24 count 2, every capture a picture; loop 9 captures, 8 pictures, type 0x25 once per loop (0.507 s at 56.365 ms)",
+      "sha256": "75f8e63f87dcba508e635a65c09f823ef2e26b3a6c63b35dec03e6440f945792",
+      "capturesPerLoop": 9,
+      "picturesPerLoop": 8,
+      "edits": [
+        { "offset": "0x1B26", "before": "01", "after": "02" },
+        { "offset": "0x1B2F", "before": "000000", "after": "100301" },
+        { "offset": "0x1B62", "before": "000001", "after": "100301" },
+        { "offset": "0x1B98", "before": "000001", "after": "100301" },
+        { "offset": "0x1BCE", "before": "000001", "after": "100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D18": {
+      "description": "Form D18 (FW-V1 custom_sensor-custom_firmware-to18 since 2026-12-18; bl-jmp patch-map entry 3, there with the transfer fix and 4 blank rows): rows 21-24 publish 5/4/4/4 captures; loop 18 captures, 17 pictures, type 0x25 once per loop (1.015 s at 56.365 ms)",
+      "sha256": "abc94195db20ed0c493ed968ceec537a678f6b33a96de631f80de700419c0641",
+      "capturesPerLoop": 18,
+      "picturesPerLoop": 17,
+      "edits": [
+        { "offset": "0x1B26", "before": "01", "after": "05" },
+        { "offset": "0x1B2F", "before": "000000000000000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1B5C", "before": "02", "after": "04" },
+        { "offset": "0x1B62", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1B92", "before": "02", "after": "04" },
+        { "offset": "0x1B98", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1BC8", "before": "02", "after": "04" },
+        { "offset": "0x1BCE", "before": "000001100301000000000000", "after": "100301100301100301100301" }
+      ],
+      "type37PerLoop": 1
+    },
+    "D-no37": {
+      "description": "TEST FORM, NOT A PATCH CANDIDATE: form D plus row 20 turned into a plain picture capture (class 0xEEEE -> 0xFFFF, step 172501 -> 100301; count 1 and next bytes kept). It removes the type-0x25 temperature-reference frame that Seek's SDK needs in low_gain_imaging_mode 5. Only to measure whether the capture period depends on the type-0x25 capture.",
+      "test": true,
+      "sha256": "aea1d72d028f4f42e8be2e55cfe8edfb804050ce0fd4b71a345d7c1dbf653f2f",
+      "capturesPerLoop": 16,
+      "picturesPerLoop": 16,
+      "type37PerLoop": 0,
+      "edits": [
+        { "offset": "0x1AF4", "before": "eeee172501", "after": "ffff100301" },
+        { "offset": "0x1B26", "before": "01", "after": "03" },
+        { "offset": "0x1B2F", "before": "000000000000", "after": "100301100301" },
+        { "offset": "0x1B5C", "before": "02", "after": "04" },
+        { "offset": "0x1B62", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1B92", "before": "02", "after": "04" },
+        { "offset": "0x1B98", "before": "000001100301000000000000", "after": "100301100301100301100301" },
+        { "offset": "0x1BC8", "before": "02", "after": "04" },
+        { "offset": "0x1BCE", "before": "000001100301000000000000", "after": "100301100301100301100301" }
+      ]
+    }
+  },
+  "probe": {
+    "comment": "RAM words the live probe reads without halting. Each address is confirmed by the stock image's literal pools (runtime = image offset + 0x1007C198 for code) and FW-V1 targets/compact_pro_3_10_1_25/image_layout.ld.",
+    "sgpio_frame_counter": {
+      "addr": "0x1000359C",
+      "size": 4,
+      "src": "g_sgpio_frame_counter; image_layout.ld:458; the sensor frame counter the worker writes into header words 3-4 (target_sensor_capture.c meta[3], meta[4])"
+    },
+    "capture_state": {
+      "addr": "0x100023C0",
+      "size": 80,
+      "src": "frame_target_sensor_state_word; image_layout.ld:809; capture_state_t in target_sensor_capture.c: +4 row, +5 substep, +0x10 interval_index, +0x12 interval_count, +0x30 frame_valid, +0x34 frame_counter, +0x38 profile_state, +0x40 pending_count"
+    },
+    "dispatch_byte": {
+      "addr": "0x10001684",
+      "size": 1,
+      "src": "g_sensor_dispatch_table state[0] (byte_10001688 placed at 0x10001684, image_layout.ld:741); 1 = the worker armed a frame for the endpoint"
+    },
+    "latch": {
+      "addr": "0x100039B4",
+      "size": 4,
+      "src": "g_stream_completion_latch; image_layout.ld:865; cmd_ImageData (rpc_cmds.c:1913) ++, usb_stream_frame_complete --"
+    },
+    "cancel_time": {
+      "addr": "0x1000289C",
+      "size": 4,
+      "src": "dword_10002644 (image_data_cancel_time) placed at 0x1000289C, image_layout.ld:827; written on cmd_ImageData's loss-of-sync path"
+    },
+    "cancel_count": {
+      "addr": "0x100028A0",
+      "size": 4,
+      "src": "dword_10002648 (image_data_cancel_count) placed at 0x100028A0, image_layout.ld:829; ++ on cmd_ImageData's loss-of-sync path"
+    },
+    "ip_mode": {
+      "addr": "0x10003CAC",
+      "size": 2,
+      "src": "g_ip_mode / g_stream_driver_profile; image_layout.ld:466,895"
+    }
+  },
+  "guards": [
+    ["0x1AF0", "01"],
+    ["0x1AF4", "eeee172501"],
+    ["0x1B2A", "ffff100301"],
+    ["0x1BFE", "02"],
+    ["0x1C02", "ffff000002"]
+  ]
+}

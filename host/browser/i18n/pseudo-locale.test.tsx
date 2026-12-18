@@ -41,6 +41,7 @@ vi.mock('./languages', async (importOriginal) => {
 import { LANGUAGES } from './languages';
 import { en } from './locales/en';
 import { pseudoText } from './test-pseudo';
+import { patchNames } from '../../shared/patches.ts';
 
 type Shared = typeof import('../../shared/index.ts');
 type FakeBoard = { productId: number; flash: Uint8Array; commands: string[] };
@@ -50,6 +51,13 @@ type FakeBoard = { productId: number; flash: Uint8Array; commands: string[] };
  * the check; keep them narrow, and give every one its reason. */
 
 /** Text matched exactly, longest first, so a name inside a longer one does not split it. */
+/** The line under Read: the read's sentence, then the plain-LPC4330 images' one, as `commands:read.withPlain` joins them. */
+function withPlain(read: 'read.done' | 'read.partial', plain: 'read.plainUnknown' | 'read.plainFailed'): string {
+  return pseudoText(en.commands['read.withPlain'])
+    .replace('{result}', pseudoText(en.commands[read]))
+    .replace('{plain}', pseudoText(en.core[plain]));
+}
+
 function exactly(names: readonly string[]): RegExp {
   const escaped = [...names]
     .sort((a, b) => b.length - a.length)
@@ -69,6 +77,10 @@ const STAYS_ENGLISH: readonly { readonly pattern: RegExp; readonly why: string }
   { pattern: /\b0x[0-9A-Fa-f]+\b/g, why: 'hex: addresses, status words' },
   { pattern: /\bcafe:[0-9a-f]{4}\b/g, why: 'USB ids the page names (cafe:4101, cafe:4111)' },
   { pattern: /\b[0-9A-Fa-f]{8,}\b/g, why: 'CRCs and SHA-256 digests, as hex' },
+  {
+    pattern: exactly(Object.values(patchNames)),
+    why: 'patch names whole (`3.10.1.25 7->18 (temperature frame every 18th, 1.01 s)`, host/shared `patchNames`): data',
+  },
   {
     pattern: /\b\d+(?:\.\d+){2,3}\b(?: \d+->\d+)?/g,
     why: 'patch names (`3.8.1.24 8->32`, host/shared `patchNames`): data, the CLI prints them too',
@@ -424,7 +436,8 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
       'progress.readingBlock',
     ]);
     audit('after the read');
-    expect(element('#read-progress').textContent).toBe(pseudoText(en.commands['read.done']));
+    /* The mock board's firmware is not a known version: the line says so after the read's own sentence. */
+    expect(element('#read-progress').textContent).toBe(withPlain('read.done', 'read.plainUnknown'));
     await openTab('settings');
     expect(element('#settings-result').textContent).not.toBe('');
     audit('settings detected');
@@ -451,11 +464,12 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
         errors: [failed.text, settings.text],
         errorMessages: [failed, settings],
         variant: undefined,
+        plain: shared.RESULT_WORDS.plainFailed(),
       }),
     );
     await command('read');
     await idle();
-    expect(element('#read-progress').textContent).toBe(pseudoText(en.commands['read.partial']));
+    expect(element('#read-progress').textContent).toBe(withPlain('read.partial', 'read.plainFailed'));
     audit('partial read');
     expectNone();
   });

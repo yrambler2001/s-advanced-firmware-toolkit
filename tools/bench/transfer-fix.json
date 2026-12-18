@@ -1,0 +1,170 @@
+{
+ "source": "FW-V1 emu/data/custom_sensor_transfer_fix.json (branch fps-scan-ht201; docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 19), copied unchanged below 'source'",
+ "relocation_descriptor": {
+  "image_offset": "0x2bc",
+  "words": [
+   "0x10004490",
+   "0x10080628",
+   "0x847c"
+  ],
+  "note": "g_startup_data_table2 (image +0x2B0) entry 1, {load, run, length}; entry 0 at +0x2B0 is {0x10000000, 0x10000000, 0x404}. code_patch.py checks entry 1 before it writes."
+ },
+ "what": "The custom sensor transfer fix: code edits to the custom firmware decrypted image (51,712 B) on top of form D of custom_sensor-custom_firmware-to18 (emu/fps_patch.py TRANSFER_FIX; docs/FPS_SCAN_CUSTOM_SENSOR.md sec. 19). Emulator-verified only; not yet run on a camera.",
+ "relocation": {
+  "image_range": [
+   "0x4490",
+   "0xc90c"
+  ],
+  "runtime_delta": "0x1007c198",
+  "note": "The bootloader copies the image to 0x10000000; the startup code then copies image +0x4490..+0xC90C to 0x10080628 (g_startup_data_table2 at image +0x2B0: {0x10004490, 0x10080628, 0x847C}) and runs it there. All edits are in that range: to patch a running camera, write runtime_address (0x1008xxxx). Writing stored_sram_address (0x10000000 + offset) after reset changes nothing that runs; before the startup copy (halted at the reset vector) it is equivalent."
+ },
+ "apply_order": "any (the edits do not overlap each other or form D); for a live RAM write, halt the core first",
+ "stock_sha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
+ "form_d_sha256": "aaff898c5ba7e05d05ef8abd1c754d443cffc9169fc565b9284dd1fa8b6e5cba",
+ "form_d_plus_fix_sha256": "c7fa96849ed3998b8a42205c69ffd964f0bc5200ac46049f61944369f1d6be9e",
+ "stock_plus_fix_sha256": "32fd3f0349ea5d963ab8ca00d30cbfe990839e1978d9610151ce4e352f15b5b1",
+ "form_d_edits_image_range": [
+  "0x1b26",
+  "0x1bda"
+ ],
+ "edits": [
+  {
+   "image_offset": "0x4a7c",
+   "runtime_address": "0x10080c14",
+   "stored_sram_address": "0x10004a7c",
+   "length": 20,
+   "stock_hex": "b5f5827f08bf084a237602bf136803f1ff331360",
+   "patched_hex": "2376094ab5f5827f08bf1368013b28bf136000bf",
+   "purpose": "usb_ep_complete_td: the last chunk's --latch stops at 0 (a frame armed ahead of its credit cannot wrap the latch)",
+   "disassembly_stock": [
+    "10080c14: cmp.w r5, #260",
+    "10080c18: it eq",
+    "10080c1a: ldreq r2, [pc, #32]",
+    "10080c1c: strb r3, [r4, #24]",
+    "10080c1e: ittt eq",
+    "10080c20: ldreq r3, [r2, #0]",
+    "10080c22: addeq.w r3, r3, #4294967295",
+    "10080c26: streq r3, [r2, #0]"
+   ],
+   "disassembly_patched": [
+    "10080c14: strb r3, [r4, #24]",
+    "10080c16: ldr r2, [pc, #36]",
+    "10080c18: cmp.w r5, #260",
+    "10080c1c: it eq",
+    "10080c1e: ldreq r3, [r2, #0]",
+    "10080c20: subs r3, #1",
+    "10080c22: it cs",
+    "10080c24: strcs r3, [r2, #0]",
+    "10080c26: nop"
+   ]
+  },
+  {
+   "image_offset": "0x50c4",
+   "runtime_address": "0x1008125c",
+   "stored_sram_address": "0x100050c4",
+   "length": 2,
+   "stock_hex": "68b9",
+   "patched_hex": "00bf",
+   "purpose": "sensor_capture_worker arm gate: no usb_ep_has_flag test (arm on publish bit + latch, as 4.18.2.0-FF)",
+   "disassembly_stock": [
+    "1008125c: cbnz r0, 0x1008127a"
+   ],
+   "disassembly_patched": [
+    "1008125c: nop"
+   ]
+  },
+  {
+   "image_offset": "0x7612",
+   "runtime_address": "0x100837aa",
+   "stored_sram_address": "0x10007612",
+   "length": 2,
+   "stock_hex": "3cd1",
+   "patched_hex": "3ed1",
+   "purpose": "cmd_ImageData: the bad-argument exit re-aimed at the moved mov.w r0,#0x20000",
+   "disassembly_stock": [
+    "100837aa: bne.n 0x10083826"
+   ],
+   "disassembly_patched": [
+    "100837aa: bne.n 0x1008382a"
+   ]
+  },
+  {
+   "image_offset": "0x7656",
+   "runtime_address": "0x100837ee",
+   "stored_sram_address": "0x10007656",
+   "length": 2,
+   "stock_hex": "18e0",
+   "patched_hex": "19e0",
+   "purpose": "cmd_ImageData: the mode-7 exit re-aimed at the moved movs r0,#0",
+   "disassembly_stock": [
+    "100837ee: b.n 0x10083822"
+   ],
+   "disassembly_patched": [
+    "100837ee: b.n 0x10083824"
+   ]
+  },
+  {
+   "image_offset": "0x7660",
+   "runtime_address": "0x100837f8",
+   "stored_sram_address": "0x10007660",
+   "length": 56,
+   "stock_hex": "83b1154a002313702360104b0121186800f0d8fc114a13680133136002f00dfe0f4b1860236801332360002001e04ff4003004b010bd00bf",
+   "patched_hex": "012b10d9144a0023137023600f4b0121186800f0d7fc114a13680133136002f00cfe0f4b1860236801332360002004b010bd4ff40030fae7",
+   "purpose": "cmd_ImageData: a credit at latch 1 counts to 2 (no cancel); only latch >= 2 cancels; tail re-laid",
+   "disassembly_stock": [
+    "100837f8: cbz r3, 0x1008381c",
+    "100837fa: ldr r2, [pc, #84]",
+    "100837fc: movs r3, #0",
+    "100837fe: strb r3, [r2, #0]",
+    "10083800: str r3, [r4, #0]",
+    "10083802: ldr r3, [pc, #64]",
+    "10083804: movs r1, #1",
+    "10083806: ldr r0, [r3, #0]",
+    "10083808: bl 0x100841bc",
+    "1008380c: ldr r2, [pc, #68]",
+    "1008380e: ldr r3, [r2, #0]",
+    "10083810: adds r3, #1",
+    "10083812: str r3, [r2, #0]",
+    "10083814: bl 0x10086432",
+    "10083818: ldr r3, [pc, #60]",
+    "1008381a: str r0, [r3, #0]",
+    "1008381c: ldr r3, [r4, #0]",
+    "1008381e: adds r3, #1",
+    "10083820: str r3, [r4, #0]",
+    "10083822: movs r0, #0",
+    "10083824: b.n 0x1008382a",
+    "10083826: mov.w r0, #131072",
+    "1008382a: add sp, #16",
+    "1008382c: pop {r4, pc}",
+    "1008382e: nop"
+   ],
+   "disassembly_patched": [
+    "100837f8: cmp r3, #1",
+    "100837fa: bls.n 0x1008381e",
+    "100837fc: ldr r2, [pc, #80]",
+    "100837fe: movs r3, #0",
+    "10083800: strb r3, [r2, #0]",
+    "10083802: str r3, [r4, #0]",
+    "10083804: ldr r3, [pc, #60]",
+    "10083806: movs r1, #1",
+    "10083808: ldr r0, [r3, #0]",
+    "1008380a: bl 0x100841bc",
+    "1008380e: ldr r2, [pc, #68]",
+    "10083810: ldr r3, [r2, #0]",
+    "10083812: adds r3, #1",
+    "10083814: str r3, [r2, #0]",
+    "10083816: bl 0x10086432",
+    "1008381a: ldr r3, [pc, #60]",
+    "1008381c: str r0, [r3, #0]",
+    "1008381e: ldr r3, [r4, #0]",
+    "10083820: adds r3, #1",
+    "10083822: str r3, [r4, #0]",
+    "10083824: movs r0, #0",
+    "10083826: add sp, #16",
+    "10083828: pop {r4, pc}",
+    "1008382a: mov.w r0, #131072",
+    "1008382e: b.n 0x10083826"
+   ]
+  }
+ ]
+}

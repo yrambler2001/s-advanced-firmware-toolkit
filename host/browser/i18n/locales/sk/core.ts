@@ -181,4 +181,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Nastavenia: {error}',
+  'read.plainAdded': 'Obrazy pre bežný LPC4330 s firmvérom {version} boli pridané (plain-lpc4330/ v ZIP).',
+  'read.plainUnknown': 'Žiadne obrazy pre bežný LPC4330: neznámy firmvér.',
+  'read.plainFailed': 'Obrazy pre bežný LPC4330 neboli vytvorené. Pozrite notes.txt v ZIP.',
 } as const satisfies Translation<'core', 'sk'>;

@@ -165,6 +165,9 @@ const RESULT_SAMPLES: Record<keyof typeof RESULT_WORDS, () => CoreMessage[]> = {
     RESULT_WORDS.readSettingsFailed(new DeviceError(ERROR_WORDS.settingsEmpty())),
     RESULT_WORDS.readSettingsFailed(plain),
   ],
+  plainAdded: () => [RESULT_WORDS.plainAdded('3.10.1.25')],
+  plainUnknown: () => [RESULT_WORDS.plainUnknown()],
+  plainFailed: () => [RESULT_WORDS.plainFailed()],
 };
 
 /** The errors a real call throws, caught: the sentence the page gets from `errorCoreMessage`. */

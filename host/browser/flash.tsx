@@ -95,6 +95,8 @@ export function Flash({ model }: ConsoleProps) {
     </div>;
 }
 
+const seconds = (value: number) => value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
 export function Patch({ model }: ConsoleProps) {
     const { tab, disabled, activity, device, match, showMatch, run, ask, backup } = model;
     const { t, rich } = useT();
@@ -104,12 +106,17 @@ export function Patch({ model }: ConsoleProps) {
         : match.id ? t(match.patched ? "patch:result.patched" : "patch:result.stock", { patch: patchNames[match.id] })
         : t("patch:result.unknown");
 
+    // a stock image another patch also starts from (patch-map "2" and "3") can take either patch
+    function rowMatches(id: string) {
+        return !!match && (id === match.id || (match.patched === false && patchMap[id].stockSha256 === match.digest));
+    }
+
     function identify() {
         run("Checking firmware", async active => showMatch(await active.identifyFirmware(patchMap)));
     }
 
     function change(id: string, unpatch: boolean) {
-        if (!device || match?.id !== id || match.patched !== unpatch) return;
+        if (!device || !rowMatches(id) || match?.patched !== unpatch) return;
         run("Checking firmware", async active => {
             const result = await active.changeFirmwarePatch(patchMap, id, unpatch, ({ addr, crc }) =>
                 unpatch
@@ -127,12 +134,17 @@ export function Patch({ model }: ConsoleProps) {
         <button id="identify-firmware" disabled={disabled} onClick={identify}><Icon name="info" />{t("common:identify")}</button>
         <small id="patch-result" role="status">{result}</small>
         {Object.entries(patchMap).map(([id, patch]) => {
-            const matches = id === match?.id;
+            const matches = rowMatches(id);
             const detail = !match ? t("patch:row.size", { size: patch.length.toLocaleString() })
                 : !matches ? t("patch:row.noMatch") : match.patched ? t("patch:row.patched") : t("patch:row.stock");
             const locked = disabled || !device || !matches;
             return <div className="patch-row" key={id} data-patch={id} role="group" aria-labelledby={"patch-name-" + id}>
-                <div><b id={"patch-name-" + id}>{patchNames[id]}</b><small>{detail}</small></div>
+                <div><b id={"patch-name-" + id}>{patchNames[id]}</b><small>{detail}</small>
+                    {patch.temperatureFrameEvery && patch.temperatureFrameSeconds && patch.stockTemperatureFrameEvery &&
+                        patch.stockTemperatureFrameSeconds ? <small className="patch-temperature">{t("patch:row.temperature", {
+                            every: patch.temperatureFrameEvery, seconds: seconds(patch.temperatureFrameSeconds),
+                            stockEvery: patch.stockTemperatureFrameEvery, stockSeconds: seconds(patch.stockTemperatureFrameSeconds),
+                        })}</small> : null}</div>
                 <button data-action="patch" disabled={locked || match?.patched !== false} onClick={() => change(id, false)}>{t("patch:patch.button")}</button>
                 <button data-action="unpatch" disabled={locked || match?.patched !== true} onClick={() => change(id, true)}>{t("patch:unpatch.button")}</button>
             </div>;

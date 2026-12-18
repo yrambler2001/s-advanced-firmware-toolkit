@@ -181,4 +181,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Sätted: {error}',
+  'read.plainAdded': 'Tavalise LPC4330 kujutised püsivarale {version} on lisatud (ZIP-failis plain-lpc4330/).',
+  'read.plainUnknown': 'Tavalise LPC4330 kujutisi pole: tundmatu püsivara.',
+  'read.plainFailed': 'Tavalise LPC4330 kujutisi ei loodud. Vaadake ZIP-failis notes.txt.',
 } as const satisfies Translation<'core', 'et'>;

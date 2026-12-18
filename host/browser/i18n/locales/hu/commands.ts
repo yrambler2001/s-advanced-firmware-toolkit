@@ -61,6 +61,7 @@ export default {
    * A notice. `{errors}` is a list of reasons, already in your language (separated with "; " through `common:list.semicolon`): put the colon where your language wants it.
    */
   'read.partialNotice': 'Részleges ZIP: {errors}',
+  'read.withPlain': '{result} {plain}',
 
   /**
    * A notice when Reset or Boot firmware is asked in the console with nothing connected. "the app" is the device's app (cafe:4111), the same word as in the guide.

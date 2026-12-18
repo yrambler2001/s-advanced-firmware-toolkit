@@ -182,4 +182,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Налаштування: {error}',
+  'read.plainAdded': 'Додано образи для звичайного LPC4330 з прошивкою {version} (plain-lpc4330/ у ZIP-файлі).',
+  'read.plainUnknown': 'Образів для звичайного LPC4330 немає: невідома прошивка.',
+  'read.plainFailed': 'Образи для звичайного LPC4330 не створено. Див. notes.txt у ZIP-файлі.',
 } as const satisfies Translation<'core', 'uk'>;

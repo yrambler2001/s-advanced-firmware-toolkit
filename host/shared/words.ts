@@ -160,4 +160,9 @@ export const RESULT_WORDS = {
         const reason = errorParam(error);
         return coreMessage("read.settingsFailed", { error: reason }, `Settings: ${paramText(reason)}`);
     },
+    /** The quick read's plain-LPC4330 images (host/shared/plain4330.ts): added, skipped or not built. */
+    plainAdded: (version: string) => coreMessage("read.plainAdded", { version },
+        `Plain-LPC4330 images for firmware ${version} added (plain-lpc4330/ in the ZIP).`),
+    plainUnknown: () => coreMessage("read.plainUnknown", {}, "No plain-LPC4330 images: unknown firmware."),
+    plainFailed: () => coreMessage("read.plainFailed", {}, "Plain-LPC4330 images not built. See notes.txt in the ZIP."),
 };

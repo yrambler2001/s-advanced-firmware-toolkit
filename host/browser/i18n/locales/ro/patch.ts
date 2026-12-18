@@ -35,6 +35,8 @@ export default {
   'row.patched': 'Cu patch',
   /** A patch row's state: the installed firmware is the original. A label (an adjective). */
   'row.stock': 'Original',
+  /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
+  'row.temperature': '1 cadru din {every} (la fiecare {seconds} s) este folosit pentru măsurarea temperaturii și nu este afișat, deoarece folosește alte setări de calibrare; firmware original: 1 din {stockEvery} ({stockSeconds} s).',
   /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
   'patch.button': 'Aplicare',
   /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */

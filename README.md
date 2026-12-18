@@ -95,8 +95,8 @@ writes without prompting.
    ```sh
    npm run --silent app -- --output-dir output read
    ```
-5. Identify the installed firmware and apply the matching patch
-   (`1` = `3.8.1.24 8->32`, `2` = `3.10.1.25 9->18`):
+5. Identify the installed firmware and apply the matching patch (see the
+   patch table below):
    ```sh
    npm run --silent app -- patch list
    npm run --silent app -- patch identify
@@ -104,6 +104,32 @@ writes without prompting.
    # or, to restore the stock firmware:
    npm run --silent app -- patch revert 1 --yes
    ```
+
+## Patches
+
+**Patch → Identify** in the console (`npm run --silent app -- patch identify`
+in the CLI) checks the firmware against the
+[patch map](host/shared/patch-map.json) by its decoded SHA-256. Stock
+firmware can be patched and patched firmware reverted; any other build reads
+as unknown firmware and is left alone.
+
+| Patch | Firmware | Change |
+| --- | --- | --- |
+| 1 | 3.8.1.24 (Seek Scan, Mosaic) | 8 -> 32 fps |
+| 2 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 9th capture (0.5 s) |
+| 3 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 18th capture (1 s) |
+
+3.10.1.25 measures temperature on frames of its own, taken with other
+calibration settings and not shown on screen. Stock firmware sends one every
+8th capture (0.57 s), between two pictures. Patches 2 and 3 send every
+capture, so the temperature frame takes a picture's place. Details are in the
+[CLI and browser guide](docs/tools.md).
+
+For these versions, **Read** also builds 4 MB flash images for the same board
+after its LPC43S30 is replaced by a plain LPC4330 (no AES): stock and each
+patch, in the ZIP's `plain-lpc4330/` folder. A plain LPC4330 on these boards
+boots only with its boot pins strapped for SPIFI or SPIFI burned into OTP:
+see [Plain-LPC4330 images](docs/tools.md#plain-lpc4330-images).
 
 ## Build firmware
 

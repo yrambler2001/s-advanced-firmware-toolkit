@@ -177,4 +177,10 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Settings: {error}',
+  /** After a quick read, when the firmware is a known version: plain-LPC4330 images (4 MB, for a board whose LPC43S30 was replaced by a plain LPC4330) are in the ZIP's plain-lpc4330/ folder. `{version}` is a firmware version (3.10.1.25); keep plain-lpc4330/. */
+  'read.plainAdded': 'Plain-LPC4330 images for firmware {version} added (plain-lpc4330/ in the ZIP).',
+  /** After a quick read, when the firmware is not a version the console can build plain-LPC4330 images for: the ZIP has none (the read itself is fine). */
+  'read.plainUnknown': 'No plain-LPC4330 images: unknown firmware.',
+  /** After a quick read, when building the plain-LPC4330 images failed (the read itself is fine). "notes.txt" is the file name in the ZIP: keep it. */
+  'read.plainFailed': 'Plain-LPC4330 images not built. See notes.txt in the ZIP.',
 } as const satisfies NamespaceMessages;

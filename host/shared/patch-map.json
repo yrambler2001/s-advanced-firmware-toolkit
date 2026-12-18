@@ -7,54 +7,192 @@
       {
         "offset": "0x88C2",
         "before": "04",
-        "after": "01"
+        "after": "01",
+        "comment": "steady page 13 substep count 4 -> 1: one capture per pass instead of four (8 -> 32 Hz)"
       },
       {
         "offset": "0x88C6",
         "before": "23050001230600012306000120280301",
-        "after": "23210301000000000000000000000000"
+        "after": "23210301000000000000000000000000",
+        "comment": "page 13 seed/accumulate/accumulate/mean4 -> one copy with the push bit: every capture is published, no 4-frame mean"
       },
       {
         "offset": "0x1B1A",
         "before": "c0b1",
-        "after": "18e0"
+        "after": "18e0",
+        "comment": "no-skip branch, DMA ISR header stage: cbz -> b.n, a field is not skipped while the IN queue holds the previous frame's last chunk"
       }
     ]
   },
   "2": {
     "length": 51712,
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
-    "patchedSha256": "77016921203d45e5c01e987790453759f278f7f9750d853cf5e850513c19518e",
+    "patchedSha256": "d28dfb86c5232c224103c974871ecac82958f3cbc722528ca00516904c31e592",
+    "temperatureFrameEvery": 9,
+    "temperatureFrameSeconds": 0.5,
+    "stockTemperatureFrameEvery": 8,
+    "stockTemperatureFrameSeconds": 0.57,
     "edits": [
       {
-        "offset": "0x1B5C",
-        "before": "02",
-        "after": "01"
+        "offset": "0x1B26",
+        "before": "01",
+        "after": "02",
+        "comment": "form D9, row 21 count 1 -> 2: two picture captures per pass"
+      },
+      {
+        "offset": "0x1B2F",
+        "before": "000000",
+        "after": "100301",
+        "comment": "form D9, row 21 steps: one more picture step (10 03 01) after the stock one"
       },
       {
         "offset": "0x1B62",
-        "before": "000001100301",
-        "after": "100301000000"
+        "before": "000001",
+        "after": "100301",
+        "comment": "form D9, row 22 steps: the no-op capture publishes (count stays 2): two pictures per pass"
+      },
+      {
+        "offset": "0x1B98",
+        "before": "000001",
+        "after": "100301",
+        "comment": "form D9, row 23 steps: the no-op capture publishes (count stays 2): two pictures per pass"
+      },
+      {
+        "offset": "0x1BCE",
+        "before": "000001",
+        "after": "100301",
+        "comment": "form D9, row 24 steps: the no-op capture publishes (count stays 2): 8 pictures in 9 captures"
+      },
+      {
+        "offset": "0x4A7C",
+        "before": "b5f5827f08bf084a237602bf136803f1ff331360",
+        "after": "2376094ab5f5827f08bf1368013b28bf136000bf",
+        "comment": "transfer fix, usb_ep_complete_td: the last chunk's latch decrement stops at 0 instead of wrapping"
+      },
+      {
+        "offset": "0x50C4",
+        "before": "68b9",
+        "after": "00bf",
+        "comment": "transfer fix, sensor_capture_worker: no IN-queue-busy test, arm on publish bit + latch as 4.18.2.0-FF"
+      },
+      {
+        "offset": "0x7612",
+        "before": "3cd1",
+        "after": "3ed1",
+        "comment": "transfer fix, cmd_ImageData: bad-argument exit re-aimed at the moved mov.w r0,#0x20000 (goes with the re-laid tail)"
+      },
+      {
+        "offset": "0x7656",
+        "before": "18e0",
+        "after": "19e0",
+        "comment": "transfer fix, cmd_ImageData: mode-7 exit re-aimed at the moved movs r0,#0 (goes with the re-laid tail)"
+      },
+      {
+        "offset": "0x7660",
+        "before": "83b1154a002313702360104b0121186800f0d8fc114a13680133136002f00dfe0f4b1860236801332360002001e04ff4003004b010bd00bf",
+        "after": "012b10d9144a0023137023600f4b0121186800f0d7fc114a13680133136002f00cfe0f4b1860236801332360002004b010bd4ff40030fae7",
+        "comment": "transfer fix, cmd_ImageData: a credit at latch 1 counts to 2 instead of cancelling; only latch >= 2 cancels; tail re-laid"
+      },
+      {
+        "offset": "0x865E",
+        "before": "4c",
+        "after": "04",
+        "comment": "load_settings: movs r2,#76 -> #4, settings +0x18 on both pages: 4 blank rows, capture 71.7 -> 56.4 ms"
+      }
+    ]
+  },
+  "3": {
+    "length": 51712,
+    "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
+    "patchedSha256": "9055c1569a41602b7e66817b2452d0cd5d7ca6992c792acf626f65a8d902c66d",
+    "temperatureFrameEvery": 18,
+    "temperatureFrameSeconds": 1,
+    "stockTemperatureFrameEvery": 8,
+    "stockTemperatureFrameSeconds": 0.57,
+    "edits": [
+      {
+        "offset": "0x1B26",
+        "before": "01",
+        "after": "05",
+        "comment": "form D18, row 21 count 1 -> 5: five picture captures per pass (the one row of 5; the others hold 4)"
+      },
+      {
+        "offset": "0x1B2F",
+        "before": "000000000000000000000000",
+        "after": "100301100301100301100301",
+        "comment": "form D18, row 21 steps: four more picture steps (10 03 01) after the stock one"
+      },
+      {
+        "offset": "0x1B5C",
+        "before": "02",
+        "after": "04",
+        "comment": "form D18, row 22 count 2 -> 4: four picture captures per pass"
+      },
+      {
+        "offset": "0x1B62",
+        "before": "000001100301000000000000",
+        "after": "100301100301100301100301",
+        "comment": "form D18, row 22 steps: the no-op capture publishes, plus two more picture steps"
       },
       {
         "offset": "0x1B92",
         "before": "02",
-        "after": "01"
+        "after": "04",
+        "comment": "form D18, row 23 count 2 -> 4: four picture captures per pass"
       },
       {
         "offset": "0x1B98",
-        "before": "000001100301",
-        "after": "100301000000"
+        "before": "000001100301000000000000",
+        "after": "100301100301100301100301",
+        "comment": "form D18, row 23 steps: the no-op capture publishes, plus two more picture steps"
       },
       {
         "offset": "0x1BC8",
         "before": "02",
-        "after": "01"
+        "after": "04",
+        "comment": "form D18, row 24 count 2 -> 4: four picture captures per pass"
       },
       {
         "offset": "0x1BCE",
-        "before": "000001100301",
-        "after": "100301000000"
+        "before": "000001100301000000000000",
+        "after": "100301100301100301100301",
+        "comment": "form D18, row 24 steps: the no-op capture publishes, plus two more picture steps (17 pictures in 18 captures)"
+      },
+      {
+        "offset": "0x4A7C",
+        "before": "b5f5827f08bf084a237602bf136803f1ff331360",
+        "after": "2376094ab5f5827f08bf1368013b28bf136000bf",
+        "comment": "transfer fix, usb_ep_complete_td: the last chunk's latch decrement stops at 0 instead of wrapping"
+      },
+      {
+        "offset": "0x50C4",
+        "before": "68b9",
+        "after": "00bf",
+        "comment": "transfer fix, sensor_capture_worker: no IN-queue-busy test, arm on publish bit + latch as 4.18.2.0-FF"
+      },
+      {
+        "offset": "0x7612",
+        "before": "3cd1",
+        "after": "3ed1",
+        "comment": "transfer fix, cmd_ImageData: bad-argument exit re-aimed at the moved mov.w r0,#0x20000 (goes with the re-laid tail)"
+      },
+      {
+        "offset": "0x7656",
+        "before": "18e0",
+        "after": "19e0",
+        "comment": "transfer fix, cmd_ImageData: mode-7 exit re-aimed at the moved movs r0,#0 (goes with the re-laid tail)"
+      },
+      {
+        "offset": "0x7660",
+        "before": "83b1154a002313702360104b0121186800f0d8fc114a13680133136002f00dfe0f4b1860236801332360002001e04ff4003004b010bd00bf",
+        "after": "012b10d9144a0023137023600f4b0121186800f0d7fc114a13680133136002f00cfe0f4b1860236801332360002004b010bd4ff40030fae7",
+        "comment": "transfer fix, cmd_ImageData: a credit at latch 1 counts to 2 instead of cancelling; only latch >= 2 cancels; tail re-laid"
+      },
+      {
+        "offset": "0x865E",
+        "before": "4c",
+        "after": "04",
+        "comment": "load_settings: movs r2,#76 -> #4, settings +0x18 on both pages: 4 blank rows, capture 71.7 -> 56.4 ms"
       }
     ]
   }

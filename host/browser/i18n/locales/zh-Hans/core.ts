@@ -173,4 +173,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}：{error}',
   'read.settingsFailed': '设置：{error}',
+  'read.plainAdded': '已添加适用于固件 {version} 的普通 LPC4330 镜像（ZIP 中的 plain-lpc4330/）。',
+  'read.plainUnknown': '没有普通 LPC4330 镜像：固件未知。',
+  'read.plainFailed': '未生成普通 LPC4330 镜像，详见 ZIP 中的 notes.txt。',
 } as const satisfies Translation<'core', 'zh-Hans'>;

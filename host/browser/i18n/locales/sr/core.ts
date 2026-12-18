@@ -183,4 +183,7 @@ export default {
   /** `{target}` is the label form ("Firmware 1", "Main bootloader"); `{error}` the reason the decode failed. */
   'read.failed': '{target}: {error}',
   'read.settingsFailed': 'Podešavanja: {error}',
+  'read.plainAdded': 'Dodate su slike za običan LPC4330 sa firmverom {version} (plain-lpc4330/ u ZIP-u).',
+  'read.plainUnknown': 'Nema slika za običan LPC4330: nepoznat firmver.',
+  'read.plainFailed': 'Slike za običan LPC4330 nisu napravljene. Pogledajte notes.txt u ZIP-u.',
 } as const satisfies Translation<'core', 'sr'>;

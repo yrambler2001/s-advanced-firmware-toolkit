@@ -5,6 +5,7 @@ import type { BinaryFile, Bytes, Confirm, Progress, SaveBackup } from "./files.t
 import { flashAddress, type BlockWrite, type BootloaderBackup, type FlashLayout, type FlashWrite } from "./flash.ts";
 import { imageBlock, imageTargets, trailerOffset, type ImageFormat, type ImageWrite, type SettingsVariant } from "./images.ts";
 import { editFirmware, firmwareDigest, type FirmwareIdentification, type PatchMap } from "./patches.ts";
+import { buildPlainImages, plainNotes, type PlainBuilder } from "./plain4330.ts";
 import { UsbSession } from "./session.ts";
 import { ERROR_WORDS, PROGRESS_WORDS, RESULT_WORDS } from "./words.ts";
 import type { CoreMessage, TargetId } from "./message.ts";
@@ -204,13 +205,15 @@ export class App11 extends UsbSession {
         ];
     }
 
-    async identifyFirmware(patches: PatchMap): Promise<FirmwareIdentification> {
+    // Several patches may share one stock image (patch-map "2" and "3"): `prefer` picks that id when it matches too.
+    async identifyFirmware(patches: PatchMap, prefer?: string): Promise<FirmwareIdentification> {
         const { addr, magic } = imageTargets.firmware;
         const block = await this.readFlashBlock(addr);
         const data = await this.download("dump-firmware");
         const digest = await firmwareDigest(data);
-        const match = Object.entries(patches).find(([, patch]) => patch.length === data.length &&
+        const matches = Object.entries(patches).filter(([, patch]) => patch.length === data.length &&
             (patch.stockSha256 === digest || patch.patchedSha256 === digest));
+        const match = matches.find(([id]) => id === prefer) ?? matches[0];
         if (!match) return { digest, length: data.length };
 
         const [id, patch] = match;
@@ -226,7 +229,7 @@ export class App11 extends UsbSession {
     }
 
     async changeFirmwarePatch(patches: PatchMap, id: string, unpatch: boolean, confirm: Confirm<ImageWrite>, saveBackup: SaveBackup) {
-        const current = await this.identifyFirmware(patches);
+        const current = await this.identifyFirmware(patches, id);
         if (!current.id || current.id !== id || current.patched !== unpatch) {
             throw new DeviceError(ERROR_WORDS.patchChanged());
         }
@@ -254,7 +257,7 @@ export class App11 extends UsbSession {
             }
         });
         if (!approved) return null;
-        const result = await this.identifyFirmware(patches);
+        const result = await this.identifyFirmware(patches, id);
         if (result.digest !== expected || result.block?.some((byte, index) => byte !== block[index])) {
             throw new DeviceError(ERROR_WORDS.patchVerifyFailed(addr));
         }
@@ -279,7 +282,8 @@ export class App11 extends UsbSession {
         return erased(second) ? "2" : "1";
     }
 
-    async readSnapshot(progress: Progress = () => {}) {
+    // `plain` builds the plain-LPC4330 images (host/shared/plain4330.ts); tests pass their own.
+    async readSnapshot(progress: Progress = () => {}, plain: PlainBuilder = buildPlainImages) {
         const flash = await this.readFlash(progress);
         const files: BinaryFile[] = [["flash.bin", flash]];
         const errors: string[] = [];
@@ -306,8 +310,31 @@ export class App11 extends UsbSession {
                 errorMessages.push(failed);
             }
         }
+        const plainMessage = await this.#plainImages(files, flash, variant, plain);
         if (errors.length) files.push(["errors.txt", this.encoder.encode(errors.join("\n") + "\n")]);
-        return { files, errors, errorMessages, variant };
+        return { files, errors, errorMessages, variant, plain: plainMessage };
+    }
+
+    // Known firmware adds plain-lpc4330/; unknown firmware adds nothing. A failure never fails the read: notes.txt says why.
+    async #plainImages(files: BinaryFile[], flash: Bytes, variant: SettingsVariant | undefined, plain: PlainBuilder) {
+        const file = (name: string) => files.find(([filename]) => filename === name)?.[1];
+        let reason;
+        try {
+            const result = await plain({
+                flash, firmware: file("firmware.bin"), variant,
+                settings: variant && file(`settings-${variant}-decoded.bin`),
+            });
+            if (result.status === "unknown") return RESULT_WORDS.plainUnknown();
+            if (result.status === "built") {
+                files.push(...result.files);
+                return RESULT_WORDS.plainAdded(result.version);
+            }
+            reason = `firmware ${result.version}: ${result.reason}`;
+        } catch (error) {
+            reason = errorMessage(error);
+        }
+        files.push([plainNotes, this.encoder.encode(`Plain-LPC4330 images were not built: ${reason}\n`)]);
+        return RESULT_WORDS.plainFailed();
     }
 
     settingsSize(variant: string) {

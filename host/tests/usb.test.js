@@ -180,8 +180,11 @@ function patchFixture(id) {
     return { stock, patched, patches: { ...patchMap, [id]: entry } };
 }
 
-test("both patch rows identify and reverse exact images, preserving all bytes after the container", async () => {
-    assert.deepEqual(Object.keys(patchMap), ["1", "2"]);
+test("every patch row identifies and reverses exact images, preserving all bytes after the container", async () => {
+    assert.deepEqual(Object.keys(patchMap), ["1", "2", "3"]);
+    for (const { edits } of Object.values(patchMap)) {
+        for (const edit of edits) assert.match(edit.comment, /^[^\n]{10,140}$/, edit.offset);
+    }
     for (const id of Object.keys(patchMap)) {
         const { stock, patched, patches } = patchFixture(id);
         for (const unpatch of [false, true]) {
@@ -214,6 +217,22 @@ test("both patch rows identify and reverse exact images, preserving all bytes af
             await device.close();
         }
     }
+});
+
+test("patches that share a stock image: identify names the first, a change to another picks that one", async () => {
+    assert.equal(patchMap["2"].stockSha256, patchMap["3"].stockSha256);
+    const { stock, patched, patches } = patchFixture("3");
+    patches["2"] = { ...patches["2"], length: patches["3"].length, stockSha256: stock.digest };
+    const crc = checksum(patched.raw);
+    const { device } = await session(...stock.read, ...stock.read, ...patched.encode,
+        layout, stock.crc, header(stock.raw), stock.raw, stock.crc,
+        bytes(`ready\r\nok: wrote 65536 bytes at 0x14030000, crc ${crc}\r\n`), patched.crc, ...patched.read);
+    assert.equal((await device.identifyFirmware(patches)).id, "2");
+    const result = await device.changeFirmwarePatch(patches, "3", false, () => true, () => {});
+    assert.equal(result.id, "3");
+    assert.equal(result.patched, true);
+    assert.equal(result.digest, patched.digest);
+    await device.close();
 });
 
 test("unknown hashes, fallback firmware and stale patch actions cannot authorize a write", async () => {
