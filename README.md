@@ -27,6 +27,106 @@ Browser walkthrough:
    matching firmware row (confirm the prompt). Click **Unpatch** to restore
    the stock firmware if needed.
 
+### Mosaic 3.8.1.24 8 → 32 fps on Android
+
+<details>
+<summary>Video: Mosaic 3.8.1.24, Android, 8 → 32 fps</summary>
+
+The video shows the connection, whole-flash backup and 32 fps patch.
+
+todo link
+
+<details>
+<summary>Timeline</summary>
+
+**Connecting**
+
+- 00:07 Click **USB Test** and pick the device
+- 00:07 The bootloader is flashed at `0x14340000`
+- 00:19 Click **Select device**
+- 00:19 The bootloader launcher is flashed at `0x143d0000`
+- 00:35 Click **Select device**
+- 00:35 The app is flashed at `0x143e0000`
+- 00:47 Click **Select device**
+- 00:47 The bootloader launcher starts
+- 01:01 Click **Connect device** and pick **LPC4330 bootloader by yrambler2001**
+- 01:03 Click **Start app** on the **Bootloader** tab
+- 01:10 Click **Connect device** and pick **LPC4330 app by yrambler2001**
+
+**Dumping**
+
+- 01:16 Click **Read** on the **Commands** tab
+
+**Patching**
+
+- 01:44 Click **Identify** on the **Patch** tab
+- 01:46 If your firmware is supported, click the enabled **Patch** button
+- 02:00 Unplug the camera and plug it back in
+- 02:00 32 fps: patched
+
+**Restoring**
+
+- Click **Identify** on the **Patch** tab
+- Click the enabled **Unpatch** button
+
+</details>
+
+</details>
+
+### Mosaic 3.10.1.25 7 → 18 fps on Windows
+
+<details>
+<summary>Video: Mosaic 3.10.1.25, Windows, 7 → 18 fps</summary>
+
+The video shows the connection, whole-flash backup and 18 fps patch.
+
+todo link
+
+<details>
+<summary>Timeline</summary>
+
+**Drivers**
+
+- 00:00 Open Zadig
+- 00:03 Check **Options → List All Devices**
+- 00:06 Uncheck **Options → Ignore Hubs or Composite Parents**
+- 00:08 Select the camera
+- 00:09 Click **Install Driver**
+
+**Connecting**
+
+- 01:02 Click **USB Test** and pick the device
+- 01:06 The bootloader is flashed at `0x14340000`
+- 01:10 Click **Select device**
+- 01:10 The bootloader launcher is flashed at `0x143d0000`
+- 01:19 Click **Select device**
+- 01:19 The app is flashed at `0x143e0000`
+- 01:27 Click **Select device**
+- 01:27 The bootloader launcher starts
+- 01:36 Click **Connect device** and pick **LPC4330 bootloader by yrambler2001**
+- 01:40 Click **Start app** on the **Bootloader** tab
+- 01:45 Click **Connect device** and pick **LPC4330 app by yrambler2001**
+
+**Dumping**
+
+- 01:50 Click **Read** on the **Commands** tab
+
+**Patching**
+
+- 02:15 Click **Identify** on the **Patch** tab
+- 02:20 If your firmware is supported, click the enabled **Patch** button
+- 02:29 Unplug the camera and plug it back in
+- 02:29 18 fps: patched
+
+**Restoring**
+
+- Click **Identify** on the **Patch** tab
+- Click the enabled **Unpatch** button
+
+</details>
+
+</details>
+
 ## Which devices
 
 <table>
