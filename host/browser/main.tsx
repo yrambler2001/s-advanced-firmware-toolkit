@@ -31,16 +31,28 @@ function Header({ model }: ConsoleProps) {
                 <LanguageSwitch />
             </div>
         </header>
-        <dialog ref={guide} id="instructions">
-            <h2>{t("app:guide.title")}</h2>
+        <dialog ref={guide} id="instructions" aria-labelledby="guide-title">
+            <h2 id="guide-title">{t("app:guide.title")}</h2>
+            <p>{t("app:guide.retry")}</p>
             <ol>
-              <li>{t("app:guide.step1")}</li>
-              <li>{rich("app:guide.step2")}</li>
-              <li>{rich("app:guide.step3", { params: { connect: t("app:connect.connect"), id: "cafe:4101", bootloaderTab: t("app:tab.bootloader") } })}</li>
-              <li>{rich("app:guide.step4", { params: { startApp: t("common:startApp"), connect: t("app:connect.connect"), id: "cafe:4111" } })}</li>
+              <li>{rich("app:guide.step1", { params: { test: t("app:usbTest.label"), select: t("app:usbTest.selectDevice") } })}</li>
+              <li>{rich("app:guide.step2", { params: { connect: t("app:connect.connect"), bootloader: t("app:tab.bootloader"), start: t("common:startApp") } })}</li>
+              <li>{rich("app:guide.step3", { params: { connect: t("app:connect.connect") } })}</li>
+              <li>{rich("app:guide.step4", { params: { read: t("commands:quick.read") } })}</li>
+              <li>{rich("app:guide.step5", { params: { tab: t("app:tab.patch"), identify: t("common:identify"), patch: t("patch:patch.button"), unpatch: t("patch:unpatch.button") } })}</li>
             </ol>
-            <p>{t("app:guide.backups")}</p>
-            <p>{t("app:guide.retries")}</p>
+            <section className="platform-notes" aria-labelledby="platform-title">
+              <h3 id="platform-title">{t("app:platform.title")}</h3>
+              <p>{t("app:platform.browser")}</p>
+              <h4>macOS</h4><p>{rich("app:platform.macos")}</p>
+              <h4>Windows</h4><p>{rich("app:platform.windows", { slots: { zadig: text => <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener noreferrer">{text}</a> } })}</p>
+              <p>{t("app:platform.windowsModes")}</p>
+              <h4>Linux</h4><p>{rich("app:platform.linux.access")}</p>
+              <pre><code>{'# /etc/udev/rules.d/70-seek-thermal.rules\nSUBSYSTEM=="usb", ATTR{idVendor}=="289d", MODE="0666", TAG+="uaccess"\nSUBSYSTEM=="usb", ATTR{idVendor}=="cafe", ATTR{idProduct}=="4101", MODE="0666", TAG+="uaccess"\nSUBSYSTEM=="usb", ATTR{idVendor}=="cafe", ATTR{idProduct}=="4111", MODE="0666", TAG+="uaccess"\n\nsudo udevadm control --reload-rules && sudo udevadm trigger'}</code></pre>
+              <p>{rich("app:platform.linux.sandbox")}</p>
+              <h4>Android</h4><p>{rich("app:platform.android")}</p>
+              <h4>{t("app:platform.ios.name")}</h4><p>{t("app:platform.ios")}</p>
+            </section>
             <form method="dialog"><button className="primary">{t("app:guide.close")}</button></form>
         </dialog>
         <div className="wrap">

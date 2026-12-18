@@ -31,41 +31,25 @@ export default {
    */
   'header.guide': 'Juhend',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Ühendusjuhend',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Kasutage USB bulk-alglaadurit 0.4 ja rakendust 0.5 või uuemat. Kujutiste ja sätete edastus nõuab uut CRC32-vormingut. Vanemaid USB-jadaseadmeid valijas ei kuvata.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Sulgege teised USB-kliendid. Kasutage lauaarvutis brauserit Chrome või Edge (**WebUSB**) või Androidis brauserit Chrome HTTPS-i kaudu.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Vajutage **{connect}** ja valige plaat. Pärast lähtestamist ilmub see USB-alglaadurina (`{id}`). Konsool kontrollib versiooni ja avab automaatselt vahekaardi **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Kui alglaadur on ühendatud, vajutage **{startApp}** ja kinnitage. Oodake, kuni USB ühendub uuesti, seejärel vajutage **{connect}** ja valige rakendus (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Lugemise, kodeerimise ja varundamise failid laaditakse automaatselt alla. Enne jätkamist kontrollige, kas iga varukoopia on salvestatud. Toorploki kirjutamine laadib enne programmeerimist alla ka eelmise ploki.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'Lugemist ja kodeerimist proovitakse kuni kolm korda. Kui kirjutuskinnitus läheb kaduma, kontrollib konsool ploki CRC-d ega kirjuta seda uuesti. Kui plokki ei õnnestu kontrollida, kontrollige seda ise enne uue kirjutamise kinnitamist.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Selge',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows võib vajada WinUSB draiverit iga seadme režiimi jaoks: originaalkaamera, alglaadur (cafe:4101) ja rakendus (cafe:4111). Iga režiimi ilmumisel korrake Zadigi samme.",
+  "guide.title": "Ühendusjuhend",
+  "guide.retry": "Test võib ebaõnnestuda, kui seade kätlemise ajal lähtestub ja naaseb eelmisele püsivarale. Korduskatsed on automaatsed. Kui see ikka ebaõnnestub, korrake testi; ühendage seade uuesti või lülitage see sisse, kui seda enam loendis pole.",
+  "guide.step1": "Klõpsake nuppu {test} ja valige seade. Kui kuvatakse {select}, klõpsake seda ja valige seade pärast iga lähtestamist või uuesti proovimist uuesti.",
+  "guide.step2": "Klõpsake nuppu {connect} ja valige alglaadur (cafe:4101). Avage {bootloader}, klõpsake nuppu {start} ja kinnitage.",
+  "guide.step3": "Oodake, kuni USB naaseb, klõpsake nuppu {connect} ja valige rakendus (cafe:4111). JTAG/SWD on selles etapis lubatud.",
+  "guide.step4": "ZIP-hetketõmmise allalaadimiseks klõpsake nuppu {read}.",
+  "guide.step5": "Avage {tab}, klõpsake {identify}, seejärel klõpsake vastava püsivara real nuppu {patch} ja kinnitage. Varu püsivara taastamiseks klõpsake nuppu {unpatch}.",
+  "platform.browser": "Kaamera lugemiseks on vaja WebUSB-i toetatud brauseris. Sulgege teised USB-kliendid; korraga saab ühendada ainult üks.",
+  "platform.ios": "iPhone'i ja iPadi brauserid ei paku WebUSB-d, seega kasutage kaamera ühendamiseks toetatud lauaarvuti brauserit või Androidis Chrome'i.",
+  "guide.close": "Selge",
+  "platform.title": "Märkused platvormide kohta",
+  "platform.macos": "Töötab kohe Chrome'is, Edge'is või mis tahes Chromiumi brauseris. Draiverit ega administraatoriõigusi pole vaja. Sulgege esmalt kõik muud programmid, mis kaameraga juba suhtlevad — USB-liidest saab korraga hoida ainult üks protsess.",
+  "platform.linux.access": "Andke oma kasutajale seadmele juurdepääs, seejärel eemaldage seade ja ühendage uuesti:",
+  "platform.linux.sandbox": "Snapi ja Flatpaki Chromiumi järgud on toorestest USB-seadmetest sageli liivakastiga eraldatud; usaldusväärne on `.deb`- või `.rpm`-järk.",
+  "platform.windows": "Windowsis peab kaameraga olema seotud WinUSB-draiver, enne kui ükski brauser sellele ligi pääseb. Ühendage kaamera ja avage programm <zadig>Zadig</zadig>. Märkige *Options → List All Devices* ja eemaldage märge valikult *Options → Ignore Hubs or Composite Parents*. Valige teie kaamera enda kirje: see, mis lõpeb osaga **(Composite Parent)**, kui selline on, näiteks `PIR206 Thermal Camera (Composite Parent)`, muidu kirje, mis kannab teie kaamera nime, näiteks `CompactPRO FF`. Ärge valige kirjet, mis lõpeb osaga *(Interface N)*, näiteks `com.thermal.pir206.1 (Interface 1)`, ega kirjet `iAP Interface`. Valige **WinUSB** ja klõpsake **Replace Driver**, seejärel eemaldage kaamera, ühendage see uuesti ja laadige leht uuesti. Testitud WinUSB versioonidega 4.0.0 ja 6.1.7600. Et anda kaamera tagasi tootja tarkvarale, desinstallige see seadmehalduris valikuga *Kustuta draiver* ja ühendage siis uuesti.",
+  "platform.android": "Töötab Androidi Chrome'is USB-OTG-kaabliga, kui telefon suudab kaamerale toidet anda. Android annab USB-juurdepääsu oma loadialoogi kaudu. Allalaaditud fail jõuab kausta Allalaadimised nagu iga teine fail.",
+  "platform.ios.name": "iPhone ja iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -103,9 +87,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Paik',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Alglaadur(Dev)',
+  'tab.bootloader': 'Alglaadur',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

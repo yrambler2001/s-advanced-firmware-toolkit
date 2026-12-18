@@ -138,6 +138,12 @@ dialog::backdrop { background: #091d2666; }
 dialog h2 { font-size: 21px; }
 dialog form { margin-top: 22px; justify-content: end; }
 dialog li { margin-bottom: 8px; }
+#instructions { width: min(700px, 92%); max-height: 90vh; }
+.platform-notes { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 12px; }
+.platform-notes h3 { font-size: 17px; margin: 8px 0; }
+.platform-notes h4 { font-size: 15px; margin: 18px 0 4px; }
+.platform-notes p { margin: 6px 0; }
+.platform-notes pre { background: #f1f5f4; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
 ol { padding-left: 20px; }
 @media (max-width: 1000px) {
   nav svg { display: none; }

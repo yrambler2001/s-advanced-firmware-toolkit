@@ -31,41 +31,25 @@ export default {
    */
   'header.guide': 'Guia de conexão',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Guia de conexão',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Use o bootloader USB bulk 0.4 e a aplicação 0.5 ou posterior. As transferências de imagens e de definições exigem o novo formato CRC32. Os dispositivos série USB mais antigos não aparecem no seletor.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Feche os outros clientes USB. Use o **WebUSB** no Chrome ou no Edge num computador, ou o Chrome por HTTPS no Android.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Escolha **{connect}** e selecione a placa. Após um reinício, aparece como bootloader USB (`{id}`). A consola verifica a versão e abre automaticamente **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Se o bootloader estiver conectado, escolha **{startApp}** e confirme. Aguarde que o USB volte a conectar-se e use **{connect}** para selecionar a aplicação (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'As leituras, as codificações e as cópias de segurança transferem os ficheiros automaticamente. Confirme que cada cópia de segurança foi guardada antes de continuar. As escritas de blocos em bruto também transferem o bloco anterior antes de programar.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'As leituras e as codificações têm até três tentativas. Se se perder uma confirmação de escrita, a consola verifica o CRC do bloco em vez de escrever de novo. Se não conseguir verificar o bloco, verifique-o antes de confirmar outra escrita.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Entendido',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "O Windows pode precisar do driver WinUSB para cada modo de dispositivo: a câmera original, o bootloader (cafe:4101) e o aplicativo (cafe:4111). Repita as etapas do Zadig quando cada modo aparecer.",
+  "guide.title": "Guia de conexão",
+  "guide.retry": "O teste pode falhar quando o dispositivo for reinicializado durante o handshake e retornar ao firmware anterior. As novas tentativas são automáticas. Se ainda falhar, repita o teste; reconecte ou desligue e ligue o dispositivo se ele não estiver mais listado.",
+  "guide.step1": "Clique em {test} e escolha o dispositivo. Se {select} aparecer, clique nele e escolha o dispositivo novamente após cada redefinição ou nova tentativa.",
+  "guide.step2": "Clique em {connect} e selecione o bootloader (cafe:4101). Abra {bootloader}, clique em {start} e confirme.",
+  "guide.step3": "Aguarde o retorno do USB, clique em {connect} e selecione o aplicativo (cafe:4111). JTAG/SWD está habilitado nesta etapa.",
+  "guide.step4": "Clique em {read} para baixar o instantâneo ZIP.",
+  "guide.step5": "Abra {tab}, clique em {identify}, depois clique em {patch} na linha de firmware correspondente e confirme. Clique em {unpatch} para restaurar o firmware padrão.",
+  "platform.browser": "A leitura de uma câmera requer WebUSB em um navegador compatível. Feche outros clientes USB; apenas um pode se conectar por vez.",
+  "platform.ios": "Os navegadores no iPhone e iPad não fornecem WebUSB, portanto, use um navegador de desktop compatível ou o Chrome no Android para conectar uma câmera.",
+  "guide.close": "Entendido",
+  "platform.title": "Notas por plataforma",
+  "platform.macos": "Funciona de imediato no Chrome, no Edge ou em qualquer browser Chromium. Sem instalar controladores, sem direitos de administrador. Primeiro, feche qualquer outro programa que já esteja a comunicar com a câmara — só um processo de cada vez pode ocupar a interface USB.",
+  "platform.linux.access": "Dê ao seu utilizador acesso ao dispositivo e, depois, desconecte-o e volte a conectá-lo:",
+  "platform.linux.sandbox": "As versões Snap e Flatpak do Chromium ficam muitas vezes isoladas dos dispositivos USB; a versão `.deb` ou `.rpm` é a fiável.",
+  "platform.windows": "O Windows precisa de ter o controlador WinUSB associado à câmara antes de qualquer browser lhe conseguir aceder. Ligue a câmara e abra o <zadig>Zadig</zadig>. Marque *Options → List All Devices* e desmarque *Options → Ignore Hubs or Composite Parents*. Escolha a entrada própria da sua câmara: a que termina em **(Composite Parent)**, se existir, por exemplo `PIR206 Thermal Camera (Composite Parent)`, senão a que tem o nome da sua câmara, por exemplo `CompactPRO FF`. Não escolha uma entrada que termine em *(Interface N)*, como `com.thermal.pir206.1 (Interface 1)`, nem `iAP Interface`. Selecione **WinUSB** e clique em **Replace Driver**; depois desligue e volte a ligar a câmara e recarregue a página. Testado com WinUSB 4.0.0 e 6.1.7600. Para devolver a câmara ao software do fabricante, desinstale-a no Gestor de Dispositivos com *Eliminar controlador* e volte a ligá-la.",
+  "platform.android": "Funciona no Chrome para Android com um cabo USB-OTG, desde que o telemóvel consiga alimentar a câmara pelo USB. O Android dá acesso ao USB através da sua própria janela de permissão. A transferência fica na pasta Transferências, como qualquer outro ficheiro.",
+  "platform.ios.name": "iPhone e iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -103,9 +87,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Patch',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Bootloader(Dev)',
+  'tab.bootloader': 'Bootloader',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

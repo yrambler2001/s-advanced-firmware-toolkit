@@ -31,41 +31,25 @@ export default {
    */
   'header.guide': 'Csatlakozási útmutató',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Csatlakozási útmutató',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Használjon 0.4-es USB bulk bootloadert és 0.5-ös vagy újabb alkalmazást. A lemezképek és a beállítások átviteléhez az új CRC32-formátum szükséges. A régebbi USB soros eszközök nem jelennek meg a választóban.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Zárja be a többi USB-klienst. Asztali gépen Chrome-ban vagy Edge-ben, Androidon HTTPS-en keresztül Chrome-ban használhatja a **WebUSB** funkciót.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Kattintson az **{connect}** gombra, és jelölje ki az eszközt. Újraindítás után USB bootloaderként jelenik meg (`{id}`). A konzol ellenőrzi a verziót, és automatikusan megnyitja a **{bootloaderTab}** fület.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Ha a bootloader csatlakoztatva van, kattintson az **{startApp}** gombra, és erősítse meg. Várja meg, amíg az USB újra csatlakozik, majd az **{connect}** gombbal válassza ki az alkalmazást (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'A kiolvasások, kódolások és mentések automatikusan letöltődnek. Folytatás előtt ellenőrizze, hogy minden mentés sikeresen elmentődött-e. A nyers blokkok írása is letölti a korábbi blokkot a programozás előtt.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'A kiolvasásra és a kódolásra legfeljebb három próbálkozás jut. Ha az írás nyugtázása elvész, a konzol az újabb írás helyett ellenőrzi a blokk CRC-jét. Ha nem tudja ellenőrizni a blokkot, ellenőrizze saját maga, mielőtt újabb írást erősítene meg.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Értem',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "A Windowsnak szüksége lehet a WinUSB illesztőprogramra minden eszközmódhoz: az eredeti kamerához, a rendszerbetöltőhöz (cafe:4101) és az alkalmazáshoz (cafe:4111). Az egyes módok megjelenésekor ismételje meg a Zadig lépéseit.",
+  "guide.title": "Csatlakozási útmutató",
+  "guide.retry": "A teszt sikertelen lehet, ha az eszköz a kézfogás során visszaáll, és visszatér az előző firmware-hez. Az újrapróbálkozások automatikusak. Ha továbbra is sikertelen, ismételje meg a tesztet; csatlakoztassa újra vagy kapcsolja be az eszközt, ha már nem szerepel a listában.",
+  "guide.step1": "Kattintson a {test} elemre, és válassza ki az eszközt. Ha megjelenik a {select}, kattintson rá, és válassza ki újra az eszközt minden alaphelyzetbe állítás vagy újrapróbálkozás után.",
+  "guide.step2": "Kattintson a {connect} elemre, és válassza ki a rendszertöltőt (cafe:4101). Nyissa meg a {bootloader} elemet, kattintson a {start} elemre, és erősítse meg.",
+  "guide.step3": "Várja meg, amíg az USB visszatér, kattintson a {connect} elemre, és válassza ki az alkalmazást (cafe:4111). Ennél a lépésnél engedélyezve van a JTAG/SWD.",
+  "guide.step4": "Kattintson a {read} elemre a ZIP pillanatkép letöltéséhez.",
+  "guide.step5": "Nyissa meg a {tab} elemet, kattintson a {identify} elemre, majd kattintson a {patch} elemre a megfelelő firmware sorban, és erősítse meg. Kattintson a {unpatch} elemre az állomány firmware visszaállításához.",
+  "platform.browser": "A kamera olvasásához WebUSB szükséges egy támogatott böngészőben. Zárja be a többi USB-klienst; egyszerre csak egy csatlakozhat.",
+  "platform.ios": "Az iPhone és iPad böngészők nem biztosítanak WebUSB-t, ezért használjon támogatott asztali böngészőt vagy Androidon a Chrome-ot a kamera csatlakoztatásához.",
+  "guide.close": "Értem",
+  "platform.title": "Megjegyzések platformonként",
+  "platform.macos": "Azonnal működik a Chrome-ban, az Edge-ben vagy bármely Chromium-alapú böngészőben. Nem kell illesztőprogramot telepíteni, és rendszergazdai jog sem kell. Előbb lépjen ki minden olyan programból, amely már kommunikál a kamerával – az USB-interfészt egyszerre csak egy folyamat foglalhatja le.",
+  "platform.linux.access": "Adjon hozzáférést a felhasználójának az eszközhöz, majd húzza ki és dugja vissza:",
+  "platform.linux.sandbox": "A Snap és a Flatpak Chromium-csomagok gyakran el vannak zárva a nyers USB-eszközöktől; a `.deb` vagy az `.rpm` csomag a megbízható.",
+  "platform.windows": "Windowson a WinUSB illesztőprogramot kell a kamerához rendelni, mielőtt bármely böngésző elérhetné. Csatlakoztassa a kamerát, és nyissa meg a <zadig>Zadig</zadig> programot. Jelölje be az *Options → List All Devices* menüpontot, és szüntesse meg az *Options → Ignore Hubs or Composite Parents* jelölését. Válassza a kamerája saját bejegyzését: a **(Composite Parent)** végűt, ha van ilyen, például `PIR206 Thermal Camera (Composite Parent)`, különben a kamerájáról elnevezett bejegyzést, például `CompactPRO FF`. Ne válasszon *(Interface N)* végű bejegyzést, mint a `com.thermal.pir206.1 (Interface 1)`, és az `iAP Interface` bejegyzést se. Válassza a **WinUSB**-t, és kattintson a **Replace Driver** gombra, majd húzza ki és dugja vissza a kamerát, és töltse újra az oldalt. Tesztelve a WinUSB 4.0.0 és 6.1.7600 verziójával. Ha vissza akarja adni a kamerát a gyártó szoftverének, távolítsa el az Eszközkezelőben az *Illesztőprogram törlése* jelölésével, majd dugja vissza.",
+  "platform.android": "Androidon a Chrome-ban működik USB-OTG kábellel, ha a telefon el tudja látni tápellátással a kamerát. Az Android saját engedélykérő ablakában adja meg az USB-hozzáférést. A letöltés a Letöltések mappába kerül, mint bármely más fájl.",
+  "platform.ios.name": "iPhone és iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -103,9 +87,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Patch',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Bootloader(Dev)',
+  'tab.bootloader': 'Bootloader',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

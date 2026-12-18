@@ -240,7 +240,7 @@ async function clickRead() {
     document.querySelector("[data-command=read]").click();
     await idle();
     const status = byId("read-progress").textContent;
-    if (status !== "ZIP download requested.") throw new Error(status + " " + byId("notice").textContent);
+    if (!status.startsWith("ZIP download requested.")) throw new Error(status + " " + byId("notice").textContent);
     return byId("log").textContent.includes("Retrying");
 }
 

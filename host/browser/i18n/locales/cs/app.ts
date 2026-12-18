@@ -31,41 +31,25 @@ export default {
    */
   'header.guide': 'Průvodce připojením',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Průvodce připojením',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Použijte bootloader USB bulk 0.4 a aplikaci 0.5 nebo novější. Přenosy obrazů a nastavení vyžadují nový formát CRC32. Starší sériová zařízení USB se ve výběru nezobrazí.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Zavřete ostatní klienty USB. Použijte **WebUSB** v prohlížeči Chrome nebo Edge na počítači, případně v prohlížeči Chrome přes HTTPS v systému Android.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Zvolte **{connect}** a vyberte desku. Po restartu se zobrazí jako bootloader USB (`{id}`). Konzole zkontroluje verzi a automaticky otevře kartu **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Je-li bootloader připojen, zvolte **{startApp}** a potvrďte. Počkejte, až se USB znovu připojí, a pak pomocí **{connect}** vyberte aplikaci (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Soubory vzniklé čtením, kódováním a zálohováním se stahují automaticky. Než budete pokračovat, zkontrolujte, že se každá záloha uložila. Zápisy nezpracovaných bloků také před programováním stáhnou předchozí blok.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'Čtení a kódování mají až tři pokusy. Pokud se ztratí potvrzení zápisu, konzole místo dalšího zápisu zkontroluje CRC bloku. Pokud blok ověřit nedokáže, zkontrolujte ho sami, než potvrdíte další zápis.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Rozumím',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows může potřebovat ovladač WinUSB pro každý režim zařízení: původní fotoaparát, bootloader (cafe:4101) a aplikaci (cafe:4111). Opakujte kroky Zadig, když se objeví každý režim.",
+  "guide.title": "Průvodce připojením",
+  "guide.retry": "Test může selhat, když se zařízení během handshake resetuje a vrátí se k předchozímu firmwaru. Opakované pokusy jsou automatické. Pokud stále selhává, opakujte test; znovu připojte nebo vypněte zařízení, pokud již není uvedeno.",
+  "guide.step1": "Klikněte na {test} a vyberte zařízení. Pokud se zobrazí {select}, klikněte na něj a po každém resetu nebo opakování vyberte zařízení znovu.",
+  "guide.step2": "Klikněte na {connect} a vyberte bootloader (cafe:4101). Otevřete {bootloader}, klikněte na {start} a potvrďte.",
+  "guide.step3": "Počkejte, až se USB vrátí, klikněte na {connect} a vyberte aplikaci (cafe:4111). JTAG/SWD je v tomto kroku povolen.",
+  "guide.step4": "Kliknutím na {read} stáhnete snímek ZIP.",
+  "guide.step5": "Otevřete {tab}, klikněte na {identify}, poté klikněte na {patch} na odpovídajícím řádku firmwaru a potvrďte. Kliknutím na {unpatch} obnovíte skladový firmware.",
+  "platform.browser": "Čtení z kamery vyžaduje WebUSB v podporovaném prohlížeči. Zavřete ostatní USB klienty; vždy se může připojit pouze jeden.",
+  "platform.ios": "Prohlížeče na iPhonu a iPadu neposkytují WebUSB, takže k připojení fotoaparátu použijte podporovaný počítačový prohlížeč nebo Chrome na Androidu.",
+  "guide.close": "Rozumím",
+  "platform.title": "Poznámky k platformám",
+  "platform.macos": "Funguje hned v prohlížečích Chrome, Edge nebo jakémkoli jiném prohlížeči založeném na Chromiu. Žádná instalace ovladače, žádná práva správce. Nejdřív ukončete každý jiný program, který už s kamerou komunikuje — rozhraní USB může mít v jednu chvíli jen jeden proces.",
+  "platform.linux.access": "Dejte svému uživateli přístup k zařízení a pak ho odpojte a znovu připojte:",
+  "platform.linux.sandbox": "Sestavení Chromia ze Snapu a Flatpaku bývají v sandboxu odříznutá od přímého přístupu k zařízením USB; spolehlivé je sestavení `.deb` nebo `.rpm`.",
+  "platform.windows": "Windows potřebují, aby byl ke kameře přiřazen ovladač WinUSB, než se k ní dostane jakýkoli prohlížeč. Připojte kameru a otevřete <zadig>Zadig</zadig>. Zaškrtněte *Options → List All Devices* a zrušte zaškrtnutí *Options → Ignore Hubs or Composite Parents*. Vyberte vlastní položku vaší kamery: tu, která končí na **(Composite Parent)**, pokud existuje, například `PIR206 Thermal Camera (Composite Parent)`, jinak tu pojmenovanou podle vaší kamery, například `CompactPRO FF`. Nevybírejte položku končící na *(Interface N)*, jako je `com.thermal.pir206.1 (Interface 1)`, ani `iAP Interface`. Zvolte **WinUSB** a klikněte na **Replace Driver**, potom kameru odpojte a znovu připojte a načtěte stránku znovu. Testováno s WinUSB 4.0.0 a 6.1.7600. Chcete-li kameru vrátit softwaru výrobce, odinstalujte ji ve Správci zařízení s volbou *Odstranit ovladač* a pak ji znovu připojte.",
+  "platform.android": "Funguje v Chromu pro Android s kabelem USB-OTG, pokud telefon dokáže kameru napájet ze sběrnice. Android povoluje přístup k USB vlastním dialogem oprávnění. Stažený soubor se uloží do složky Stažené soubory jako každý jiný.",
+  "platform.ios.name": "iPhone a iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -103,9 +87,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Záplata',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Bootloader(Dev)',
+  'tab.bootloader': 'Bootloader',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */

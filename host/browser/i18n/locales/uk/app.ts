@@ -31,41 +31,25 @@ export default {
    */
   'header.guide': 'Інструкція з під’єднання',
 
-  /* ---- connection guide (the dialog) ---- */
-  /** The heading of the connection guide dialog (the same words as the button `header.guide`). */
-  'guide.title': 'Інструкція з під’єднання',
-  /**
-   * A step of the connection guide (an ordered list, four steps). "bootloader 0.4" and "app 0.5" are version numbers of the device's software: keep them. "CRC32" is a checksum format: keep the name. "USB serial devices" are older devices that show up as serial ports.
-   */
-  'guide.step1':
-    'Використовуйте завантажувач USB bulk 0.4 і застосунок 0.5 або новіші. Передавання образів і налаштувань потребує нового формату CRC32. Старіші послідовні USB-пристрої не з’являться у вікні вибору.',
-  /**
-   * A step of the guide. `**WebUSB**` is bold markup around a technology name: keep the markup and the name. "Chrome", "Edge" and "Android" are names; "HTTPS" stays.
-   */
-  'guide.step2':
-    'Закрийте інші програми, що використовують USB. Користуйтеся **WebUSB** у Chrome або Edge на комп’ютері чи в Chrome через HTTPS на Android.',
-  /**
-   * A step of the guide. `**{connect}**` is the connect button and `**{bootloaderTab}**` the tab: both arrive in your language, quote them word for word. `{id}` is the USB id (cafe:4101): keep it inside the `code` marks. "USB bootloader" is the device's boot-time USB mode.
-   */
-  'guide.step3':
-    'Виберіть **{connect}** і позначте плату. Після скидання вона з’явиться як завантажувач USB (`{id}`). Консоль перевірить версію й автоматично відкриє вкладку **{bootloaderTab}**.',
-  /**
-   * A step of the guide. `{startApp}` and `{connect}` are the buttons' own words (already in your language); `{id}` is the USB id of the app (cafe:4111): keep it.
-   */
-  'guide.step4':
-    'Якщо завантажувач під’єднано, виберіть **{startApp}** і підтвердьте. Зачекайте, поки USB під’єднається знову, а потім виберіть **{connect}** і позначте застосунок (`{id}`).',
-  /**
-   * A paragraph of the guide. "Reads, encodes and backups" are the page's actions (read from the device, encode a file, back up a block): each downloads a file to the computer. "Raw block writes" are the Flash tab's block replacement.
-   */
-  'guide.backups':
-    'Зчитування, кодування й резервні копії завантажуються автоматично. Перш ніж іти далі, переконайтеся, що кожну копію збережено. Сирий запис блока також завантажує попередній блок перед програмуванням.',
-  /**
-   * A paragraph of the guide. "Write acknowledgement" is the board's reply that a write was received; "block CRC" is the checksum of one 64 KiB flash block the console reads back to check a write.
-   */
-  'guide.retries':
-    'Зчитування й кодування мають до трьох спроб. Якщо підтвердження запису загубилося, консоль перевіряє CRC блока замість повторного запису. Якщо блок не вдається перевірити, перевірте його, перш ніж підтверджувати наступний запис.',
-  /** Button that closes the dialog: an acknowledgement ("Got it", "OK"). Length-sensitive. */
-  'guide.close': 'Зрозуміло',
+  /* Connection walkthrough and platform support. */
+  "platform.windowsModes": "Windows може знадобитися драйвер WinUSB для кожного режиму пристрою: оригінальної камери, завантажувача (cafe:4101) і програми (cafe:4111). Повторюйте кроки Zadig, коли з’являється кожен режим.",
+  "guide.title": "Інструкція з під’єднання",
+  "guide.retry": "Перевірка може бути невдалою, якщо пристрій перезавантажується під час рукостискання та повертається до попередньої мікропрограми. Повторні спроби відбуваються автоматично. Якщо це все ще не вдається, повторіть тест; повторно підключіть або вимкніть живлення пристрою, якщо його більше немає в списку.",
+  "guide.step1": "Натисніть {test} і виберіть пристрій. Якщо з’являється {select}, клацніть його та вибирайте пристрій знову після кожного скидання або повторної спроби.",
+  "guide.step2": "Натисніть {connect} і виберіть завантажувач (cafe:4101). Відкрийте {bootloader}, натисніть {start} і підтвердьте.",
+  "guide.step3": "Зачекайте, поки USB відновиться, натисніть {connect} і виберіть програму (cafe:4111). JTAG/SWD увімкнено на цьому кроці.",
+  "guide.step4": "Натисніть {read}, щоб завантажити знімок ZIP.",
+  "guide.step5": "Відкрийте {tab}, клацніть {identify}, потім клацніть {patch} у відповідному рядку прошивки та підтвердьте. Натисніть {unpatch}, щоб відновити стандартну мікропрограму.",
+  "platform.browser": "Для читання з камери потрібен WebUSB у підтримуваному браузері. Закрийте інші USB-клієнти; лише один може підключитися одночасно.",
+  "platform.ios": "Браузери на iPhone та iPad не підтримують WebUSB, тому для підключення камери використовуйте підтримуваний настільний браузер або Chrome на Android.",
+  "guide.close": "Зрозуміло",
+  "platform.title": "Примітки щодо платформ",
+  "platform.macos": "Працює одразу в Chrome, Edge чи будь-якому браузері на основі Chromium. Без встановлення драйверів і без прав адміністратора. Спершу закрийте всі інші програми, які вже працюють із камерою, — USB-інтерфейс одночасно може утримувати лише один процес.",
+  "platform.linux.access": "Надайте своєму користувачеві доступ до пристрою, потім від’єднайте й знову під’єднайте його:",
+  "platform.linux.sandbox": "Збірки Chromium у Snap і Flatpak часто ізольовані від прямого доступу до USB-пристроїв; надійна — збірка `.deb` або `.rpm`.",
+  "platform.windows": "У Windows до камери має бути прив’язаний драйвер WinUSB, інакше жоден браузер до неї не дістанеться. Під’єднайте камеру й відкрийте <zadig>Zadig</zadig>. Позначте *Options → List All Devices* і зніміть позначку з *Options → Ignore Hubs or Composite Parents*. Виберіть власний запис камери: той, що закінчується на **(Composite Parent)**, якщо він є, наприклад, `PIR206 Thermal Camera (Composite Parent)`, а інакше запис із назвою вашої камери, наприклад, `CompactPRO FF`. Не вибирайте ні запис, що закінчується на *(Interface N)*, як-от `com.thermal.pir206.1 (Interface 1)`, ні `iAP Interface`. Виберіть **WinUSB** і натисніть **Replace Driver**, потім від’єднайте й знову під’єднайте камеру та перезавантажте сторінку. Перевірено з WinUSB 4.0.0 і 6.1.7600. Щоб повернути камеру програмам виробника, видаліть її в Диспетчері пристроїв, позначивши *Видалити драйвер*, потім знову під’єднайте камеру.",
+  "platform.android": "Працює в Chrome для Android із кабелем USB-OTG, якщо телефон може живити камеру через USB. Android надає доступ до USB через власне вікно дозволу. Завантажений файл потрапляє в теку «Завантаження», як і будь-який інший.",
+  "platform.ios.name": "iPhone та iPad",
 
   /* ---- status line and connect button ---- */
   /**
@@ -103,9 +87,9 @@ export default {
   /** Tab: apply or remove a firmware patch (a noun or a verb, as short as the English). Length-sensitive tab name. */
   'tab.patch': 'Патч',
   /**
-   * Tab: the developer tab of the USB bootloader (connect it, start the installed app). "(Dev)" marks it as a developer tab: keep it. Named inside sentences (`{bootloaderTab}`), word for word. Length-sensitive tab name.
+   * Tab: the USB bootloader (connect it, start the installed app). Named inside sentences, word for word. Length-sensitive tab name.
    */
-  'tab.bootloader': 'Завантажувач(Dev)',
+  'tab.bootloader': 'Завантажувач',
 
   /* ---- USB console panel ---- */
   /** The USB console's name: its heading and its accessible label. The panel shows the USB traffic as log lines, which stay English. */
