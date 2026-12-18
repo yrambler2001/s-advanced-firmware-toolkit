@@ -5,11 +5,8 @@
 
 **[Launch Web Console](https://yrambler2001.github.io/s-advanced-firmware-toolkit/)** · [CLI and browser guide](docs/tools.md) · [Flashing instructions](docs/flashing.md)
 
-Back up flash, inspect settings and update LPC4330 firmware over USB using
-the WebUSB console or CLI. The toolkit includes the SPIFI boot chain, a USB
-app and the TypeScript library shared by both interfaces.
-
-Supported patches: `3.8.1.24` (8 → 32) and `3.10.1.25` (9 → 18).
+Back up flash, inspect settings, update LPC4330 firmware over USB, and enable
+JTAG/SWD using the WebUSB console or CLI.
 
 The test step can fail on the first try because of firmware race conditions:
 the device can reset during the handshake and boot back into the previous
@@ -24,11 +21,48 @@ Browser walkthrough:
 2. Click **Connect device** and pick the bootloader (`cafe:4101`), then open
    **Bootloader** and click **Start app** (confirm the prompt).
 3. Wait for USB to return, click **Connect device**, and pick the app
-   (`cafe:4111`).
+   (`cafe:4111`). JTAG/SWD is enabled at this step.
 4. Click **Read** to download the ZIP snapshot.
 5. Open the **Patch** tab, click **Identify**, then click **Patch** on the
    matching firmware row (confirm the prompt). Click **Unpatch** to restore
    the stock firmware if needed.
+
+## Which devices
+
+<table>
+  <thead>
+    <tr><th>Device and firmware</th><th>Read and back up the flash</th><th>Decrypt</th><th>Write a bank</th><th>Frame rate</th></tr>
+  </thead>
+  <tbody>
+    <tr><th colspan="5" align="left">Mosaic</th></tr>
+    <tr><td>Mosaic 3.8.1.24</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 8 fps → 32 fps</td></tr>
+    <tr><td>Scan 3.8.1.24</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 8 fps → 32 fps. <br/>Full resolution (103x78 → 206x156) and SDK support by turning it into a Mosaic on <a href="https://yrambler2001.github.io/seek-thermal-firmware-toolkit">Main Website</a> <a href="https://github.com/yrambler2001/seek-thermal-firmware-toolkit">(GitHub repo)</a></td></tr>
+    <tr><td>Mosaic 3.10.1.25</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 7 fps → 18 fps; the temperature is measured on frames that are not displayed: every 0.5 s or every 1 s (see below)</td></tr>
+    <tr><td>Other Mosaic not listed here (CPU PCB glued to the sensor PCB)</td><td>yes</td><td>yes</td><td>yes</td><td>open a GitHub issue <a href="https://github.com/yrambler2001/seek-thermal-firmware-toolkit">here</a></td></tr>
+    <tr><td>Mosaic (CPU PCB connected to the sensor PCB through a flex cable)</td><td>yes, Dump &amp; decrypt 4.x/Nano</td><td>yes</td><td>yes</td><td>❌ no patch: the sensor sets the frame rate (see below)</td></tr>
+  </tbody>
+</table>
+
+The Seek Thermal app for Android draws the picture at a constant 15 fps, whatever the camera sends. This is a bug in the Android app: seeing more than 15 fps on an Android phone needs a patched app. Either build one yourself with [seek-thermal-apk-patches](https://github.com/yrambler2001/seek-thermal-apk-patches), or register on [4pda.to](https://4pda.to/) and download the patched APK from [this post](https://4pda.to/forum/index.php?showtopic=851614&view=findpost&p=145700330). The iOS app draws every frame the camera sends.
+
+Cameras with the LPC43S30FET100 processor, a CPU with AES built in, have AES-encrypted 3.x firmware: the Seek Scan, and Mosaic and HTI cores whose sensor PCB is glued to the CPU PCB. This page is designed for them.
+
+**The Mosaic 3.10.1.25 frame rate.** Its sensor delivers captures, and the firmware turns each capture into a picture (displayed), a temperature frame (sent to the app and used to measure the temperature, but not displayed) or nothing (not sent).
+
+- **Stock: about 14 captures a second, one every 71.7 ms.** Each capture includes 76 empty rows that carry no picture data and only add time; the camera's own settings say 4 rows. In every 8 captures (0.57 s) the camera sends 4 pictures, on captures 1, 3, 5 and 7, and 1 temperature frame, on capture 8; captures 2, 4 and 6 are not sent. So pictures come every 143 ms (7 fps), and the temperature frame is an extra frame sent between two pictures: no picture is replaced and the gap between pictures does not change.
+- **Patched: about 18 captures a second, one every 56.4 ms**, because the patch uses 4 empty rows, and the camera sends every capture. One capture in 9 (every 0.5 s) or one in 18 (every 1 s) is the temperature frame, sent instead of a picture: the gap between the two pictures around it doubles to 113 ms, which looks like a dropped frame. That leaves about 16 pictures a second (1 in 9) or 17 (1 in 18).
+
+Two seconds of captures, one letter per capture: `P` a picture (sent and displayed), `T` a temperature frame (sent, not displayed), `x` a capture that is not sent. Within a row the letters are evenly spaced in time, as every capture takes the same time: one letter is 71.7 ms in the stock row and 56.4 ms in the patched rows, so each row covers about 2 seconds. Spaces only separate the repeating groups.
+
+```text
+Stock, 28 captures (2.0 s)             PxPxPxPT PxPxPxPT PxPxPxPT PxPx           14 P, 3 T, 11 x
+Patched, 1 in 9, 36 captures (2.0 s)   PPPPPPPPT PPPPPPPPT PPPPPPPPT PPPPPPPPT   32 P, 4 T
+Patched, 1 in 18, 36 captures (2.0 s)  PPPPPPPPPPPPPPPPPT PPPPPPPPPPPPPPPPPT     34 P, 2 T
+```
+
+The table's 7 → 18 fps describes the usual rate between pictures.
+
+A Mosaic core whose sensor PCB connects to the CPU PCB through a flex cable does not use AES: its firmware decrypts, but it gets no frame-rate patch either. Its frame rate is limited on the sensor side by a crystal oscillator under epoxy, and the sensor is calibrated for that lower frequency, so raising the frequency is not straightforward.
 
 ## Run the console
 
@@ -45,10 +79,7 @@ npm ci
 npm run dev
 ```
 
-Open the localhost URL printed by Vite in Chrome or Edge. Choose **Connect
-device**. If the USB bootloader (`cafe:4101`) is running and the combined
-app is already installed, choose **Bootloader → Start app**, then
-reconnect to the app (`cafe:4111`). Only one USB client can connect at a time.
+Open the localhost URL printed by Vite in Chrome or Edge. Only one USB client can connect at a time.
 
 For an offline page, run `npm run build` and open `dist/app.html`. Deploy
 `dist/web/` over HTTPS for a hosted console.
@@ -56,10 +87,10 @@ For an offline page, run `npm run build` and open `dist/app.html`. Deploy
 The console is in English, Čeština, Deutsch, Eesti, Español, Français,
 Italiano, Latviešu, Lietuvių, Magyar, Polski, Português (European), Română,
 Slovenčina, Slovenščina, Srpski, Български, Русский, Українська and 简体中文.
-It opens in your browser's language, or in English when the console does not
-have it. The language switch next to **Connection guide** picks another one,
-and this browser remembers it. To link to one language, add `?lang=` and the
-language's code (`en`, `cs`, `de`, `et`, `es`, `fr`, `it`, `lv`, `lt`, `hu`,
+It opens in your browser's language, or in English when that language is not
+available. Use the language switch next to **Connection guide** to choose
+another language; your browser remembers the selection. To link to one
+language, add `?lang=` and the language's code (`en`, `cs`, `de`, `et`, `es`, `fr`, `it`, `lv`, `lt`, `hu`,
 `pl`, `pt`, `ro`, `sk`, `sl`, `sr`, `bg`, `ru`, `uk` or `zh-Hans`):
 `https://yrambler2001.github.io/s-advanced-firmware-toolkit/?lang=de` opens
 the console in German. The CLI, the USB console log and the board's replies
@@ -95,8 +126,7 @@ writes without prompting.
    ```sh
    npm run --silent app -- --output-dir output read
    ```
-5. Identify the installed firmware and apply the matching patch (see the
-   patch table below):
+5. Identify the installed firmware and apply the matching patch:
    ```sh
    npm run --silent app -- patch list
    npm run --silent app -- patch identify
@@ -110,24 +140,12 @@ writes without prompting.
 **Patch → Identify** in the console (`npm run --silent app -- patch identify`
 in the CLI) checks the firmware against the
 [patch map](host/shared/patch-map.json) by its decoded SHA-256. Stock
-firmware can be patched and patched firmware reverted; any other build reads
-as unknown firmware and is left alone.
+firmware can be patched and patched firmware reverted; any other build is
+identified as unknown firmware and left alone.
 
-| Patch | Firmware | Change |
-| --- | --- | --- |
-| 1 | 3.8.1.24 (Seek Scan, Mosaic) | 8 -> 32 fps |
-| 2 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 9th capture (0.5 s) |
-| 3 | 3.10.1.25 (HT-201, Mosaic) | 7 -> 18 fps, temperature frame every 18th capture (1 s) |
-
-3.10.1.25 measures temperature on frames of its own, taken with other
-calibration settings and not shown on screen. Stock firmware sends one every
-8th capture (0.57 s), between two pictures. Patches 2 and 3 send every
-capture, so the temperature frame takes a picture's place. Details are in the
-[CLI and browser guide](docs/tools.md).
-
-For these versions, **Read** also builds 4 MB flash images for the same board
-after its LPC43S30 is replaced by a plain LPC4330 (no AES): stock and each
-patch, in the ZIP's `plain-lpc4330/` folder. A plain LPC4330 on these boards
+For the supported firmware versions, **Read** also builds 4 MB flash images for use on the same board after its
+LPC43S30 is replaced by a plain LPC4330 (no AES). The ZIP's `plain-lpc4330/`
+folder contains stock and patched images. A plain LPC4330 on these boards
 boots only with its boot pins strapped for SPIFI or SPIFI burned into OTP:
 see [Plain-LPC4330 images](docs/tools.md#plain-lpc4330-images).
 
@@ -147,19 +165,34 @@ make test        # emulator tests (requires Python unicorn)
 make clean       # remove MCU and emulator build products
 ```
 
-**Do not use `build/flash-4mb.bin` to upgrade the app.** It contains only
-the boot chain, with firmware, settings and app slots erased. The combined app
-is at `0x143e0000`; standalone app-9 and app-10 share `0x143d0000`. See
-[flashing](docs/flashing.md) before programming anything.
+## Browser and platform support
+
+Reading a camera needs WebUSB: Chrome, Edge or another Chromium browser. On macOS it works out of the box, with no driver install and no admin rights. On Android it works in Chrome for Android with a USB-OTG cable, provided the phone can supply bus power to the camera. Safari, Firefox and every browser on iPhone and iPad have no WebUSB; they can still decrypt a file on the Decrypt File/Slot tab.
+
+- **Windows:** Windows needs the WinUSB driver bound to the camera before any browser can reach it. Plug the camera in and open [Zadig](https://zadig.akeo.ie/). Tick _Options → List All Devices_ and untick _Options → Ignore Hubs or Composite Parents_. Pick your camera's own entry: the one ending in **(Composite Parent)** if there is one, for example `PIR206 Thermal Camera (Composite Parent)`, otherwise the one named after your camera, for example `CompactPRO FF`. Don't pick an entry ending in _(Interface N)_, such as `com.thermal.pir206.1 (Interface 1)`, or `iAP Interface`. Choose **WinUSB** and click **Replace Driver**, then unplug and replug the camera and reload the page. Tested with WinUSB 4.0.0 and 6.1.7600. To give the camera back to the vendor software, uninstall it in Device Manager with _Delete driver_, then replug.
+- **Linux:** the camera needs a udev rule before the browser or the CLI can open it:
+
+  ```
+  # /etc/udev/rules.d/70-seek-thermal.rules
+  SUBSYSTEM=="usb", ATTR{idVendor}=="289d", MODE="0666", TAG+="uaccess"
+  ```
+
+  ```sh
+  sudo udevadm control --reload-rules && sudo udevadm trigger
+  ```
+
+  Then unplug and replug the camera. Snap and Flatpak Chromium builds are often sandboxed away from raw USB devices; the `.deb` or `.rpm` build is the reliable one.
+
+- **One tab at a time.** The page runs one camera operation at a time across all its tabs and windows; a second one sends nothing and says so. That does not reach another browser or the CLI, so use one of them at a time.
 
 ## Repository guide
 
-| Path | Reference |
-| --- | --- |
-| [firmware/](firmware/) | [Boot sequence and memory map](docs/architecture.md) · [MCU images and shared drivers](docs/firmware.md) |
-| [host/](host/) | [CLI and browser guide](docs/tools.md) · [USB protocol](docs/usb-protocol.md) |
-| [tools/](tools/) | [USB and J-Link scripts](docs/tools.md#shell-tools) · [Upgrades and factory conversion](docs/flashing.md) |
-| [tests/](tests/) and [host/tests/](host/tests/) | [Build, test and troubleshooting](docs/development.md) |
+| Path                                            | Reference                                                                                                 |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [firmware/](firmware/)                          | [Boot sequence and memory map](docs/architecture.md) · [MCU images and shared drivers](docs/firmware.md)  |
+| [host/](host/)                                  | [CLI and browser guide](docs/tools.md) · [USB protocol](docs/usb-protocol.md)                             |
+| [tools/](tools/)                                | [USB and J-Link scripts](docs/tools.md#shell-tools) · [Upgrades and factory conversion](docs/flashing.md) |
+| [tests/](tests/) and [host/tests/](host/tests/) | [Build, test and troubleshooting](docs/development.md)                                                    |
 
 Generated firmware goes in `build/`, browser releases in `dist/`, and
 tool-generated backups and logs in `output/` or the selected output directory.
