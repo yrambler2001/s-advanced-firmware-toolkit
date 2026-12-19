@@ -297,10 +297,11 @@ test("patch list works offline; an unmatched firmware cannot be modified", async
     const lines = [];
     await main(["patch", "list", "--json"], source, line => lines.push(JSON.parse(line)));
     assert.deepEqual(lines[0], { 1: "3.8.1.24 8->32", 2: "3.10.1.25 7->18 (temperature frame every 9th, 0.5 s)",
-        3: "3.10.1.25 7->18 (temperature frame every 18th, 1 s)" });
+        3: "3.10.1.25 7->18 (temperature frame every 18th, 1 s)", 4: "14.12.1.24 8->32", 5: "3.9.2.0 9->18" });
     const text = [];
     await main(["patch", "list"], source, line => text.push(line));
-    assert.deepEqual(text.slice(1).map(line => line.split("\t")[2]), [
+    assert.deepEqual(text.map(line => line.split("\t").length), [2, 3, 3, 2, 2]);
+    assert.deepEqual(text.slice(1, 3).map(line => line.split("\t")[2]), [
         "1 frame in 9 (0.5 s apart) is used to measure temperature and is not shown on screen, as it uses different calibration settings; stock: 1 in 8 (0.57 s).",
         "1 frame in 18 (1 s apart) is used to measure temperature and is not shown on screen, as it uses different calibration settings; stock: 1 in 8 (0.57 s).",
     ]);

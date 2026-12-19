@@ -142,6 +142,9 @@ https://github.com/user-attachments/assets/e1520c99-7d84-44d2-babe-a885713ad4a2
     <tr><td>Mosaic 3.10.1.25</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 7 fps → 18 fps; the temperature is measured on frames that are not displayed: every 0.5 s or every 1 s (see below)</td></tr>
     <tr><td>Other Mosaics not listed here (CPU PCB glued to the sensor PCB, or no gray epoxy bump on the sensor PCB)</td><td>yes</td><td>yes</td><td>yes</td><td>open a GitHub issue <a href="https://github.com/yrambler2001/seek-thermal-firmware-toolkit">here</a></td></tr>
     <tr><td>Mosaic (CPU PCB connected through a flex cable to a sensor PCB with a gray epoxy bump, see the photo below)</td><td>yes, Dump &amp; decrypt 4.x/Nano</td><td>yes</td><td>yes</td><td>❌ no patch: the sensor sets the frame rate (see below)</td></tr>
+    <tr><th colspan="5" align="left">Other AES firmware (tested in an emulator only)</th></tr>
+    <tr><td>Firmware 14.12.1.24</td><td>not tested</td><td>not tested</td><td>not tested</td><td>🧪 8 fps → 32 fps, tested in an emulator only, not yet on a camera (see below)</td></tr>
+    <tr><td>Firmware 3.9.2.0</td><td>not tested</td><td>not tested</td><td>not tested</td><td>🧪 9 fps → 18 fps, tested in an emulator only, not yet on a camera (see below)</td></tr>
   </tbody>
 </table>
 
@@ -163,6 +166,13 @@ Patched, 1 in 18, 36 captures (2.0 s)  PPPPPPPPPPPPPPPPPT PPPPPPPPPPPPPPPPPT    
 ```
 
 The table's 7 → 18 fps describes the usual rate between pictures.
+
+**Firmware 14.12.1.24 and 3.9.2.0.** Both are AES firmware like 3.8.1.24 and 3.10.1.25: 14.12.1.24 is a rebuild of 3.8.1.24, and 3.9.2.0 is the Compact PRO 4.9.2.0 application with the AES layer of 3.10.1.25. Their patches (4 and 5 in the [patch map](host/shared/patch-map.json)) were tested in an emulator only, with another camera's flash standing in for the board; neither has run on a camera yet.
+
+- **14.12.1.24, 8 → 32 fps (patch 4, 26 bytes).** The stock steady loop takes 16 captures to send 4 pictures, each the mean of several captures, and 1 type-0x25 (temperature reference) frame. The patch sends every capture of the four picture pages as a picture instead, and fixes the same frame-skip branch as the 3.8.1.24 patch. The type-0x25 frame stays as in stock, 1 capture in 16, so 14 pictures and 1 type-0x25 frame come per 16 captures. Emulator: 8.065 → 32.258 fps between pictures (median).
+- **3.9.2.0, 9 → 18 fps (patch 5, 6 bytes).** The edit is the Compact PRO 4.9.2.0 one, at its 3.9.2.0 offset: the steady row takes one capture per picture instead of two. Emulator: 8.840 → 17.680 fps.
+
+**Connecting is not tested on either.** **USB test** uses no per-version table: it stages the same three blocks (`0x14340000`, `0x143d0000`, `0x143e0000`) through the stock firmware-upgrade commands, then sends the same AA02 message to start the launcher. Compared in decompiled source, the commands it uses and the AA02 handler are the same as in 3.8.1.24 (for 14.12.1.24) and 3.10.1.25 (for 3.9.2.0), apart from addresses and one store in 3.9.2.0's SetOperationMode. So the connection should work unchanged, but it has not been run, not even in the emulator. No flash dump of either camera exists, so it is not known whether those three blocks are free on them. **Read** builds no plain-LPC4330 images for these two versions (see Patches).
 
 A Mosaic core whose sensor PCB has a gray epoxy bump and connects to the CPU PCB through a flex cable does not use AES: its firmware decrypts, but it gets no frame-rate patch. Its frame rate is limited on the sensor side by a crystal oscillator under epoxy (the gray bump in the photo), and the sensor is calibrated for that lower frequency, so raising the frequency is not straightforward.
 
@@ -247,7 +257,9 @@ in the CLI) checks the firmware against the
 firmware can be patched and patched firmware reverted; any other build is
 identified as unknown firmware and left alone.
 
-For the supported firmware versions, **Read** also builds 4 MB flash images for use on the same board after its
+Patches 4 (14.12.1.24) and 5 (3.9.2.0) are tested in an emulator only, not yet on a camera.
+
+For 3.8.1.24 and 3.10.1.25, **Read** also builds 4 MB flash images for use on the same board after its
 LPC43S30 is replaced by a plain LPC4330 (no AES). The ZIP's `plain-lpc4330/`
 folder contains stock and patched images. A plain LPC4330 on these boards
 boots only with its boot pins strapped for SPIFI or SPIFI burned into OTP:

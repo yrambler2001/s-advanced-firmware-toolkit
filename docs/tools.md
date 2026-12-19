@@ -196,6 +196,10 @@ and processed files separately.
   often the temperature reference frame comes: 1 in 9 (0.5 s) for 2, 1 in
   18 (1 s) for 3; stock is 1 in 8 (0.57 s). That frame measures temperature
   and is not shown on screen, as it uses different calibration settings. Each row shows this line.
+  Patch 4 (14.12.1.24, about 8 -> 32 fps) and patch 5 (3.9.2.0, about
+  9 -> 18 fps) have no such line: patch 4 keeps the stock cadence of the
+  type-0x25 frame (1 capture in 16), and 3.9.2.0 sends none in its steady
+  stream. Both were tested in an emulator only, not yet on a camera.
   Both actions re-read the firmware, check each edit and the resulting
   SHA-256, and encode the new plaintext on the device. Confirm the change
   and save the downloaded 64 KiB backup before proceeding. Only Firmware 1
@@ -268,7 +272,9 @@ variant** of the version: stock, plus each bl-jmp patch for it
 (`patch-map.json`). Every image is built from the stock plaintext. If the
 camera holds a patched build, it is first reverted in memory with the
 patch's before-bytes, then each variant's patch is applied. The HT-A1 is not
-in the table: no decrypted image of it exists.
+in the table: no decrypted image of it exists. 14.12.1.24 and 3.9.2.0 (patches
+4 and 5) are not in it either: their plain-LPC4330 edits have not been worked
+out, so **Read** builds no images for them.
 
 ### Firmware edits for a chip without AES
 

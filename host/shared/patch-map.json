@@ -195,5 +195,61 @@
         "comment": "load_settings: movs r2,#76 -> #4, settings +0x18 on both pages: 4 blank rows, capture 71.7 -> 56.4 ms"
       }
     ]
+  },
+  "4": {
+    "length": 40448,
+    "stockSha256": "812a37c048135137e7b847a795743b75d51a371e85e965dad913d0a71dac1c0b",
+    "patchedSha256": "e2a1a317fd1268c6f3679801c28f3ea9052fc2c970b0b0043e642cbd1180af47",
+    "edits": [
+      {
+        "offset": "0x8B66",
+        "before": "2305000123340301",
+        "after": "2321030123210301",
+        "comment": "steady page 22 (loop 21-25): seed/mean2 -> two copies with the push bit: both captures are published"
+      },
+      {
+        "offset": "0x8BAA",
+        "before": "23050001231100012312000123330301",
+        "after": "23210301232103012321030123210301",
+        "comment": "steady page 23: seed/accumulate/accumulate/mean4 -> four copies with the push bit: every capture is published"
+      },
+      {
+        "offset": "0x8BEE",
+        "before": "23050001231100012312000123330301",
+        "after": "23210301232103012321030123210301",
+        "comment": "steady page 24: the same four copies with the push bit, no 4-frame mean"
+      },
+      {
+        "offset": "0x8C32",
+        "before": "23050001231100012312000123330301",
+        "after": "23210301232103012321030123210301",
+        "comment": "steady page 25: the same; counts, next pointers and page 21 (its type-0x25 frame) stay stock (8 -> 32 Hz)"
+      },
+      {
+        "offset": "0x1B1E",
+        "before": "c0b1",
+        "after": "18e0",
+        "comment": "no-skip branch, DMA ISR header stage: cbz -> b.n, a field is not skipped while the IN queue holds the previous frame's last chunk"
+      }
+    ]
+  },
+  "5": {
+    "length": 44544,
+    "stockSha256": "deba63af232919ba55020580020281a2e330fed6bf48568ed1334e84283b047d",
+    "patchedSha256": "7770d15d03afb0db1ded75f71ef8f399e38fed936825b5ba3a5b559cd765c748",
+    "edits": [
+      {
+        "offset": "0xA3E8",
+        "before": "02",
+        "after": "01",
+        "comment": "mode-8 row 20 (the steady self-loop) count 2 -> 1: one capture per pass instead of two (9 -> 18 Hz)"
+      },
+      {
+        "offset": "0xA3EE",
+        "before": "000001200301",
+        "after": "200301000000",
+        "comment": "row 20 substeps: the publishing substep (20 03 01) moves to slot 0, slot 1 zeroed: every capture is published"
+      }
+    ]
   }
 }
