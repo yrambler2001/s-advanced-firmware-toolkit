@@ -9,7 +9,8 @@
  *   0x14030000..0x1407FFFF  firmware 2 and 3 erased; firmware 1 a plaintext slot:
  *                             header 25 00 <chunks u16 LE> "PLN1" <CRC-32 u32 LE> FF FF FF FF,
  *                             the decrypted firmware (with this version's plain-LPC4330 edits),
- *                             the "CODE" trailer (computed: magic, 16 + length, the version's metadata);
+ *                             the "CODE" trailer (computed: magic, 16 + length, the version's metadata,
+ *                             or the read's own firmware 1 metadata for a version the table has none for);
  *   0x141C0000              the decoded settings pages, as plaintext, the rest of the block erased;
  *   every other block       as read.
  *
@@ -32,8 +33,12 @@ export type PlainEntry = {
     stockSha256: string;
     /** The settings variant this version keeps at 0x141C0000 ("1": two 64-byte pages, "2": one). */
     settings: string;
-    /** The CODE trailer's 56 bytes after magic and length (version, build name, generation). */
-    trailer: string;
+    /**
+     * The CODE trailer's 56 bytes after magic and length (time, version, build name, generation), copied from a
+     * camera's slot. Without it (no dump of that version to copy from) the builder takes the read's own firmware 1
+     * trailer, which must say this version (`readTrailer`).
+     */
+    trailer?: string;
     /** The plain-LPC4330 edits, applied after the variant's own patch. */
     edits: PatchEdit[];
     /** Variant ("stock" or a patch-map id) -> the firmware SHA-256 the image carries. */
@@ -87,6 +92,28 @@ export function slotProblem(length: number, trailer: Bytes) {
     let parity = 0;
     for (; generation; generation &= generation - 1) parity ^= 1;
     return parity ? "the trailer's generation has odd parity: the loader would skip the slot" : null;
+}
+
+/**
+ * The read's own CODE-trailer metadata for firmware 1 (the 56 bytes after magic and length), or why it cannot be
+ * used: the trailer must sit where a `length`-byte slot puts it, give 16 + length, and carry `version` in its
+ * version bytes (+4..+7: major, minor, patch, build, as the firmware's own header word at +0x20C).
+ */
+export function readTrailer(flash: Bytes, length: number, version: string): Bytes | string {
+    const total = headerSize + length;
+    const at = slotBase + ((total | (slotAlign - 1)) + 1) - trailerSize;
+    const where = `0x${(0x14000000 + at).toString(16)}`;
+    if (at + trailerSize > flash.length) return `the read has no firmware 1 trailer at ${where}`;
+    const view = new DataView(flash.buffer, flash.byteOffset, flash.byteLength);
+    if (ascii(flash.subarray(at, at + 4)) !== "CODE" || view.getUint32(at + 4, true) !== total) {
+        return `the read's firmware 1 has no CODE trailer for ${total} bytes at ${where}`;
+    }
+    const meta = flash.slice(at + 8, at + trailerSize);
+    const parts = version.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((part, index) => meta[4 + index] !== part)) {
+        return `the firmware 1 trailer at ${where} is not for ${version}`;
+    }
+    return meta;
 }
 
 /** The plaintext slot for firmware 1: header, payload, trailer (`slotProblem` must be null). */
@@ -165,7 +192,8 @@ export async function buildPlainImages(input: PlainInput, table: PlainMap = plai
     }
     const loader = hexBytes(loaderHex);
     if (await firmwareDigest(loader) !== loaderSha256) return failed("the plain-loader bytes do not match their SHA-256");
-    const trailer = hexBytes(entry.trailer);
+    const trailer = entry.trailer ? hexBytes(entry.trailer) : readTrailer(input.flash, entry.length, version);
+    if (typeof trailer === "string") return failed(trailer);
     const problem = slotProblem(entry.length, trailer);
     if (problem) return failed(problem);
 
@@ -215,6 +243,7 @@ function plainReadme(version: string, source: string, entry: PlainEntry,
         `- 0x14000000: the plain-loader (${loaderLength} bytes, SHA-256 ${loaderSha256}), which starts`,
         "  the plaintext firmware 1; the encrypted Seek bootloader is gone (its BOOT footer at 0x14003FC0 is kept);",
         "- 0x14030000: firmware 1 as a plaintext \"PLN1\" slot (header with CRC-32, firmware, CODE trailer);",
+        ...(entry.trailer ? [] : ["  the CODE trailer's metadata is this camera's own, copied from the read's firmware 1;"]),
         "  firmware 2 and 3 (0x14050000, 0x14070000) erased;",
         "- 0x141C0000: this camera's decoded settings pages, as plaintext;",
         "- every other block as read (calibration, factory data, bl-jmp's blocks).",

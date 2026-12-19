@@ -135,14 +135,59 @@ test("unknown or undecoded firmware gives no images; a known one that cannot be 
     await failed({}, /odd parity/, odd);
 });
 
+test("a version without a trailer in the table takes the read's own firmware 1 trailer, which must say that version", async () => {
+    const f = fixture();
+    const table = structuredClone(f.table);
+    delete table["9.9.9.9"].trailer;
+    // the read's firmware 1: CODE, 16 + 1,024, then the 56-byte metadata, at 0x14030000 + 0x4000 - 64
+    const own = "55667788" + "09090909" + hex(bytes("CAMERA-OWN-BUILD".padEnd(32, "\0"))) + "0600" + "ff".repeat(14);
+    const withTrailer = meta => {
+        const flash = f.flash.slice();
+        flash.set(bytes("CODE"), 0x33fc0);
+        new DataView(flash.buffer).setUint32(0x33fc4, 16 + 1024, true);
+        flash.set(Buffer.from(meta, "hex"), 0x33fc8);
+        return flash;
+    };
+    const input = { firmware: f.stock, settings: f.settings, variant: "1" };
+    const built = await buildPlainImages({ ...input, flash: withTrailer(own) }, table, f.patches);
+    assert.equal(built.status, "built", built.reason);
+    for (const [name, image] of built.files.filter(([name]) => name.endsWith(".bin"))) {
+        assert.equal(hex(image.subarray(0x33fc8, 0x34000)), own, name);
+    }
+    assert.match(new TextDecoder().decode(built.files.at(-1)[1]), /CODE trailer's metadata is this camera's own/);
+    const failed = async (flash, pattern) => {
+        const result = await buildPlainImages({ ...input, flash }, table, f.patches);
+        assert.equal(result.status, "failed");
+        assert.match(result.reason, pattern);
+    };
+    await failed(f.flash, /has no CODE trailer for 1040 bytes at 0x14033fc0/);
+    await failed(withTrailer(own.slice(0, 8) + "09090908" + own.slice(16)), /trailer at 0x14033fc0 is not for 9\.9\.9\.9/);
+    await failed(withTrailer(own.slice(0, 84) + "0100" + own.slice(88)), /odd parity/);
+    // a table trailer still wins over the read's
+    const tabled = await buildPlainImages({ ...input, flash: withTrailer(own) }, f.table, f.patches);
+    assert.equal(hex(tabled.files[0][1].subarray(0x33fc8, 0x34000)), f.trailer);
+});
+
 test("the known table is hash-locked: every variant's patch is for its stock image and every edit is commented", () => {
     for (const [version, entry] of Object.entries(plainMap)) {
         assert.match(version, /^\d+\.\d+\.\d+\.\d+$/);
-        assert.equal(Buffer.from(entry.trailer, "hex").length, 56);
+        // a version with no dump to copy the trailer from takes the read's own (readTrailer)
+        if (entry.trailer !== undefined) {
+            const trailer = Buffer.from(entry.trailer, "hex");
+            assert.equal(trailer.length, 56);
+            assert.deepEqual([...trailer.subarray(4, 8)], version.split(".").map(Number), `${version} trailer version`);
+        }
+        assert.ok(["1", "2"].includes(entry.settings), version);
         assert.ok(entry.variants.stock, version);
+        const span = edit => [Number(edit.offset), Number(edit.offset) + edit.before.length / 2];
         for (const id of Object.keys(entry.variants).filter(id => id !== "stock")) {
             assert.equal(patchMap[id].stockSha256, entry.stockSha256, `${version} patch ${id}`);
             assert.equal(patchMap[id].length, entry.length);
+            for (const mine of entry.edits.map(span)) {
+                for (const theirs of patchMap[id].edits.map(span)) {
+                    assert.ok(mine[1] <= theirs[0] || mine[0] >= theirs[1], `${version} edit 0x${mine[0].toString(16)} overlaps patch ${id}`);
+                }
+            }
         }
         for (const edit of entry.edits) {
             assert.equal(edit.before.length, edit.after.length);
@@ -162,6 +207,35 @@ test.skipIf(!mockBoot || !Object.values(realImages).every(name => existsSync(joi
             const size = entry.settings === "1" ? 128 : 64;
             const result = await buildPlainImages({
                 flash: new Uint8Array(MiB4).fill(0xff), firmware: new Uint8Array(readFileSync(join(mockBoot, name))),
+                settings: new Uint8Array(size).fill(1), variant: entry.settings,
+            });
+            assert.equal(result.status, "built", result.reason);
+            assert.equal(result.files.length, Object.keys(entry.variants).length + 1);
+        }
+    });
+
+// Optional, local only: the decrypted stock images of the versions with no dump (set PLAIN4330_IMAGES to a directory
+// holding <version>.bin for each; FW-V1 vendors both in emu/data/corpus). Their table entries carry no trailer, so the
+// flash gets a CODE trailer for the version (as a camera's own firmware 1 would carry) and the variants must come out
+// with the table's SHA-256s.
+const images = process.env.PLAIN4330_IMAGES ?? "";
+const imageVersions = Object.keys(plainMap).filter(version => plainMap[version].trailer === undefined);
+test.skipIf(!images || !imageVersions.every(version => existsSync(join(images, `${version}.bin`))))(
+    "the stock images of the versions without a trailer give every variant's hash-locked firmware (local, PLAIN4330_IMAGES)",
+    async () => {
+        assert.deepEqual(imageVersions, ["14.12.1.24", "3.9.2.0"]);
+        for (const version of imageVersions) {
+            const name = `${version}.bin`;
+            const entry = plainMap[version];
+            const total = 16 + entry.length;
+            const at = 0x30000 + ((total | 0x3fff) + 1) - 64;
+            const flash = new Uint8Array(MiB4).fill(0xff);
+            flash.set(bytes("CODE"), at);
+            new DataView(flash.buffer).setUint32(at + 4, total, true);
+            flash.set(version.split(".").map(Number), at + 12);
+            const size = entry.settings === "1" ? 128 : 64;
+            const result = await buildPlainImages({
+                flash, firmware: new Uint8Array(readFileSync(join(images, name))),
                 settings: new Uint8Array(size).fill(1), variant: entry.settings,
             });
             assert.equal(result.status, "built", result.reason);

@@ -253,7 +253,9 @@ the encrypted block 0, and its ROM AES calls return "not supported" and leave
 the buffer as it was. The Read already decodes the firmware and the settings
 on the camera's own chip, so the images need no input beyond the read.
 Compact and Compact PRO boards are plain LPC4330s already and are not in the
-table.
+table. Firmware 14.12.1.24 (a rebuild of 3.8.1.24) and 3.9.2.0 (the Compact PRO
+4.9.2.0 application with the AES layer of 3.10.1.25) are AES firmware for the
+same part; no dump of a camera running either exists.
 
 ### Known firmware and variants
 
@@ -265,6 +267,24 @@ SHA-256.
 | --- | --- | --- | --- | --- |
 | 3.10.1.25 | HT-201 | `5e90e272…` | variant 1, 128 bytes | stock, patch 2, patch 3 |
 | 3.8.1.24 | Seek Scan | `7f08ed0f…` | variant 2, 64 bytes | stock, patch 1 |
+| 14.12.1.24 | (no dump) | `812a37c0…` | variant 1, 128 bytes | stock, patch 4 |
+| 3.9.2.0 | (no dump) | `deba63af…` | variant 2, 64 bytes | stock, patch 5 |
+
+The settings variant follows each firmware's own settings load, not its
+lineage: 14.12.1.24 reads `0x80` bytes and decrypts 8 blocks (both pages, and
+pins +0x18/+0x1A and +0x58/+0x5A itself), where 3.8.1.24 reads one page;
+3.9.2.0 reads `0x40` bytes and decrypts 4 blocks (and pins +0x18), where
+3.10.1.25 reads two pages. Key slot 1 and the IV at `0x14020004` are the
+same in all four, which is what `dump-settings 1|2` decodes with.
+
+The `trailer` of 3.10.1.25 and 3.8.1.24 is the 56 bytes after `CODE` and the
+length in those cameras' own firmware 1 trailer (time, version bytes, build
+name, generation), hash-locked in the table. With no dump of 14.12.1.24 or
+3.9.2.0 to copy from, their entries have none: the builder takes the read's
+own firmware 1 trailer instead. It must sit where a slot of that length puts
+it (`0x1403bfc0` for both), give 16 + the firmware length, and carry the
+version in its version bytes (+4 to +7, the same word as the firmware's
+header at +0x20C); otherwise `notes.txt` says why and no image is built.
 
 After the chip swap, `patch apply` cannot work: it decrypts and re-encrypts
 the slot with the AES engine. So the ZIP carries **one image per known
@@ -272,9 +292,7 @@ variant** of the version: stock, plus each bl-jmp patch for it
 (`patch-map.json`). Every image is built from the stock plaintext. If the
 camera holds a patched build, it is first reverted in memory with the
 patch's before-bytes, then each variant's patch is applied. The HT-A1 is not
-in the table: no decrypted image of it exists. 14.12.1.24 and 3.9.2.0 (patches
-4 and 5) are not in it either: their plain-LPC4330 edits have not been worked
-out, so **Read** builds no images for them.
+in the table: no decrypted image of it exists.
 
 ### Firmware edits for a chip without AES
 
@@ -289,6 +307,21 @@ offsets are image offsets.
 | 3.8.1.24 | `0x2106` | `03f083f9` → `00bf00bf` | settings load: no `aes_cbc_decrypt` |
 | 3.8.1.24 | `0x531E` | `1022` → `20e0` | `fw_image_verify`: no CMAC |
 | 3.8.1.24 | `0x0A72` | `04d9` → `00bf` | firmware update: always refused |
+| 14.12.1.24 | `0x210A` | `03f09ff9` → `00bf00bf` | settings load: no `aes_cbc_decrypt` (its only call, 8 blocks: both pages) |
+| 14.12.1.24 | `0x535A` | `1022` → `20e0` | `fw_image_verify` (`+0x5340`): no CMAC |
+| 14.12.1.24 | `0x0A72` | `04d9` → `00bf` | firmware update: always refused |
+| 3.9.2.0 | `0x4992` | `01f011fc` → `00bf00bf` | `load_settings_or_default`: no `aes_cbc_decrypt` (its only call, 4 blocks) |
+| 3.9.2.0 | `0x60C6` | `1022` → `20e0` | `fw_image_verify` (`+0x60AC`): no CMAC |
+| 3.9.2.0 | `0x32CA` | `04d9` → `00bf` | `fw_validate_decrypt_program`: firmware update always refused |
+
+The 14.12.1.24 and 3.9.2.0 edits are the same three, found by function and
+checked instruction by instruction against their parents (3.8.1.24 and
+3.10.1.25) in the FW-V1 reconstructions: the settings load's one
+`aes_cbc_decrypt` call (the other two, the one-block slot-header decrypt and
+the update path's chunk decrypt, stay as in the parents: on a plain LPC4330
+the ROM call answers "not supported" and leaves the buffer as it was), the
+`movs r2, #16` before the CMAC in `fw_image_verify` (a `b.n` to the same
+return, the same `20e0` encoding), and the `bls` before the `0x50000` refusal.
 
 **USB firmware updates are refused** on every image. To change the firmware,
 flash another image with a J-Link.
@@ -347,7 +380,8 @@ does. With no slot it waits in `wfi`.
 | span − 64 | 64 | `CODE`, 16 + length (u32 LE), the version's 56 bytes of metadata |
 
 The span is 16 + length rounded up to 16 KB. The header, the CRC and the
-trailer are computed; the table stores only the trailer's metadata.
+trailer are computed; the table stores only the trailer's metadata, or (for
+14.12.1.24 and 3.9.2.0) the builder copies it from the read's firmware 1.
 
 ### Checked in the emulator only
 
@@ -368,6 +402,33 @@ went ROM → plain-loader → firmware; each enumerated (`289d:0011` PIR324,
 
 The Scan run used the dump's region-10 page as its settings, as no decoded
 Scan settings were at hand; a real read gives the camera's own pages.
+
+**14.12.1.24 and 3.9.2.0** were checked the same way (2026-12-19), but no
+dump of a camera running either exists, so each ran on another camera's
+flash: 14.12.1.24 on the Seek Scan corpus dump and 3.9.2.0 on the 3.10.1.25
+custom-sensor corpus dump. These are the donor boards FW-V1's frame-rate work
+used for these versions. The read fed to this code was made up from that dump:
+
+- the version's stock decrypted image as `firmware.bin`;
+- the dump's plaintext region-10 page as the decoded settings (twice for
+  14.12.1.24's 128 bytes);
+- a firmware 1 trailer at `0x1403bfc0`: the dump's own trailer metadata
+  with the version bytes set to the version.
+
+The boot went ROM → plain-loader → firmware with the plain part ID, no mock
+bootloader and no settings hooks. Each image enumerated (`289d:0010` PIR206
+for 14.12.1.24, `289d:0011` for 3.9.2.0), and GetFirmwareInfo reported the
+version from the trailer. The settings in SRAM were the decoded pages
+exactly, plus the firmware's own pins (+0x18/+0x1A on both pages for
+14.12.1.24, +0x18 = 4 for 3.9.2.0). Each image streamed 80 of 80 frames,
+with FW-V1's IP-mode init (IP 9 for 14.12.1.24, IP 8 for 3.9.2.0):
+
+| Image | Median rate | Temperature frame (type 0x25) |
+| --- | --- | --- |
+| 14.12.1.24 stock | 8.065 Hz (= the corpus entry through the mock bootloader) | every 5 frames |
+| 14.12.1.24 patch 4 | 32.258 Hz | gaps of 5, 15, 5, 15, 5, 15 frames |
+| 3.9.2.0 stock | 8.840 Hz (= the corpus entry through the mock bootloader) | — |
+| 3.9.2.0 patch 5 | 17.680 Hz | — |
 
 ### Hardware assumptions and caveats
 
@@ -390,6 +451,10 @@ Scan settings were at hand; a real read gives the camera's own pages.
 
   The pins' levels now can't be read without changing anything: they are
   in GPIO mode with the input buffer off.
+- **Boards running 14.12.1.24 or 3.9.2.0 were never measured.** Neither
+  their boot pins nor their OTP has been read. Treat them as the board
+  above: before fitting a plain LPC4330, pull the pins for SPIFI or program
+  `BOOT_SRC` = SPIFI.
 - On a plain LPC4330 the debug port is always on, so a J-Link can always
   rewrite the flash.
 - Not checked: a USB update actually refused through the upgrade RPC, and a

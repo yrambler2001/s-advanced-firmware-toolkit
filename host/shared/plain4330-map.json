@@ -59,5 +59,63 @@
       "stock": "f7ad7532c9db84019d25cc47b03dfea53401f764bc809e614fa24c99595877b3",
       "1": "71b5ebcb8e9b8955d424090345d1a9103eb8db6cc2f6cbadfb5a2e623908512b"
     }
+  },
+  "14.12.1.24": {
+    "length": 40448,
+    "stockSha256": "812a37c048135137e7b847a795743b75d51a371e85e965dad913d0a71dac1c0b",
+    "settings": "1",
+    "edits": [
+      {
+        "offset": "0x210A",
+        "before": "03f09ff9",
+        "after": "00bf00bf",
+        "comment": "settings load: bl aes_cbc_decrypt (8 blocks, both pages, key slot 1) -> nop nop, the pages at 0x141C0000 are read as plaintext"
+      },
+      {
+        "offset": "0x535A",
+        "before": "1022",
+        "after": "20e0",
+        "comment": "fw_image_verify (+0x5340): movs r2, #16 -> b to the return, no CMAC (no AES engine): the slot header's length is returned"
+      },
+      {
+        "offset": "0x0A72",
+        "before": "04d9",
+        "after": "00bf",
+        "comment": "firmware update: bls -> nop, always the refusal (0x50000): USB firmware updates are refused"
+      }
+    ],
+    "variants": {
+      "stock": "723ac1e6641a22548ef7187f1779111d0cf1a8856cebab008a7d48991d800697",
+      "4": "0cfca17ae4de040d850eeb511703133b73e4059e8cd690ff916a41e67f77dbf7"
+    }
+  },
+  "3.9.2.0": {
+    "length": 44544,
+    "stockSha256": "deba63af232919ba55020580020281a2e330fed6bf48568ed1334e84283b047d",
+    "settings": "2",
+    "edits": [
+      {
+        "offset": "0x4992",
+        "before": "01f011fc",
+        "after": "00bf00bf",
+        "comment": "load_settings_or_default: bl aes_cbc_decrypt (4 blocks, key slot 1) -> nop nop, the page at 0x141C0000 is read as plaintext"
+      },
+      {
+        "offset": "0x60C6",
+        "before": "1022",
+        "after": "20e0",
+        "comment": "fw_image_verify (+0x60AC): movs r2, #16 -> b to the return, no CMAC (no AES engine): the slot header's length is returned"
+      },
+      {
+        "offset": "0x32CA",
+        "before": "04d9",
+        "after": "00bf",
+        "comment": "fw_validate_decrypt_program: bls -> nop, always the refusal (0x50000): USB firmware updates are refused"
+      }
+    ],
+    "variants": {
+      "stock": "b86c607c46db17d2becc18256c8683971b7b8362818ad8deebf091c0b9dce43a",
+      "5": "c6ec291879e7d227ec1f36c7e6d82f47d01f91421b4624dd28ed951d8b9af84e"
+    }
   }
 }

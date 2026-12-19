@@ -172,7 +172,7 @@ The table's 7 → 18 fps describes the usual rate between pictures.
 - **14.12.1.24, 8 → 32 fps (patch 4, 26 bytes).** The stock steady loop takes 16 captures to send 4 pictures, each the mean of several captures, and 1 type-0x25 (temperature reference) frame. The patch sends every capture of the four picture pages as a picture instead, and fixes the same frame-skip branch as the 3.8.1.24 patch. The type-0x25 frame stays as in stock, 1 capture in 16, so 14 pictures and 1 type-0x25 frame come per 16 captures. Emulator: 8.065 → 32.258 fps between pictures (median).
 - **3.9.2.0, 9 → 18 fps (patch 5, 6 bytes).** The edit is the Compact PRO 4.9.2.0 one, at its 3.9.2.0 offset: the steady row takes one capture per picture instead of two. Emulator: 8.840 → 17.680 fps.
 
-**Connecting is not tested on either.** **USB test** uses no per-version table: it stages the same three blocks (`0x14340000`, `0x143d0000`, `0x143e0000`) through the stock firmware-upgrade commands, then sends the same AA02 message to start the launcher. Compared in decompiled source, the commands it uses and the AA02 handler are the same as in 3.8.1.24 (for 14.12.1.24) and 3.10.1.25 (for 3.9.2.0), apart from addresses and one store in 3.9.2.0's SetOperationMode. So the connection should work unchanged, but it has not been run, not even in the emulator. No flash dump of either camera exists, so it is not known whether those three blocks are free on them. **Read** builds no plain-LPC4330 images for these two versions (see Patches).
+**Connecting is not tested on either.** **USB test** uses no per-version table: it stages the same three blocks (`0x14340000`, `0x143d0000`, `0x143e0000`) through the stock firmware-upgrade commands, then sends the same AA02 message to start the launcher. Compared in decompiled source, the commands it uses and the AA02 handler are the same as in 3.8.1.24 (for 14.12.1.24) and 3.10.1.25 (for 3.9.2.0), apart from addresses and one store in 3.9.2.0's SetOperationMode. So the connection should work unchanged, but it has not been run, not even in the emulator. No flash dump of either camera exists, so it is not known whether those three blocks are free on them. Once connected, **Read** also builds plain-LPC4330 images for both versions (see Patches); they were checked in an emulator only.
 
 A Mosaic core whose sensor PCB has a gray epoxy bump and connects to the CPU PCB through a flex cable does not use AES: its firmware decrypts, but it gets no frame-rate patch. Its frame rate is limited on the sensor side by a crystal oscillator under epoxy (the gray bump in the photo), and the sensor is calibrated for that lower frequency, so raising the frequency is not straightforward.
 
@@ -259,11 +259,15 @@ identified as unknown firmware and left alone.
 
 Patches 4 (14.12.1.24) and 5 (3.9.2.0) are tested in an emulator only, not yet on a camera.
 
-For 3.8.1.24 and 3.10.1.25, **Read** also builds 4 MB flash images for use on the same board after its
+For 3.8.1.24, 3.10.1.25, 14.12.1.24 and 3.9.2.0, **Read** also builds 4 MB flash images for use on the same board after its
 LPC43S30 is replaced by a plain LPC4330 (no AES). The ZIP's `plain-lpc4330/`
 folder contains stock and patched images. A plain LPC4330 on these boards
 boots only with its boot pins strapped for SPIFI or SPIFI burned into OTP:
-see [Plain-LPC4330 images](docs/tools.md#plain-lpc4330-images).
+see [Plain-LPC4330 images](docs/tools.md#plain-lpc4330-images). These images
+were checked in an emulator only and have never run on a real plain LPC4330.
+No dump of a 14.12.1.24 or 3.9.2.0 camera exists, so their images were checked
+on another camera's flash, and they take the firmware's slot trailer from the
+camera's own read.
 
 ## Build firmware
 
