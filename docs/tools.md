@@ -196,6 +196,9 @@ and processed files separately.
   often the temperature reference frame comes: 1 in 9 (0.5 s) for 2, 1 in
   18 (1 s) for 3; stock is 1 in 8 (0.57 s). That frame measures temperature
   and is not shown on screen, as it uses different calibration settings. Each row shows this line.
+  Patch 5 (3.9.2.0, about 9 -> 18 fps) has no such line: 3.9.2.0 sends no
+  temperature reference frame in its steady stream. It was tested in an
+  emulator only, not yet on a 3.9.2.0 camera.
   Both actions re-read the firmware, check each edit and the resulting
   SHA-256, and encode the new plaintext on the device. Confirm the change
   and save the downloaded 64 KiB backup before proceeding. Only Firmware 1
@@ -249,7 +252,9 @@ the encrypted block 0, and its ROM AES calls return "not supported" and leave
 the buffer as it was. The Read already decodes the firmware and the settings
 on the camera's own chip, so the images need no input beyond the read.
 Compact and Compact PRO boards are plain LPC4330s already and are not in the
-table.
+table. Firmware 3.9.2.0 (the Compact PRO 4.9.2.0 application with the AES
+layer of 3.10.1.25) is AES firmware for the same part; its entry comes from an
+HT-A2's read (see below).
 
 ### Known firmware and variants
 
@@ -261,6 +266,16 @@ SHA-256.
 | --- | --- | --- | --- | --- |
 | 3.10.1.25 | HT-201 | `5e90e272…` | variant 1, 128 bytes | stock, patch 2, patch 3 |
 | 3.8.1.24 | Seek Scan | `7f08ed0f…` | variant 2, 64 bytes | stock, patch 1 |
+| 3.9.2.0 | HT-A2 | `deba63af…` | variant 2, 64 bytes | stock, patch 5 |
+
+The settings variant follows each firmware's own settings load, not its
+lineage: 3.9.2.0 reads `0x40` bytes and decrypts 4 blocks (and pins +0x18),
+where 3.10.1.25 reads two pages. Key slot 1 and the IV at `0x14020004` are the
+same in all three, which is what `dump-settings 1|2` decodes with.
+
+Each entry's `trailer` is the 56 bytes after `CODE` and the length in that
+camera's own firmware 1 trailer (time, version bytes, build name, model code,
+generation), hash-locked in the table.
 
 After the chip swap, `patch apply` cannot work: it decrypts and re-encrypts
 the slot with the AES engine. So the ZIP carries **one image per known
@@ -283,6 +298,18 @@ offsets are image offsets.
 | 3.8.1.24 | `0x2106` | `03f083f9` → `00bf00bf` | settings load: no `aes_cbc_decrypt` |
 | 3.8.1.24 | `0x531E` | `1022` → `20e0` | `fw_image_verify`: no CMAC |
 | 3.8.1.24 | `0x0A72` | `04d9` → `00bf` | firmware update: always refused |
+| 3.9.2.0 | `0x4992` | `01f011fc` → `00bf00bf` | `load_settings_or_default`: no `aes_cbc_decrypt` (its only call, 4 blocks) |
+| 3.9.2.0 | `0x60C6` | `1022` → `20e0` | `fw_image_verify` (`+0x60AC`): no CMAC |
+| 3.9.2.0 | `0x32CA` | `04d9` → `00bf` | `fw_validate_decrypt_program`: firmware update always refused |
+
+The 3.9.2.0 edits are the same three, found by function and checked
+instruction by instruction against its parent (3.10.1.25) in the FW-V1
+reconstructions: the settings load's one
+`aes_cbc_decrypt` call (the other two, the one-block slot-header decrypt and
+the update path's chunk decrypt, stay as in the parent: on a plain LPC4330
+the ROM call answers "not supported" and leaves the buffer as it was), the
+`movs r2, #16` before the CMAC in `fw_image_verify` (a `b.n` to the same
+return, the same `20e0` encoding), and the `bls` before the `0x50000` refusal.
 
 **USB firmware updates are refused** on every image. To change the firmware,
 flash another image with a J-Link.
@@ -363,6 +390,44 @@ went ROM → plain-loader → firmware; each enumerated (`289d:0011` PIR324,
 The Scan run used the dump's region-10 page as its settings, as no decoded
 Scan settings were at hand; a real read gives the camera's own pages.
 
+**3.9.2.0** was checked the same way (2026-12-19), on another camera's flash:
+the 3.10.1.25 custom-sensor corpus dump, the donor board FW-V1's frame-rate
+work used for this version. The read fed to this code was made up from that
+dump:
+
+- the version's stock decrypted image as `firmware.bin`;
+- the dump's plaintext region-10 page as the decoded settings;
+- a firmware 1 trailer at `0x1403bfc0`: the dump's own trailer metadata
+  with the version bytes set to the version.
+
+The boot went ROM → plain-loader → firmware with the plain part ID, no mock
+bootloader and no settings hooks. Each image enumerated (`289d:0011`), and
+GetFirmwareInfo reported the version from the trailer. The settings in SRAM
+were the decoded page exactly, plus the firmware's own pin (+0x18 = 4). Each
+image streamed 80 of 80 frames, with FW-V1's IP-mode init (IP 8):
+
+| Image | Median rate | Temperature frame (type 0x25) |
+| --- | --- | --- |
+| 3.9.2.0 stock | 8.840 Hz (= the corpus entry through the mock bootloader) | — |
+| 3.9.2.0 patch 5 | 17.680 Hz | — |
+
+**Checked against a real 3.9.2.0 read.** An HT-A2 running 3.9.2.0 was read
+with this toolkit on 2026-12-19 (app-11 decoded its firmware and settings on
+the camera):
+
+- its firmware 1 is the table's stock image (`deba63af…`); its `CODE` trailer
+  sits at `0x1403bfc0`, where a 16 + 44,544-byte slot puts it, and is the
+  table's `trailer`; firmware 2 and 3 (and one more copy at `0x14060000`)
+  hold the same image, each trailer at +0xBFC0 of its slot;
+- its decrypted main bootloader is byte-identical to the HT-201's
+  (`32K_43S30_Bootloader_3.0.2.1`), so the same slot search boots both
+  firmware versions;
+- its settings are variant 2, one 64-byte page;
+- **Read**'s image builder, run on this read, gives both images with the
+  table's firmware SHA-256s (stock `b86c607c…`, patch 5 `c6ec2918…`).
+
+Neither image has run on a real plain LPC4330 in an HT-A2.
+
 ### Hardware assumptions and caveats
 
 - **Untested on a real plain LPC4330.**
@@ -384,6 +449,9 @@ Scan settings were at hand; a real read gives the camera's own pages.
 
   The pins' levels now can't be read without changing anything: they are
   in GPIO mode with the input buffer off.
+- **The boot pins and OTP of a 3.9.2.0 board were not read.** Treat it as
+  the board above: before fitting a plain LPC4330, pull the pins for SPIFI or program
+  `BOOT_SRC` = SPIFI.
 - On a plain LPC4330 the debug port is always on, so a J-Link can always
   rewrite the flash.
 - Not checked: a USB update actually refused through the upgrade RPC, and a

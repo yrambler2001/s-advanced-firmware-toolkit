@@ -195,5 +195,24 @@
         "comment": "load_settings: movs r2,#76 -> #4, settings +0x18 on both pages: 4 blank rows, capture 71.7 -> 56.4 ms"
       }
     ]
+  },
+  "5": {
+    "length": 44544,
+    "stockSha256": "deba63af232919ba55020580020281a2e330fed6bf48568ed1334e84283b047d",
+    "patchedSha256": "7770d15d03afb0db1ded75f71ef8f399e38fed936825b5ba3a5b559cd765c748",
+    "edits": [
+      {
+        "offset": "0xA3E8",
+        "before": "02",
+        "after": "01",
+        "comment": "mode-8 row 20 (the steady self-loop) count 2 -> 1: one capture per pass instead of two (9 -> 18 Hz)"
+      },
+      {
+        "offset": "0xA3EE",
+        "before": "000001200301",
+        "after": "200301000000",
+        "comment": "row 20 substeps: the publishing substep (20 03 01) moves to slot 0, slot 1 zeroed: every capture is published"
+      }
+    ]
   }
 }

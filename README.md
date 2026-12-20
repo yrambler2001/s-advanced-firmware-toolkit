@@ -139,6 +139,7 @@ https://github.com/user-attachments/assets/e1520c99-7d84-44d2-babe-a885713ad4a2
     <tr><th colspan="5" align="left">Mosaic</th></tr>
     <tr><td>Mosaic 3.8.1.24</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 8 fps → 32 fps</td></tr>
     <tr><td>Scan 3.8.1.24</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 8 fps → 32 fps. <br/>Full resolution (103x78 → 206x156) and SDK support by turning it into a Mosaic on <a href="https://yrambler2001.github.io/seek-thermal-firmware-toolkit">Main Website</a> <a href="https://github.com/yrambler2001/seek-thermal-firmware-toolkit">(GitHub repo)</a></td></tr>
+    <tr><td>Mosaic 3.9.2.0</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 9 fps → 18 fps</td></tr>
     <tr><td>Mosaic 3.10.1.25</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 7 fps → 18 fps; the temperature is measured on frames that are not displayed: every 0.5 s or every 1 s (see below)</td></tr>
     <tr><td>Other Mosaics not listed here (CPU PCB glued to the sensor PCB, or no gray epoxy bump on the sensor PCB)</td><td>yes</td><td>yes</td><td>yes</td><td>open a GitHub issue <a href="https://github.com/yrambler2001/seek-thermal-firmware-toolkit">here</a></td></tr>
     <tr><td>Mosaic (CPU PCB connected through a flex cable to a sensor PCB with a gray epoxy bump, see the photo below)</td><td>yes, Dump &amp; decrypt 4.x/Nano</td><td>yes</td><td>yes</td><td>❌ no patch: the sensor sets the frame rate (see below)</td></tr>

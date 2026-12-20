@@ -167,7 +167,8 @@ function patchFixture(id) {
         encoded.set(data, 16);
         const raw = binary(65536);
         raw.set(encoded);
-        const trailer = id === "1" ? 0xbfc0 : 0xffc0;
+        // 3.10.1.25 (51,712 B) needs a 64 KiB bank; 3.8.1.24 and 3.9.2.0 fit 48 KiB
+        const trailer = id === "2" || id === "3" ? 0xffc0 : 0xbfc0;
         raw.set(bytes("CODE"), trailer);
         new DataView(raw.buffer).setUint32(trailer + 4, encoded.length, true);
         const encode = [bytes(`ready ${length}\r\n`), header(encoded), encoded];
@@ -181,7 +182,7 @@ function patchFixture(id) {
 }
 
 test("every patch row identifies and reverses exact images, preserving all bytes after the container", async () => {
-    assert.deepEqual(Object.keys(patchMap), ["1", "2", "3"]);
+    assert.deepEqual(Object.keys(patchMap), ["1", "2", "3", "5"]);
     for (const { edits } of Object.values(patchMap)) {
         for (const edit of edits) assert.match(edit.comment, /^[^\n]{10,140}$/, edit.offset);
     }
@@ -217,6 +218,23 @@ test("every patch row identifies and reverses exact images, preserving all bytes
             await device.close();
         }
     }
+});
+
+test("every patch row's edits are in bounds, disjoint and real changes; no two rows share a stock or patched image", () => {
+    for (const [id, { length, edits }] of Object.entries(patchMap)) {
+        let end = -1;
+        for (const edit of [...edits].sort((left, right) => Number(left.offset) - Number(right.offset))) {
+            const offset = Number(edit.offset);
+            assert.match(edit.offset, /^0x[0-9A-F]+$/, `${id} ${edit.offset}`);
+            assert.equal(edit.before.length, edit.after.length, `${id} ${edit.offset}`);
+            assert.notEqual(edit.before.toLowerCase(), edit.after.toLowerCase(), `${id} ${edit.offset}`);
+            assert.ok(offset > end && offset + edit.before.length / 2 <= length, `${id} ${edit.offset}`);
+            end = offset + edit.before.length / 2 - 1;
+        }
+    }
+    const digests = Object.entries(patchMap).flatMap(([id, patch]) =>
+        [patch.patchedSha256, ...(id === "3" ? [] : [patch.stockSha256])]);
+    assert.equal(new Set(digests).size, digests.length);
 });
 
 test("patches that share a stock image: identify names the first, a change to another picks that one", async () => {

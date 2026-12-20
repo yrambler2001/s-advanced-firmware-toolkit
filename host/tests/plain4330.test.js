@@ -138,11 +138,20 @@ test("unknown or undecoded firmware gives no images; a known one that cannot be 
 test("the known table is hash-locked: every variant's patch is for its stock image and every edit is commented", () => {
     for (const [version, entry] of Object.entries(plainMap)) {
         assert.match(version, /^\d+\.\d+\.\d+\.\d+$/);
-        assert.equal(Buffer.from(entry.trailer, "hex").length, 56);
+        const trailer = Buffer.from(entry.trailer, "hex");
+        assert.equal(trailer.length, 56);
+        assert.deepEqual([...trailer.subarray(4, 8)], version.split(".").map(Number), `${version} trailer version`);
+        assert.ok(["1", "2"].includes(entry.settings), version);
         assert.ok(entry.variants.stock, version);
+        const span = edit => [Number(edit.offset), Number(edit.offset) + edit.before.length / 2];
         for (const id of Object.keys(entry.variants).filter(id => id !== "stock")) {
             assert.equal(patchMap[id].stockSha256, entry.stockSha256, `${version} patch ${id}`);
             assert.equal(patchMap[id].length, entry.length);
+            for (const mine of entry.edits.map(span)) {
+                for (const theirs of patchMap[id].edits.map(span)) {
+                    assert.ok(mine[1] <= theirs[0] || mine[0] >= theirs[1], `${version} edit 0x${mine[0].toString(16)} overlaps patch ${id}`);
+                }
+            }
         }
         for (const edit of entry.edits) {
             assert.equal(edit.before.length, edit.after.length);
@@ -167,6 +176,20 @@ test.skipIf(!mockBoot || !Object.values(realImages).every(name => existsSync(joi
             assert.equal(result.status, "built", result.reason);
             assert.equal(result.files.length, Object.keys(entry.variants).length + 1);
         }
+    });
+
+// Optional, local only: the decrypted stock 3.9.2.0 image (set PLAIN4330_IMAGES to a directory holding 3.9.2.0.bin;
+// FW-V1 vendors it in emu/data/corpus). Its variants must come out with the table's SHA-256s.
+const images = process.env.PLAIN4330_IMAGES ?? "";
+test.skipIf(!images || !existsSync(join(images, "3.9.2.0.bin")))(
+    "the stock 3.9.2.0 image gives every variant's hash-locked firmware (local, PLAIN4330_IMAGES)", async () => {
+        const entry = plainMap["3.9.2.0"];
+        const result = await buildPlainImages({
+            flash: new Uint8Array(MiB4).fill(0xff), firmware: new Uint8Array(readFileSync(join(images, "3.9.2.0.bin"))),
+            settings: new Uint8Array(64).fill(1), variant: entry.settings,
+        });
+        assert.equal(result.status, "built", result.reason);
+        assert.equal(result.files.length, Object.keys(entry.variants).length + 1);
     });
 
 // The Read: the same session mock as usb.test.js, with the flash given directly.

@@ -20,6 +20,7 @@ export const patchNames: Record<string, string> = {
     "1": "3.8.1.24 8->32",
     "2": "3.10.1.25 7->18 (temperature frame every 9th, 0.5 s)",
     "3": "3.10.1.25 7->18 (temperature frame every 18th, 1 s)",
+    "5": "3.9.2.0 9->18",
 };
 
 /** Seconds as the patch rows show them: at most two decimals, no trailing zeros (0.5, 1, 0.57). */
