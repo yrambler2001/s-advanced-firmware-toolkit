@@ -17,7 +17,12 @@ import { resolve } from 'node:path';
 import {
   DeviceError,
   ERROR_WORDS,
+  PATCH_WORDS,
   PROGRESS_WORDS,
+  describeVariant,
+  firmwareTable,
+  testStatus,
+  variantSummary,
   RESULT_WORDS,
   TARGET_NAMES,
   UsbError,
@@ -140,6 +145,7 @@ const ERROR_SAMPLES: Record<keyof typeof ERROR_WORDS, () => CoreMessage[]> = {
   patchChangedBeforeBackup: () => [ERROR_WORDS.patchChangedBeforeBackup()],
   patchChangedDuringConfirm: () => [ERROR_WORDS.patchChangedDuringConfirm()],
   patchVerifyFailed: () => [ERROR_WORDS.patchVerifyFailed('14030000')],
+  patchUnavailable: () => [ERROR_WORDS.patchUnavailable()],
   settingsEmpty: () => [ERROR_WORDS.settingsEmpty()],
   settingsLayout: () => [ERROR_WORDS.settingsLayout()],
   settingsSelect: () => [ERROR_WORDS.settingsSelect()],
@@ -186,6 +192,18 @@ function samples(): CoreMessage[] {
   const out: CoreMessage[] = [];
   for (const table of [ERROR_SAMPLES, PROGRESS_SAMPLES, RESULT_SAMPLES]) {
     for (const make of Object.values(table)) out.push(...make());
+  }
+  /* the firmware options: every option, effect and note the data may name, every real variant's words */
+  out.push(...PATCH_WORDS.known.options.map(PATCH_WORDS.option), ...PATCH_WORDS.known.effects.map(PATCH_WORDS.effect));
+  out.push(...PATCH_WORDS.known.notes.map(PATCH_WORDS.note));
+  for (const kind of ['fps', 'seconds', 'captures'] as const) out.push(PATCH_WORDS.stock(PATCH_WORDS.choice(kind, '2')));
+  out.push(PATCH_WORDS.choice('captures', '1'), PATCH_WORDS.testedCamera('HT-201'), PATCH_WORDS.untested());
+  for (const firmware of Object.values(firmwareTable)) {
+    out.push(variantSummary(firmware, 'stock'));
+    for (const variant of firmware.variants) {
+      out.push(variantSummary(firmware, variant.key), testStatus(variant));
+      out.push(...describeVariant(firmware, variant).map((line) => line.message));
+    }
   }
   /* real throw sites, to prove the errors carry what the builders make */
   out.push(...thrown(() => flashAddress('xyz')));

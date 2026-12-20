@@ -13,17 +13,22 @@
  *   0x141C0000              the decoded settings pages, as plaintext, the rest of the block erased;
  *   every other block       as read.
  *
- * One image per known variant of the version (stock and each bl-jmp patch for it), built from the stock
- * plaintext: a camera that holds a patched build is reverted first with the patch's before-bytes. Every
- * entry of plain4330-map.json is hash-locked: the stock SHA-256, each edit's before-bytes and each variant's
- * resulting firmware SHA-256. Unknown firmware gives no images; a known one that cannot be built gives the
- * reason (English, like the rest of the ZIP's text files), and the Read records it in notes.txt.
+ * The Read adds two images at most: stock, and the variant the camera holds (patches.ts), if it is not stock.
+ * Any other available variant is built from a saved Read ZIP with `app patch plain` (host/cli). Each is built
+ * from the stock plaintext: a camera that holds a variant is reverted first with its before-bytes. Every
+ * entry is hash-locked: plain4330-map.json's stock SHA-256, trailer and each edit's before-bytes, and
+ * patch-lock.json's plain-LPC4330 firmware SHA-256 per variant. Unknown firmware gives no images; a known one
+ * that cannot be built gives the reason (English, like the rest of the ZIP's text files), and the Read records
+ * it in notes.txt.
  * ==================================================================== */
 import { blockSize, flashSize } from "./constants.ts";
 import { crc32 } from "./crc32.ts";
 import type { BinaryFile, Bytes } from "./files.ts";
 import { imageTargets, type SettingsVariant } from "./images.ts";
-import { editFirmware, firmwareDigest, patchMap, patchNames, type PatchEdit, type PatchMap } from "./patches.ts";
+import {
+    editFirmware, findVariant, firmwareDigest, firmwareTable, identifyDigest, variantSummary,
+    type FirmwareTable, type PatchEdit,
+} from "./patches.ts";
 import { plainLoaderHex, plainLoaderSha256 } from "./plain-loader.ts";
 import definitions from "./plain4330-map.json" with { type: "json" };
 
@@ -34,10 +39,8 @@ export type PlainEntry = {
     settings: string;
     /** The CODE trailer's 56 bytes after magic and length (version, build name, generation). */
     trailer: string;
-    /** The plain-LPC4330 edits, applied after the variant's own patch. */
+    /** The plain-LPC4330 edits, applied after the variant's own edits (their SHA-256s: patch-lock.json). */
     edits: PatchEdit[];
-    /** Variant ("stock" or a patch-map id) -> the firmware SHA-256 the image carries. */
-    variants: Record<string, string>;
 };
 export type PlainMap = Record<string, PlainEntry>;
 export const plainMap: PlainMap = definitions;
@@ -55,11 +58,16 @@ export interface PlainInput {
     variant?: SettingsVariant;
 }
 export type PlainResult =
-    /** `source` is "stock" or the patch-map id the camera held. */
+    /** `source` is "stock" or the variant key the camera held. */
     | { status: "built"; version: string; source: string; files: BinaryFile[] }
     | { status: "unknown" }
     | { status: "failed"; version: string; reason: string };
 export type PlainBuilder = (input: PlainInput) => Promise<PlainResult>;
+export type PlainOptions = {
+    table?: FirmwareTable; plain?: PlainMap; loaderHex?: string; loaderSha256?: string;
+    /** The variants to build ("stock" or keys); by default stock and the camera's own. */
+    variants?: string[];
+};
 
 const slotBase = 0x30000;
 const slotEnd = 0x80000;            // firmware 1, 2 and 3 (0x14030000..0x1407FFFF)
@@ -72,8 +80,9 @@ const imageLimit = 0x1c000;
 
 const hexBytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], pair => parseInt(pair, 16));
 const ascii = (data: Uint8Array) => String.fromCharCode(...data);
-const variantFile = (version: string, name: string) =>
-    `${plainFolder}/${version}-${name === "stock" ? "stock" : `patch-${name}`}.bin`;
+/** "3.10.1.25-stock.bin", "3.10.1.25-rate-18_temp-every-1s.bin". */
+export const variantFile = (version: string, name: string) =>
+    `${plainFolder}/${version}-${name.replace(/=/g, "-").replace(/,/g, "_")}.bin`;
 
 /** Why the loader would refuse a slot of this length and trailer metadata, or null. */
 export function slotProblem(length: number, trailer: Bytes) {
@@ -121,46 +130,34 @@ export function plainImage(flash: Bytes, loader: Bytes, slot: Bytes, settings: B
     return image;
 }
 
-/** The known entry and variant a decoded firmware is, or null. */
-export async function identifyPlain(firmware: Bytes, table: PlainMap = plainMap, patches: PatchMap = patchMap) {
-    const digest = await firmwareDigest(firmware);
-    for (const [version, entry] of Object.entries(table)) {
-        if (entry.length !== firmware.length) continue;
-        if (digest === entry.stockSha256) return { version, entry, source: "stock", digest };
-        for (const id of Object.keys(entry.variants)) {
-            const patch = patches[id];
-            if (patch && patch.stockSha256 === entry.stockSha256 && patch.patchedSha256 === digest) {
-                return { version, entry, source: id, digest };
-            }
-        }
-    }
-    return null;
-}
-
 /**
- * The plain-LPC4330 images for a read: "unknown" for firmware that is not in `table` (or not decoded), "built"
- * with the files for `plain-lpc4330/`, or "failed" with the reason a known firmware's images were not built.
- * (`editFirmware` may still throw a DeviceError; the Read catches that too.)
+ * The plain-LPC4330 images for a read: "unknown" for firmware that is not in the tables (or not decoded),
+ * "built" with the files for `plain-lpc4330/`, or "failed" with the reason a known firmware's images were not
+ * built. (`editFirmware` may still throw a DeviceError; the Read catches that too.)
  */
-export async function buildPlainImages(input: PlainInput, table: PlainMap = plainMap, patches: PatchMap = patchMap,
-    loaderHex = plainLoaderHex, loaderSha256 = plainLoaderSha256): Promise<PlainResult> {
+export async function buildPlainImages(input: PlainInput, {
+    table = firmwareTable, plain = plainMap, loaderHex = plainLoaderHex, loaderSha256 = plainLoaderSha256, variants,
+}: PlainOptions = {}): Promise<PlainResult> {
     if (!input.firmware) return { status: "unknown" };
-    const known = await identifyPlain(input.firmware, table, patches);
-    if (!known) return { status: "unknown" };
-    const { version, entry, source } = known;
+    const known = identifyDigest(table, input.firmware.length, await firmwareDigest(input.firmware));
+    if (!known || !plain[known.version]) return { status: "unknown" };
+    const { version, variant: source } = known;
+    const entry = plain[version];
+    const firmware = table[version];
     const failed = (reason: string): PlainResult => ({ status: "failed", version, reason });
+    if (entry.stockSha256 !== firmware.stockSha256 || entry.length !== firmware.length) return failed("the two tables disagree");
     let stock = input.firmware;
     if (source !== "stock") {
-        stock = editFirmware(input.firmware, patches[source].edits, true);
+        stock = editFirmware(input.firmware, findVariant(firmware, source)!.edits, true);
         if (await firmwareDigest(stock) !== entry.stockSha256) {
-            return failed(`reverting patch ${source} did not give the stock ${version} firmware`);
+            return failed(`reverting ${source} did not give the stock ${version} firmware`);
         }
     }
     if (input.flash.length !== flashSize) return failed(`flash.bin is ${input.flash.length} bytes, not ${flashSize}`);
-    const variant = entry.settings as SettingsVariant;
-    const size = imageTargets[variant]?.size;
-    if (!input.settings || input.variant !== variant || input.settings.length !== size) {
-        return failed(`it needs the decoded settings variant ${variant} (${size} bytes)` +
+    const settingsVariant = entry.settings as SettingsVariant;
+    const size = imageTargets[settingsVariant]?.size;
+    if (!input.settings || input.variant !== settingsVariant || input.settings.length !== size) {
+        return failed(`it needs the decoded settings variant ${settingsVariant} (${size} bytes)` +
             (input.variant ? `, the read gave variant ${input.variant}` : ", the read has none"));
     }
     const loader = hexBytes(loaderHex);
@@ -169,41 +166,46 @@ export async function buildPlainImages(input: PlainInput, table: PlainMap = plai
     const problem = slotProblem(entry.length, trailer);
     if (problem) return failed(problem);
 
-    const images: { name: string; file: string; firmware: string; image: string }[] = [];
+    const images: PlainImage[] = [];
     const files: BinaryFile[] = [];
-    // Stock first, then the patches (JSON objects list integer-like keys first).
-    const names = Object.keys(entry.variants).sort((a, b) => Number(b === "stock") - Number(a === "stock"));
+    const names = variants ?? ["stock", ...source === "stock" ? [] : [source]];
     for (const name of names) {
-        const expected = entry.variants[name];
-        let firmware = stock;
-        if (name !== "stock") {
-            const patch = patches[name];
-            if (!patch || patch.stockSha256 !== entry.stockSha256) return failed(`patch ${name} is not for ${version}`);
-            firmware = editFirmware(stock, patch.edits, false);
-            if (await firmwareDigest(firmware) !== patch.patchedSha256) return failed(`patch ${name} did not give its SHA-256`);
+        const variant = name === "stock" ? undefined : findVariant(firmware, name);
+        if (name !== "stock" && !variant?.available) return failed(`${name} is not an available variant of ${version}`);
+        const expected = variant ? variant.plainSha256 : firmware.plainStockSha256;
+        if (!expected) return failed(`${name} has no plain-LPC4330 SHA-256 in patch-lock.json`);
+        let image = stock;
+        if (variant) {
+            image = editFirmware(stock, variant.edits, false);
+            if (await firmwareDigest(image) !== variant.sha256) return failed(`${name} did not give its SHA-256`);
         }
-        firmware = editFirmware(firmware, entry.edits, false);
-        const digest = await firmwareDigest(firmware);
+        image = editFirmware(image, entry.edits, false);
+        const digest = await firmwareDigest(image);
         if (digest !== expected) return failed(`the ${name} firmware for ${version} came out ${digest}, not ${expected}`);
-        const image = plainImage(input.flash, loader, plainSlot(firmware, trailer), input.settings);
+        const flash = plainImage(input.flash, loader, plainSlot(image, trailer), input.settings);
         const file = variantFile(version, name);
-        files.push([file, image]);
-        images.push({ name, file, firmware: digest, image: await firmwareDigest(image) });
+        files.push([file, flash]);
+        images.push({ name, file, firmware: digest, image: await firmwareDigest(flash) });
     }
-    files.push([`${plainFolder}/README.txt`, new TextEncoder().encode(plainReadme(version, source, entry, images, loaderSha256, loader.length))]);
+    const others = firmware.variants.filter(item => item.available && !item.stock && !names.includes(item.key)).map(item => item.key);
+    files.push([`${plainFolder}/README.txt`, new TextEncoder().encode(
+        plainReadme(version, source, entry, images, loaderSha256, loader.length, table, others))]);
     return { status: "built", version, source, files };
 }
 
-function plainReadme(version: string, source: string, entry: PlainEntry,
-    images: { name: string; file: string; firmware: string; image: string }[], loaderSha256: string, loaderLength: number) {
-    const what = (name: string) => name === "stock" ? `stock ${version}` : `bl-jmp patch ${name} (${patchNames[name] ?? version})`;
-    const held = source === "stock" ? `the stock ${version} firmware` : `${version} with bl-jmp patch ${source}, reverted to stock here first`;
+type PlainImage = { name: string; file: string; firmware: string; image: string };
+
+function plainReadme(version: string, source: string, entry: PlainEntry, images: PlainImage[], loaderSha256: string,
+    loaderLength: number, table: FirmwareTable, others: string[]) {
+    const what = (name: string) => name === "stock" ? `stock ${version}`
+        : `${version}, ${variantSummary(table[version], name).text} (${name})`;
+    const held = source === "stock" ? `the stock ${version} firmware` : `${version} with ${source}, reverted to stock here first`;
     return [
         `Plain-LPC4330 images for firmware ${version}`,
         "",
         "These 4 MB flash images are for this camera's board after its LPC43S30 is replaced by a plain LPC4330",
-        "(no AES engine, no OTP keys). bl-jmp's on-device patch apply needs the AES engine, so each patch for",
-        `this version comes as its own image. The camera held ${held}.`,
+        "(no AES engine, no OTP keys). bl-jmp's on-device patch apply needs the AES engine, so each variant",
+        `comes as its own image. The camera held ${held}. This folder has stock and the camera's own variant.`,
         "",
         ...images.flatMap(({ name, file, firmware, image }) => [
             `${file.slice(plainFolder.length + 1)}: ${what(name)}`,
@@ -219,6 +221,11 @@ function plainReadme(version: string, source: string, entry: PlainEntry,
         "- 0x141C0000: this camera's decoded settings pages, as plaintext;",
         "- every other block as read (calibration, factory data, bl-jmp's blocks).",
         "",
+        ...others.length ? [
+            "Build another variant's image from this ZIP, without a camera:",
+            ...others.map(key => `    npm run --silent app -- patch plain <this ZIP> ${key}`),
+            "",
+        ] : [],
         "The firmware in every image carries these edits for a chip without AES:",
         ...entry.edits.map(edit => `- +${edit.offset} ${edit.before} -> ${edit.after}: ${edit.comment ?? ""}`),
         "",

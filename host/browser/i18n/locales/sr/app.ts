@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Kliknite na {connect} i izaberite pokretač (cafe:4101). Otvorite {bootloader}, kliknite na {start} i potvrdite.",
   "guide.step3": "Sačekajte da se USB vrati, kliknite na {connect} i izaberite aplikaciju (cafe:4111). JTAG/SWD je omogućen u ovom koraku.",
   "guide.step4": "Kliknite na {read} da preuzmete ZIP snimak.",
-  "guide.step5": "Otvorite {tab}, kliknite na {identify}, a zatim kliknite na {patch} u odgovarajućem redu firmvera i potvrdite. Kliknite na {unpatch} da biste vratili standardni firmver.",
+  "guide.step5": "Otvorite {tab}, kliknite na {identify}, izaberite opcije, zatim kliknite na {apply} i potvrdite. Kliknite na {restore} da biste vratili originalni firmver.",
   "platform.browser": "Čitanje sa kamere zahteva VebUSB u podržanom pretraživaču. Zatvorite druge USB klijente; samo jedan može da se poveže u isto vreme.",
   "platform.ios": "Pregledači na iPhone-u i iPad-u ne obezbeđuju VebUSB, pa koristite podržani desktop pretraživač ili Chrome na Android-u da povežete kameru.",
   "guide.close": "Razumem",

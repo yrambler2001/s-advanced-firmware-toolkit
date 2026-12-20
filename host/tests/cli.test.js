@@ -7,7 +7,7 @@ import { crc32 } from "node:zlib";
 import { usbPort } from "./mock-usb.cjs";
 import { snapshotBoard } from "./snapshot-board.cjs";
 import { transferBoard, expectedTransfers } from "./transfer-board.cjs";
-import { transferBlocks } from "../shared/index.ts";
+import { createZip, transferBlocks } from "../shared/index.ts";
 import { main as cli } from "../cli/main.ts";
 
 function main(args, source, print = () => {}, diagnostic = () => {}) {
@@ -292,27 +292,52 @@ test("settings identify and read select the layout and keep USB tracing off stdo
     assert.deepEqual(source.device.commands.slice(-3), ["version", "read 141c0000", "dump-settings 2"]);
 });
 
-test("patch list works offline; an unmatched firmware cannot be modified", async () => {
+test("patch list works offline; an unmatched firmware cannot be modified", async context => {
     const source = snapshot();
     const lines = [];
     await main(["patch", "list", "--json"], source, line => lines.push(JSON.parse(line)));
-    assert.deepEqual(lines[0], { 1: "3.8.1.24 8->32", 2: "3.10.1.25 7->18 (temperature frame every 9th, 0.5 s)",
-        3: "3.10.1.25 7->18 (temperature frame every 18th, 1 s)", 5: "3.9.2.0 9->18" });
+    const { versions } = lines[0];
+    assert.deepEqual(versions.map(item => item.version), ["3.8.1.24", "3.9.2.0", "3.10.1.25", "14.12.1.24"]);
+    const byVersion = Object.fromEntries(versions.map(item => [item.version, item]));
+    assert.deepEqual(byVersion["3.8.1.24"].aliases, { 1: "rate=32" });
+    assert.deepEqual(byVersion["3.9.2.0"].aliases, { 5: "rate=18" });
+    assert.deepEqual(byVersion["3.10.1.25"].aliases, {});
+    assert.deepEqual(byVersion["3.10.1.25"].options.map(option => [option.key, option.choices.map(choice => choice.label)]),
+        [["rate", ["14 fps", "18 fps"]], ["temp-every", ["~0.5 s", "~1 s"]]]);
+    assert.deepEqual(byVersion["3.10.1.25"].variants.map(variant => [variant.key, variant.available]), [
+        ["rate=14,temp-every=0.5s", false], ["rate=14,temp-every=1s", false],
+        ["rate=18,temp-every=0.5s", true], ["rate=18,temp-every=1s", true],
+    ]);
+    assert.equal(byVersion["14.12.1.24"].variants.length, 8);
+    assert.deepEqual(byVersion["14.12.1.24"].variants.filter(variant => variant.available).map(variant => variant.key), [
+        "rate=25,temp-from=2,temp-every=0.5s", "rate=25,temp-from=1,temp-every=0.5s",
+        "rate=32,temp-from=2,temp-every=0.5s", "rate=32,temp-from=1,temp-every=0.5s",
+    ]);
+    const d9 = byVersion["3.10.1.25"].variants[2];
+    assert.equal(d9.status, "Tested in the emulator");
+    assert.match(d9.description, /^A picture every 56\.4 ms \(17\.7 a second\) between temperature frames\. A temperature frame every 0\.51 s, from 1 of every 9 captures\. It is not shown: about 2\.0 fewer pictures a second\. Temperatures read about 0\.9 °C higher than stock\./);
+    assert.match(byVersion["14.12.1.24"].variants[0].description, /every 0\.63 s, from 2 of every 16 captures.*about 3\.2 fewer/);
     const text = [];
     await main(["patch", "list"], source, line => text.push(line));
-    assert.deepEqual(text.map(line => line.split("\t").length), [2, 3, 3, 2]);
-    assert.deepEqual(text.slice(1, 3).map(line => line.split("\t")[2]), [
-        "1 frame in 9 (0.5 s apart) is used to measure temperature and is not shown on screen, as it uses different calibration settings; stock: 1 in 8 (0.57 s).",
-        "1 frame in 18 (1 s apart) is used to measure temperature and is not shown on screen, as it uses different calibration settings; stock: 1 in 8 (0.57 s).",
-    ]);
+    assert.ok(text.includes("  Frame rate (stock: 7 fps): --rate 14 (14 fps) | --rate 18 (18 fps)"));
+    assert.ok(text.includes("  rate=14,temp-every=0.5s\tNot available yet (pending: S7)"));
+    assert.ok(text.some(line => line.startsWith("  Note: On a real HT-18 the SDK takes every temperature")));
+    assert.ok(!text.some(line => line.includes("[xxsssScsssSSSxx]")));
+    const letters = [];
+    await main(["patch", "list", "--letters"], source, line => letters.push(line));
+    assert.ok(letters.includes("      [xxsssScsssSSSxx] tT tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tT"));
+    assert.ok(letters.includes("      shutter: 4 S from 10, 1 c, 4 x; 28 P from 28, 4 T from 8"));
     assert.equal(source.device.commands.length, 0);
     await main(["patch", "identify", "--json"], source, line => lines.push(JSON.parse(line)));
     assert.equal(lines[1].state, "unknown");
     assert.match(lines[1].digest, /^[0-9a-f]{64}$/);
-    for (const action of ["apply", "revert"]) {
-        await assert.rejects(main(["patch", action, "1", "-y"], source), /does not match/);
+    for (const args of [["apply", "1"], ["apply", "--rate", "18"], ["restore"], ["revert", "1"]]) {
+        await assert.rejects(main(["patch", ...args, "-y"], source), /does not match any known firmware/);
     }
     assert.ok(source.device.commands.every(line => ["version", "read 14030000", "dump-firmware"].includes(line)));
+    const zip = workspace(context)("read.zip");
+    writeFileSync(zip, new Uint8Array(await createZip([["flash.bin", new Uint8Array(16)], ["firmware.bin", new Uint8Array(512)]]).arrayBuffer()));
+    await assert.rejects(main(["patch", "plain", zip, "rate=18"], source), /not a known firmware version/);
 });
 
 test("write-all previews changed blocks while skipping the active app and never writes on dry run", async context => {

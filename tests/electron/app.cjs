@@ -8,7 +8,7 @@ const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { parseArgs } = require("node:util");
-const { vendorId, productId, bootloaderProductId, patchMap, crc32 } = require("../../host/shared/index.ts");
+const { vendorId, productId, bootloaderProductId, firmwareTable, identifyDigest, crc32 } = require("../../host/shared/index.ts");
 const { snapshotBoard } = require("../../host/tests/snapshot-board.cjs");
 const { transferBoard, expectedTransfers } = require("../../host/tests/transfer-board.cjs");
 
@@ -247,8 +247,7 @@ async function clickRead() {
 async function checkPatchTab() {
     document.querySelector('nav [aria-controls="patch"]').click();
     await idle();
-    const enabled = () => Array.from(document.querySelectorAll("#patch [data-action]:enabled"),
-        button => [button.closest("[data-patch]").dataset.patch, button.dataset.action]);
+    const enabled = () => Array.from(document.querySelectorAll("#patch [data-action]:enabled"), button => button.dataset.action);
     if (byId("patch").hidden || enabled().length) throw new Error("Invalid initial patch controls");
     byId("identify-firmware").click();
     await idle();
@@ -430,14 +429,12 @@ async function checkSnapshot(contents, run, expected, cliArchive) {
     }
     console.log("PASS: timestamped snapshot, ZIP CRCs, flash hash and decoded files; retried:", retries);
     const digest = sha256(entry("firmware.bin"));
-    const actions = [];
-    for (const [id, patch] of Object.entries(patchMap)) {
-        if (digest === patch.stockSha256) actions.push([id, "patch"]);
-        if (digest === patch.patchedSha256) actions.push([id, "unpatch"]);
-    }
+    const known = identifyDigest(firmwareTable, entry("firmware.bin").length, digest);
     const result = await run(checkPatchTab);
     assert.equal(result.digest, digest);
-    assert.deepEqual(result.enabled, actions);
+    // Unknown firmware (the mock board's) enables nothing; a known one names its version.
+    if (known) assert.ok(result.status.includes(known.version), result.status);
+    else assert.deepEqual(result.enabled, []);
     console.log("PASS: read-only Patch tab identification", result.status);
 }
 

@@ -41,7 +41,7 @@ export default {
   "guide.step2": "单击 {connect} 并选择引导加载程序 (cafe:4101)。打开{bootloader}，点击{start}，然后确认。",
   "guide.step3": "等待USB返回，点击{connect}，然后选择应用程序（cafe:4111）。 JTAG/SWD 在此步骤启用。",
   "guide.step4": "单击 {read} 下载 ZIP 快照。",
-  "guide.step5": "打开{tab}，单击{identify}，然后在匹配的固件行上单击{patch}并确认。单击 {unpatch} 恢复原厂固件。",
+  "guide.step5": "打开 {tab}，点击 {identify}，选择选项，然后点击 {apply} 并确认。点击 {restore} 可恢复原厂固件。",
   "platform.browser": "读取相机需要在受支持的浏览器中使用 WebUSB。关闭其他USB客户端；一次只有一个人可以连接。",
   "platform.ios": "iPhone 和 iPad 上的浏览​​器不提供 WebUSB，因此请使用受支持的桌面浏览器或 Android 上的 Chrome 来连接相机。",
   "guide.close": "知道了",

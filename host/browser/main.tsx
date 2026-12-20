@@ -47,7 +47,7 @@ function Header({ model }: ConsoleProps) {
               <li>{rich("app:guide.step2", { params: { connect: t("app:connect.connect"), bootloader: t("app:tab.bootloader"), start: t("common:startApp") } })}</li>
               <li>{rich("app:guide.step3", { params: { connect: t("app:connect.connect") } })}</li>
               <li>{rich("app:guide.step4", { params: { read: t("commands:quick.read") } })}</li>
-              <li>{rich("app:guide.step5", { params: { tab: t("app:tab.patch"), identify: t("common:identify"), patch: t("patch:patch.button"), unpatch: t("patch:unpatch.button") } })}</li>
+              <li>{rich("app:guide.step5", { params: { tab: t("app:tab.patch"), identify: t("common:identify"), apply: t("patch:apply.button"), restore: t("patch:restore.button") } })}</li>
             </ol>
             <p><a href="https://github.com/yrambler2001/s-advanced-firmware-toolkit#readme" target="_blank" rel="noopener noreferrer">{t("app:guide.github")}</a></p>
             <section className="platform-notes" aria-labelledby="platform-title">

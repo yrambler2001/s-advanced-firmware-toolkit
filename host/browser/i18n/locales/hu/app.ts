@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Kattintson a {connect} elemre, és válassza ki a rendszertöltőt (cafe:4101). Nyissa meg a {bootloader} elemet, kattintson a {start} elemre, és erősítse meg.",
   "guide.step3": "Várja meg, amíg az USB visszatér, kattintson a {connect} elemre, és válassza ki az alkalmazást (cafe:4111). Ennél a lépésnél engedélyezve van a JTAG/SWD.",
   "guide.step4": "Kattintson a {read} elemre a ZIP pillanatkép letöltéséhez.",
-  "guide.step5": "Nyissa meg a {tab} elemet, kattintson a {identify} elemre, majd kattintson a {patch} elemre a megfelelő firmware sorban, és erősítse meg. Kattintson a {unpatch} elemre az állomány firmware visszaállításához.",
+  "guide.step5": "Nyissa meg: {tab}, kattintson erre: {identify}, válassza ki a beállításokat, majd kattintson erre: {apply}, és erősítse meg. Az eredeti firmware visszaállításához kattintson erre: {restore}.",
   "platform.browser": "A kamera olvasásához WebUSB szükséges egy támogatott böngészőben. Zárja be a többi USB-klienst; egyszerre csak egy csatlakozhat.",
   "platform.ios": "Az iPhone és iPad böngészők nem biztosítanak WebUSB-t, ezért használjon támogatott asztali böngészőt vagy Androidon a Chrome-ot a kamera csatlakoztatásához.",
   "guide.close": "Értem",

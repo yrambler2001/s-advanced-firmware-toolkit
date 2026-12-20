@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Klicken Sie auf {connect} und wählen Sie den Bootloader (cafe:4101) aus. Öffnen Sie {bootloader}, klicken Sie auf {start} und bestätigen Sie.",
   "guide.step3": "Warten Sie, bis USB zurückkehrt, klicken Sie auf {connect} und wählen Sie die App (cafe:4111) aus. JTAG/SWD ist in diesem Schritt aktiviert.",
   "guide.step4": "Klicken Sie auf {read}, um den ZIP-Snapshot herunterzuladen.",
-  "guide.step5": "Öffnen Sie {tab}, klicken Sie auf {identify}, klicken Sie dann in der entsprechenden Firmware-Zeile auf {patch} und bestätigen Sie. Klicken Sie auf {unpatch}, um die Standard-Firmware wiederherzustellen.",
+  "guide.step5": "Öffnen Sie {tab}, klicken Sie auf {identify}, wählen Sie die Optionen, klicken Sie dann auf {apply} und bestätigen Sie. Klicken Sie auf {restore}, um zur Original-Firmware zurückzukehren.",
   "platform.browser": "Zum Lesen einer Kamera ist WebUSB in einem unterstützten Browser erforderlich. Schließen Sie andere USB-Clients. Es kann jeweils nur eine Verbindung hergestellt werden.",
   "platform.ios": "Browser auf iPhone und iPad bieten kein WebUSB. Verwenden Sie daher einen unterstützten Desktop-Browser oder Chrome auf Android, um eine Kamera anzuschließen.",
   "guide.close": "Verstanden",

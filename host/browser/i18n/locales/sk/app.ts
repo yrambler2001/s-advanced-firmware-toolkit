@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Kliknite na {connect} a vyberte bootloader (cafe:4101). Otvorte {bootloader}, kliknite na {start} a potvrďte.",
   "guide.step3": "Počkajte, kým sa USB vráti, kliknite na {connect} a vyberte aplikáciu (cafe:4111). V tomto kroku je povolený JTAG/SWD.",
   "guide.step4": "Kliknutím na {read} stiahnete snímku ZIP.",
-  "guide.step5": "Otvorte {tab}, kliknite na {identify}, potom kliknite na {patch} v zodpovedajúcom riadku firmvéru a potvrďte. Kliknutím na {unpatch} obnovíte skladový firmvér.",
+  "guide.step5": "Otvorte {tab}, kliknite na {identify}, zvoľte možnosti, potom kliknite na {apply} a potvrďte. Kliknutím na {restore} vrátite pôvodný firmvér.",
   "platform.browser": "Čítanie z kamery vyžaduje WebUSB v podporovanom prehliadači. Zatvorte ostatných klientov USB; naraz sa môže pripojiť iba jeden.",
   "platform.ios": "Prehliadače na zariadeniach iPhone a iPad neposkytujú WebUSB, takže na pripojenie fotoaparátu použite podporovaný prehliadač na počítači alebo Chrome v systéme Android.",
   "guide.close": "Rozumiem",

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { timestamp, type BinaryFile, type BlockWrite, type BootloaderBackup, type FlashWrite, type ImageWrite } from "../shared/index.ts";
+import { crc32, timestamp, type BinaryFile, type BlockWrite, type BootloaderBackup, type Bytes, type FlashWrite, type ImageWrite } from "../shared/index.ts";
 
 export interface Options {
     device?: string;
@@ -92,4 +93,36 @@ export function writeReview(options: Options, label: string, log: (message: stri
     }
 
     return { confirm, saveBackup, result };
+}
+
+/** The files of a Read ZIP, by name: stored as Read saves them, or deflated by an archive tool. */
+export function readZip(zip: Bytes) {
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    let end = zip.length - 22;
+    while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error("Not a ZIP file.");
+    const count = view.getUint16(end + 10, true);
+    let entry = view.getUint32(end + 16, true);
+    const files = new Map<string, Bytes>();
+    const decoder = new TextDecoder();
+    for (let index = 0; index < count; index++) {
+        if (view.getUint32(entry, true) !== 0x02014b50) throw new Error("Unexpected ZIP directory.");
+        const method = view.getUint16(entry + 10, true);
+        const size = view.getUint32(entry + 20, true);
+        const nameLength = view.getUint16(entry + 28, true);
+        const extra = view.getUint16(entry + 30, true) + view.getUint16(entry + 32, true);
+        const local = view.getUint32(entry + 42, true);
+        const name = decoder.decode(zip.subarray(entry + 46, entry + 46 + nameLength));
+        const length = view.getUint32(entry + 24, true);
+        if (method !== 0 && method !== 8) throw new Error(`${name}: unsupported ZIP compression ${method}.`);
+        const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+        const stored = zip.subarray(start, start + size);
+        // Read saves files stored; a ZIP packed again (by an archive tool) usually deflates them.
+        const data = method === 0 ? stored : new Uint8Array(inflateRawSync(stored));
+        if (data.length !== length) throw new Error(`${name}: ${data.length} bytes, the ZIP says ${length}.`);
+        if (crc32(data) !== view.getUint32(entry + 16, true).toString(16).padStart(8, "0")) throw new Error(`${name} fails its CRC-32.`);
+        files.set(name, data);
+        entry += 46 + nameLength + extra;
+    }
+    return files;
 }

@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Noklikšķiniet uz {connect} un atlasiet sāknēšanas ielādētāju (cafe:4101). Atveriet {bootloader}, noklikšķiniet uz {start} un apstipriniet.",
   "guide.step3": "Pagaidiet, līdz USB atgriežas, noklikšķiniet uz {connect} un atlasiet lietotni (cafe:4111). Šajā darbībā ir iespējots JTAG/SWD.",
   "guide.step4": "Noklikšķiniet uz {read}, lai lejupielādētu ZIP momentuzņēmumu.",
-  "guide.step5": "Atveriet {tab}, noklikšķiniet uz {identify}, pēc tam atbilstošās programmaparatūras rindā noklikšķiniet uz {patch} un apstipriniet. Noklikšķiniet uz {unpatch}, lai atjaunotu krājuma programmaparatūru.",
+  "guide.step5": "Atveriet {tab}, noklikšķiniet uz {identify}, izvēlieties iespējas, pēc tam noklikšķiniet uz {apply} un apstipriniet. Noklikšķiniet uz {restore}, lai atgrieztos pie oriģinālās programmaparatūras.",
   "platform.browser": "Lai lasītu kameru, ir nepieciešams WebUSB atbalstītā pārlūkprogrammā. Aizveriet citus USB klientus; vienlaikus var izveidot savienojumu tikai viens.",
   "platform.ios": "Pārlūkprogrammas iPhone un iPad nenodrošina WebUSB, tāpēc, lai pievienotu kameru, izmantojiet atbalstītu darbvirsmas pārlūkprogrammu vai Chrome operētājsistēmā Android.",
   "guide.close": "Sapratu",

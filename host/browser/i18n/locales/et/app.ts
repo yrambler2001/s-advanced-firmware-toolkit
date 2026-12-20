@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Klõpsake nuppu {connect} ja valige alglaadur (cafe:4101). Avage {bootloader}, klõpsake nuppu {start} ja kinnitage.",
   "guide.step3": "Oodake, kuni USB naaseb, klõpsake nuppu {connect} ja valige rakendus (cafe:4111). JTAG/SWD on selles etapis lubatud.",
   "guide.step4": "ZIP-hetketõmmise allalaadimiseks klõpsake nuppu {read}.",
-  "guide.step5": "Avage {tab}, klõpsake {identify}, seejärel klõpsake vastava püsivara real nuppu {patch} ja kinnitage. Varu püsivara taastamiseks klõpsake nuppu {unpatch}.",
+  "guide.step5": "Avage {tab}, klõpsake {identify}, valige valikud, seejärel klõpsake {apply} ja kinnitage. Algse püsivara taastamiseks klõpsake {restore}.",
   "platform.browser": "Kaamera lugemiseks on vaja WebUSB-i toetatud brauseris. Sulgege teised USB-kliendid; korraga saab ühendada ainult üks.",
   "platform.ios": "iPhone'i ja iPadi brauserid ei paku WebUSB-d, seega kasutage kaamera ühendamiseks toetatud lauaarvuti brauserit või Androidis Chrome'i.",
   "guide.close": "Selge",

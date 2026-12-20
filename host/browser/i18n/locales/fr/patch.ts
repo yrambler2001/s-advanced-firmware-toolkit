@@ -1,11 +1,14 @@
 /**
  * Namespace `patch`, Français (fr), translated from the English source: the Patch tab.
  *
- * Owner: phase 2. Covers `Patch` in flash.tsx. Patch names ("3.8.1.24 8->32") are data and stay as they are.
+ * Owner: phase 2. Covers `Patch` in flash.tsx. The option, choice and description sentences come from core
+ * (`core:patchOption.*`, `core:patchChoice.*`, `core:patchEffect.*`, `core:patchStatus.*`); variant keys
+ * ("rate=18,temp-every=1s"), camera names and the letter rows' labels are data and stay as they are.
  *
- * For translators: see the header of common.ts for the words used all over the page. A patch is an edit of
- * the installed firmware (named by the firmware version and a change such as "8->32"). The firmware is "stock"
- * when it is the original and "patched" when a patch is applied; Patch applies one, Unpatch removes it.
+ * For translators: see the header of common.ts for the words used all over the page. The installed firmware
+ * has a few options, each with two choices (two buttons side by side). A variant is one choice per option. The
+ * firmware is "stock" when it is the original. Apply writes the chosen variant; Restore stock writes the
+ * original. A capture is one sensor frame; the letter rows show one letter per capture on a time scale.
  */
 
 import type { Translation } from '../../types';
@@ -18,46 +21,58 @@ export default {
   /* The result line under Identify. */
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
   'result.checking': 'Vérification {target:gen}…',
-  /** The result line before Identify was pressed. "Both patches" are the two patch rows below. */
-  'result.identify': 'Identifiez le firmware installé pour vérifier les deux correctifs.',
-  /** The result line: `{patch}` is the matched patch's name ("3.8.1.24 8->32"): keep it. "Patched" = the patch is applied. */
-  'result.patched': '{patch} · Firmware corrigé vérifié.',
-  /** The result line: `{patch}` is a patch name. "Stock" = the original firmware, no patch applied. */
-  'result.stock': '{patch} · Firmware d’origine vérifié.',
+  /** The result line before Identify was pressed. */
+  'result.identify': 'Identifiez le firmware installé pour voir ses options.',
+  /** The result line: `{version}` is the firmware version ("3.10.1.25"): keep it. "Stock" = the original firmware. */
+  'result.stock': '{version} · Firmware d’origine vérifié.',
+  /** The result line: `{variant}` lists the options and choices on the camera ("Frame rate: 18 fps, Temperature frame every: ~1 s"), already in your language. */
+  'result.variant': '{version} · Firmware modifié vérifié : {variant}.',
   /** The result line when the firmware is not one the page knows. */
-  'result.unknown': 'Firmware inconnu. Aucun des deux correctifs ne correspond.',
-  /* A patch's row: its state under the name. */
-  /** A patch row's state before Identify: `{size}` is the patch size with the thousands separator of the browser, then the unit "bytes". */
-  'row.size': '{size} o',
-  /** A patch row's state after Identify: this patch does not match the installed firmware. A label. */
-  'row.noMatch': 'Aucune correspondance',
-  /** A patch row's state: the patch is applied. A label (an adjective). */
-  'row.patched': 'Corrigé',
-  /** A patch row's state: the installed firmware is the original. A label (an adjective). */
-  'row.stock': 'D’origine',
-  /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
-  'row.temperature': '1 image sur {every} (toutes les {seconds} s) sert à mesurer la température et n’est pas affichée, car elle utilise d’autres réglages d’étalonnage ; firmware d’origine : 1 sur {stockEvery} ({stockSeconds} s).',
-  /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
-  'patch.button': 'Appliquer',
-  /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */
-  'unpatch.button': 'Retirer',
+  'result.unknown': 'Firmware inconnu. Il n’a pas d’options ici.',
+  /** A small mark on the choice the camera holds now (a tooltip and the compare table's row label). */
+  'choice.onCamera': 'Sur la caméra',
+  /** Button: writes the chosen variant. A verb. Length-sensitive. */
+  'apply.button': 'Appliquer',
+  /** Button: writes the original firmware. Length-sensitive. */
+  'restore.button': 'Restaurer l’origine',
+  /** Button: opens a table of every variant. */
+  'compare.button': 'Comparer toutes les variantes',
   /**
-   * The text under the rows. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
+   * The text under the options. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */
   detail:
     'Seule une correspondance SHA-256 exacte autorise une modification. L’application encode automatiquement le firmware modifié. Enregistrez le bloc d’origine avant de confirmer l’écriture.',
 
+  /* ---- the capture letter rows ---- */
+  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
+  'letters.legend':
+    'Une lettre par capture, à son instant. P, T, S : la capture qui termine une image envoyée (image, température, obturateur) ; p, t, s : une capture qui entre dans la prochaine image de ce type ; c : règle seulement le capteur ; x : ne sert à rien. En grisé, avant 0 s : le groupe de l’obturateur.',
+  /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
+  'letters.tick': '{seconds} s',
+
+  /* ---- the compare table (a dialog) ---- */
+  /** The dialog's heading: `{version}` is the firmware version. */
+  'compare.title': 'Toutes les variantes de {version}',
+  /** A column heading: what the variant does. */
+  'compare.description': 'Description',
+  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
+  'compare.change': '{choice} au lieu de {other}',
+  /** A column heading: how the variant was tested. */
+  'compare.status': 'Testé',
+  /** The dialog's close button. */
+  'compare.close': 'Fermer',
+
   /* ---- the confirm dialogs ---- */
-  /** The patch question's heading (with a question mark) and confirm button. Length-sensitive. */
-  'patch.title': 'Appliquer le correctif au firmware',
+  /** The apply question's heading (with a question mark) and confirm button. Length-sensitive. */
+  'apply.title': 'Écrire le firmware',
   /**
-   * The confirm dialog's text. `{patch}` is the patch name: keep it. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
+   * The confirm dialog's text. `{variant}` lists the options and choices, already in your language. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
    */
-  'patch.confirm':
-    'Appliquer {patch} à 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
-  /** The unpatch question's heading and confirm button. Length-sensitive. */
-  'unpatch.title': 'Retirer le correctif du firmware',
-  /** The confirm dialog's text; same params as `patch.confirm`. */
-  'unpatch.confirm':
-    'Retirer {patch} de 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
+  'apply.confirm':
+    'Écrire {version} avec {variant} à 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
+  /** The restore question's heading and confirm button. Length-sensitive. */
+  'restore.title': 'Restaurer le firmware d’origine',
+  /** The confirm dialog's text; same params as `apply.confirm`, without `{variant}`. */
+  'restore.confirm':
+    'Écrire le firmware d’origine {version} à 0x{addr} (CRC {crc}) ? La modification ne touchera que {target:acc}. Une sauvegarde sera téléchargée avant l’écriture. Ne coupez pas l’alimentation.',
 } as const satisfies Translation<'patch', 'fr'>;

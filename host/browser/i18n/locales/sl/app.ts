@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Kliknite {connect} in izberite zagonski nalagalnik (cafe:4101). Odprite {bootloader}, kliknite {start} in potrdite.",
   "guide.step3": "Počakajte, da se USB vrne, kliknite {connect} in izberite aplikacijo (cafe:4111). JTAG/SWD je v tem koraku omogočen.",
   "guide.step4": "Kliknite {read} za prenos posnetka ZIP.",
-  "guide.step5": "Odprite {tab}, kliknite {identify}, nato kliknite {patch} v ustrezni vrstici vdelane programske opreme in potrdite. Kliknite {unpatch}, da obnovite osnovno vdelano programsko opremo.",
+  "guide.step5": "Odprite {tab}, kliknite {identify}, izberite možnosti, nato kliknite {apply} in potrdite. Kliknite {restore}, da se vrnete na izvirno vdelano programsko opremo.",
   "platform.browser": "Branje s kamere zahteva povezavo WebUSB v podprtem brskalniku. Zaprite druge odjemalce USB; naenkrat se lahko poveže le eden.",
   "platform.ios": "Brskalniki v napravah iPhone in iPad ne podpirajo povezave WebUSB, zato za povezavo kamere uporabite podprt namizni brskalnik ali Chrome v sistemu Android.",
   "guide.close": "Razumem",

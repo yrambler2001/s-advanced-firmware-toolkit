@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Spustelėkite {connect} ir pasirinkite įkrovos įkroviklį (cafe:4101). Atidarykite {bootloader}, spustelėkite {start} ir patvirtinkite.",
   "guide.step3": "Palaukite, kol USB grįš, spustelėkite {connect} ir pasirinkite programą (cafe:4111). JTAG/SWD yra įjungtas atliekant šį veiksmą.",
   "guide.step4": "Spustelėkite {read}, kad atsisiųstumėte ZIP momentinę kopiją.",
-  "guide.step5": "Atidarykite {tab}, spustelėkite {identify}, tada spustelėkite {patch} atitinkamoje programinės įrangos eilutėje ir patvirtinkite. Spustelėkite {unpatch}, kad atkurtumėte atsarginę programinę-aparatinę įrangą.",
+  "guide.step5": "Atidarykite {tab}, spustelėkite {identify}, pasirinkite parinktis, tada spustelėkite {apply} ir patvirtinkite. Spustelėkite {restore}, kad grąžintumėte originalią mikroprogramą.",
   "platform.browser": "Norint skaityti fotoaparatą, reikalingas WebUSB palaikomoje naršyklėje. Uždarykite kitus USB klientus; vienu metu gali prisijungti tik vienas.",
   "platform.ios": "„iPhone“ ir „iPad“ naršyklėse nepateikiamas „WebUSB“, todėl fotoaparatui prijungti naudokite palaikomą darbalaukio naršyklę arba „Chrome“ sistemoje „Android“.",
   "guide.close": "Supratau",

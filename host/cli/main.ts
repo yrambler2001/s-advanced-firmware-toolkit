@@ -1,12 +1,13 @@
-import { openAsBlob } from "node:fs";
+import { openAsBlob, readFileSync } from "node:fs";
 import { Argument, Command, CommanderError, Option } from "commander";
 import {
-    App11, Bootloader, createZip, errorMessage, flashAddress, imageTargets, patchMap, patchNames,
-    previewTransferTest, runTransferTest, temperatureText, timestamp, transferVendorId, vendorId,
-    type BinaryFile, type ImageFormat, type Log,
+    App11, Bootloader, buildPlainImages, choiceLabel, createZip, descriptionText, errorMessage, findVariant, firmwareDigest,
+    firmwareTable, flashAddress, identifyDigest, imageTargets, lettersCounts, optionName, optionStock, PATCH_WORDS, previewTransferTest,
+    resolveVariant, runTransferTest, testStatus, timestamp, transferVendorId, variantSummary, vendorId,
+    type BinaryFile, type FirmwareOptions, type ImageFormat, type Log, type SettingsVariant,
 } from "../shared/index.ts";
 import { address, allDevices, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
-import { approve, outputs, requireConsent, save, writeReview, type Options } from "./files.ts";
+import { approve, outputs, readZip, requireConsent, save, writeReview, type Options } from "./files.ts";
 
 type Print = (line: string) => void;
 type Session = App11 | Bootloader;
@@ -273,21 +274,139 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
         .action((variant: string, decoded: string, processed: string) => dump(variant, [decoded, processed]));
     legacy("encode-settings").addArgument(new Argument("<variant>").choices(["1", "2"])).arguments("<input> <output>").action(encode);
 
-    const patches = program.command("patch").description("verified Firmware 1 changes");
-    patches.command("list").action(() => output(Object.entries(patchNames).map(([id, name]) =>
-        [id, name, temperatureText(patchMap[id])].filter(Boolean).join("\t")).join("\n"), patchNames));
-    patches.command("identify").action(() => app(async session => {
-        const { id, patched, length, digest } = await session.identifyFirmware(patchMap);
-        const state = id ? patched ? "patched" : "stock" : "unknown";
-        const name = id && patchNames[id];
-        output(`Firmware 1 · ${length} bytes · SHA-256 ${digest}\n${name ?? "No match"} · ${state}`,
-            { id, name, state, digest, length });
-    }));
-    for (const action of ["apply", "revert"]) {
-        patches.command(action).addArgument(new Argument("<id>", "patch from app patch list").choices(Object.keys(patchMap)))
-            .action((id: string) => write(`${action} ${patchNames[id]}`, (session, review) =>
-                session.changeFirmwarePatch(patchMap, id, action === "revert", review.confirm, review.saveBackup)));
+    const patches = program.command("patch").description("Firmware 1 options: verified, hash-locked variants");
+    // Every option of every version, as a flag: --rate, --temp-every, --temp-from.
+    const optionKeys = [...new Set(Object.values(firmwareTable).flatMap(firmware => firmware.options.map(option => option.key)))];
+    const flagName = (key: string) => key.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+    const withChoices = (command: Command) => {
+        for (const key of optionKeys) {
+            const choices = [...new Set(Object.values(firmwareTable).flatMap(firmware =>
+                firmware.options.filter(option => option.key === key).flatMap(option => option.choices.map(choice => choice.key))))];
+            command.option(`--${key} <choice>`, `choice of option ${key} (${choices.join(", ")})`);
+        }
+        return command;
+    };
+    const pickedChoices = (flags: Record<string, string | undefined>) =>
+        Object.fromEntries(optionKeys.flatMap(key => flags[flagName(key)] === undefined ? [] : [[key, flags[flagName(key)]!]]));
+    /** The variant a name and flags select on `firmware`; options not given keep the camera's current choices. */
+    function target(firmware: FirmwareOptions, current: string, name: string | undefined, flags: Record<string, string | undefined>) {
+        const picked = pickedChoices(flags);
+        const base = current === "stock" ? firmware.variants.find(variant => variant.stock)?.choices : findVariant(firmware, current)?.choices;
+        const fill = name === undefined && base ? { ...base, ...picked } : picked;
+        const key = resolveVariant(firmware, name, fill);
+        if (!key) {
+            const needed = firmware.options.map(option => `--${option.key} ${option.choices.map(choice => choice.key).join("|")}`).join(" ");
+            throw new Error(`No variant of ${firmware.version} matches${name ? ` '${name}'` : ""}. Use ${needed}, a key from app patch list, or stock.`);
+        }
+        const variant = key === "stock" ? undefined : findVariant(firmware, key)!;
+        if (variant && !variant.available) throw new Error(`${firmware.version} ${key} is not available yet (pending: ${variant.pending.join(", ")}).`);
+        return variant?.stock ? "stock" : key;
     }
+    function listing(letters: boolean) {
+        const lines: string[] = [];
+        const data = Object.values(firmwareTable).map(firmware => {
+            lines.push(`${firmware.version} · ${firmware.length.toLocaleString("en-US")} bytes · stock SHA-256 ${firmware.stockSha256}`);
+            for (const option of firmware.options) {
+                lines.push(`  ${optionName(option).text} (${optionStock(option)?.text ?? "stock"}): ` +
+                    option.choices.map(choice => `--${option.key} ${choice.key} (${choiceLabel(choice.label).text})`).join(" | "));
+            }
+            if (firmware.always?.length) lines.push(`  Always: ${firmware.always.join(", ")}`);
+            if (firmware.aliases) lines.push(`  Aliases: ${Object.entries(firmware.aliases).map(([id, key]) => `${id} = ${key}`).join(", ")}`);
+            for (const note of firmware.notes ?? []) lines.push(`  Note: ${PATCH_WORDS.note(note).text}`);
+            const variants = firmware.variants.map(variant => {
+                const status = testStatus(variant).text;
+                const description = descriptionText(firmware, variant);
+                lines.push(`  ${variant.key}${variant.stock ? " (stock)" : ""}\t${status}${variant.pending.length ? ` (pending: ${variant.pending.join(", ")})` : ""}`);
+                lines.push(`      ${description}`);
+                if (letters && variant.letters) lines.push(...letterLines(variant.letters));
+                return {
+                    key: variant.key, choices: variant.choices, groups: variant.groups, pending: variant.pending,
+                    available: variant.available, stock: variant.stock, sha256: variant.sha256, tests: variant.tests,
+                    status, description, letters: variant.letters,
+                };
+            });
+            if (letters && firmware.stockLetters) lines.push("  stock", ...letterLines(firmware.stockLetters));
+            return {
+                version: firmware.version, length: firmware.length, stockSha256: firmware.stockSha256, aliases: firmware.aliases ?? {},
+                options: firmware.options.map(option => ({
+                    key: option.key, name: optionName(option).text,
+                    choices: option.choices.map(choice => ({ key: choice.key, label: choiceLabel(choice.label).text })),
+                })),
+                variants,
+            };
+        });
+        output(lines.join("\n"), { versions: data });
+    }
+    const letterLines = (row: { label?: string; shutter?: string; steady?: string; counts?: unknown }) => [
+        ...row.label ? [`      ${row.label}`] : [],
+        `      ${row.shutter ? `[${row.shutter}] ` : ""}${row.steady ?? ""}`,
+        `      ${lettersCounts(row as Parameters<typeof lettersCounts>[0])}`,
+    ];
+    patches.command("list").description("options, choices and variants per firmware version")
+        .option("--letters", "also print each variant's capture letter row")
+        .action((flags: { letters?: boolean }) => listing(!!flags.letters));
+    patches.command("identify").action(() => app(async session => {
+        const { version, variant, length, digest } = await session.identifyFirmware(firmwareTable);
+        const state = version ? variant === "stock" ? "stock" : "modified" : "unknown";
+        const summary = version ? variantSummary(firmwareTable[version], variant).text : undefined;
+        output(`Firmware 1 · ${length} bytes · SHA-256 ${digest}\n` +
+            (version ? `${version} · ${variant === "stock" ? "stock" : `${variant} · ${summary}`}` : "No match · unknown"),
+            { version, variant, summary, state, digest, length });
+    }));
+    function change(pick: (firmware: FirmwareOptions, current: string) => string) {
+        requireConsent(options());
+        return app(async session => {
+            const current = await session.identifyFirmware(firmwareTable);
+            if (!current.version) throw new Error("Firmware 1 does not match any known firmware. Nothing written.");
+            const firmware = firmwareTable[current.version];
+            const goal = pick(firmware, current.variant);
+            const summary = variantSummary(firmware, goal).text;
+            if (goal === current.variant) {
+                output(`${current.version} already holds ${goal === "stock" ? "the stock firmware" : goal}. No changes needed.`,
+                    { status: "unchanged", version: current.version, variant: goal });
+                return;
+            }
+            const review = writeReview(options(), `Write ${current.version}: ${summary}`, progress);
+            await session.changeFirmwareVariant(firmwareTable, current.version, goal, review.confirm, review.saveBackup);
+            const { message, data } = review.result();
+            output(message, { ...data, version: current.version, variant: goal, summary });
+        });
+    }
+    withChoices(patches.command("apply [variant]")
+        .description("write a variant: a key from patch list, an old patch id, stock, or the option flags"))
+        .action((name: string | undefined, flags: Record<string, string>) => change((firmware, current) => target(firmware, current, name, flags)));
+    patches.command("restore").description("write the stock firmware").action(() => change(() => "stock"));
+    patches.command("revert <id>", { hidden: true }).action((id: string) => change(firmware => {
+        if (!firmware.aliases?.[id]) throw new Error(`Patch ${id} is not for firmware ${firmware.version}. Use app patch restore.`);
+        return "stock";
+    }));
+    withChoices(patches.command("plain <zip> [variant]")
+        .description("build one variant's plain-LPC4330 image from a saved Read ZIP (no camera needed)"))
+        .option("-o, --output <path>", "image filename")
+        .action(async (path: string, name: string | undefined, flags: Record<string, string> & { output?: string }) => {
+            const entries = readZip(new Uint8Array(readFileSync(path)));
+            // A ZIP packed again from the unpacked folder puts the folder's name before each file.
+            const entry = (name: string) => entries.get(name) ??
+                [...entries].find(([path]) => path.endsWith(`/${name}`) && !path.includes("plain-lpc4330/"))?.[1];
+            const files = { get: entry, has: (name: string) => !!entry(name) };
+            const firmware = entry("firmware.bin");
+            const flash = entry("flash.bin");
+            if (!firmware || !flash) throw new Error(`${path} has no firmware.bin or flash.bin: use a ZIP from app read.`);
+            const known = identifyDigest(firmwareTable, firmware.length, await firmwareDigest(firmware));
+            if (!known) throw new Error("The read's firmware.bin is not a known firmware version.");
+            const goal = target(firmwareTable[known.version], known.variant, name, flags);
+            const variant = (["1", "2"] as SettingsVariant[]).find(number => files.has(`settings-${number}-decoded.bin`));
+            const result = await buildPlainImages({
+                flash, firmware, variant, settings: variant && files.get(`settings-${variant}-decoded.bin`),
+            }, { variants: [goal] });
+            if (result.status !== "built") throw new Error(`No image built: ${result.status === "failed" ? result.reason : "unknown firmware"}.`);
+            const [file, image] = result.files[0];
+            const directory = options().outputDir;
+            const saved = save(directory, [[file.slice(file.lastIndexOf("/") + 1, -4), image]],
+                outputs(directory, flags.output ?? file.slice(file.lastIndexOf("/") + 1)))[0];
+            output(`${saved.path} (${saved.bytes} bytes): ${known.version} ${goal}, SHA-256 ${await firmwareDigest(image)}`,
+                { ...saved, version: known.version, variant: goal });
+        });
 
     const boot = program.command("bootloader").description("USB bootloader commands");
     const info = () => command("flashinfo", "bootloader");

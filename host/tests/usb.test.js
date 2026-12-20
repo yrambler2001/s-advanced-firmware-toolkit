@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import { crc32 } from "node:zlib";
 import { createHash } from "node:crypto";
 import { usbPort } from "./mock-usb.cjs";
-import { App11, Bootloader, DeviceError, WebUSBTransport, createZip, flashAddress, patchMap, usbFilters } from "../shared/index.ts";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+    App11, Bootloader, DeviceError, PATCH_WORDS, WebUSBTransport, buildFirmwareTable, createZip, editsFingerprint, firmwareTable,
+    flashAddress, patchLock, patchOptions, plainMap, resolveVariant, usbFilters,
+} from "../shared/index.ts";
+import * as shared from "../shared/index.ts";
+import { makeLock } from "../cli/patch-lock.ts";
 
 const bytes = text => new TextEncoder().encode(text);
 const binary = length => Uint8Array.from({ length }, (_, index) => index % 256);
@@ -156,135 +163,251 @@ const layout = bytes("active 143e0000 boot 14000000 14330000 14340000\r\n");
 const block = binary(65536);
 const blockCrc = crc32(block).toString(16).padStart(8, "0");
 
-function patchFixture(id) {
-    const { length, edits } = patchMap[id];
-    function image(side) {
-        const data = binary(length);
-        for (const edit of edits) data.set(Buffer.from(edit[side], "hex"), Number(edit.offset));
-        const digest = createHash("sha256").update(data).digest("hex");
-        const encoded = new Uint8Array(length + 16);
-        encoded.set(Buffer.from(digest.slice(0, 32), "hex"));
-        encoded.set(data, 16);
-        const raw = binary(65536);
-        raw.set(encoded);
-        // 3.10.1.25 (51,712 B) needs a 64 KiB bank; 3.8.1.24 and 3.9.2.0 fit 48 KiB
-        const trailer = id === "2" || id === "3" ? 0xffc0 : 0xbfc0;
-        raw.set(bytes("CODE"), trailer);
-        new DataView(raw.buffer).setUint32(trailer + 4, encoded.length, true);
-        const encode = [bytes(`ready ${length}\r\n`), header(encoded), encoded];
-        const read = [header(raw), raw, header(data), data, ...encode];
-        return { data, digest, raw, encode, read, crc: bytes(`crc ${checksum(raw)}\r\n`) };
+const sha = data => createHash("sha256").update(data).digest("hex");
+const span = edit => [Number(edit.offset), Number(edit.offset) + edit.before.length / 2];
+
+/**
+ * Synthetic data only: a made-up "stock" image of the version's length that carries every group's before-bytes,
+ * and a lock made from it, so the real edit groups run the real flow without Seek's firmware.
+ */
+function synthetic(version, options = patchOptions) {
+    const entry = options[version];
+    const stock = binary(entry.length);
+    for (const group of Object.values(entry.groups)) {
+        for (const edit of group.edits ?? []) stock.set(Buffer.from(edit.before, "hex"), Number(edit.offset));
     }
-    const stock = image("before");
-    const patched = image("after");
-    const entry = { length, edits, stockSha256: stock.digest, patchedSha256: patched.digest };
-    return { stock, patched, patches: { ...patchMap, [id]: entry } };
+    const plain = { ...options, [version]: { ...entry, stockSha256: sha(stock) } };
+    const draft = buildFirmwareTable(plain, {})[version];
+    const lock = { stock: { sha256: sha(stock), edits: editsFingerprint([]) } };
+    const images = { stock };
+    for (const variant of draft.variants.filter(item => !item.pending.length)) {
+        const data = Uint8Array.from(stock);
+        for (const edit of variant.edits) data.set(Buffer.from(edit.after, "hex"), Number(edit.offset));
+        lock[variant.key] = { sha256: sha(data), edits: editsFingerprint(variant.edits) };
+        images[variant.key] = data;
+    }
+    const table = buildFirmwareTable(plain, { [version]: lock });
+    return { table, firmware: table[version], images, image: key => slot(images[key]) };
 }
 
-test("every patch row identifies and reverses exact images, preserving all bytes after the container", async () => {
-    assert.deepEqual(Object.keys(patchMap), ["1", "2", "3", "5"]);
-    for (const { edits } of Object.values(patchMap)) {
-        for (const edit of edits) assert.match(edit.comment, /^[^\n]{10,140}$/, edit.offset);
-    }
-    for (const id of Object.keys(patchMap)) {
-        const { stock, patched, patches } = patchFixture(id);
-        for (const unpatch of [false, true]) {
-            const [source, target] = unpatch ? [patched, stock] : [stock, patched];
-            const crc = checksum(target.raw);
-            const { device, writes } = await session(...source.read, ...source.read, ...target.encode,
-                layout, source.crc, header(source.raw), source.raw, source.crc,
-                bytes(`ready\r\nok: wrote 65536 bytes at 0x14030000, crc ${crc}\r\n`), target.crc, ...target.read);
-            const match = await device.identifyFirmware(patches);
-            assert.equal(match.id, id);
-            assert.equal(match.patched, unpatch);
-            assert.deepEqual(writes.slice(0, 2), [bytes("read 14030000\n"), bytes("dump-firmware\n")]);
-            const steps = [];
-            const result = await device.changeFirmwarePatch(patches, id, unpatch, details => {
-                assert.equal(details.addr, "14030000");
-                assert.equal(details.crc, crc);
-                steps.push("confirm");
-                return true;
-            }, backup => {
-                assert.deepEqual(backup, ["backup-0x14030000", source.raw]);
-                assert.ok(!writes.some(data => data.length === 65536));
-                steps.push("backup");
-            });
-            assert.deepEqual(steps, ["confirm", "backup"]);
-            assert.equal(result.patched, !unpatch);
-            assert.equal(result.digest, target.digest);
-            assert.deepEqual(writes.filter(data => data.length === 65536), [target.raw]);
-            assert.deepEqual(writes.filter(data => data.length === target.data.length),
-                [source.data, source.data, target.data, target.data]);
-            await device.close();
+/** What the camera answers for firmware `data`: the raw 64 KiB slot, the decoded image and its encoding. */
+function slot(data) {
+    const length = data.length;
+    const encoded = new Uint8Array(length + 16);
+    encoded.set(Buffer.from(sha(data).slice(0, 32), "hex"));
+    encoded.set(data, 16);
+    const raw = binary(65536);
+    raw.set(encoded);
+    // 3.10.1.25 (51,712 B) needs a 64 KiB bank; 3.8.1.24, 3.9.2.0 and 14.12.1.24 fit 48 KiB
+    const trailer = length > 0xbfc0 - 16 ? 0xffc0 : 0xbfc0;
+    raw.set(bytes("CODE"), trailer);
+    new DataView(raw.buffer).setUint32(trailer + 4, encoded.length, true);
+    const encode = [bytes(`ready ${length}\r\n`), header(encoded), encoded];
+    const read = [header(raw), raw, header(data), data, ...encode];
+    return { data, digest: sha(data), raw, encode, read, crc: bytes(`crc ${checksum(raw)}\r\n`) };
+}
+
+/** The replies of one identify, then one change from `source` to `target`, written and verified. */
+const changeReplies = (source, target) => [...source.read, ...source.read, ...target.encode,
+    layout, source.crc, header(source.raw), source.raw, source.crc,
+    bytes(`ready\r\nok: wrote 65536 bytes at 0x14030000, crc ${checksum(target.raw)}\r\n`), target.crc, ...target.read];
+
+test("every available variant identifies, switches to every other and to stock in one write, and re-identifies", async () => {
+    for (const version of Object.keys(patchOptions)) {
+        const { table, firmware, image } = synthetic(version);
+        const states = ["stock", ...firmware.variants.filter(item => item.available && !item.stock).map(item => item.key)];
+        assert.ok(states.length >= 2, version);
+        for (const from of states) {
+            for (const to of states.filter(key => key !== from)) {
+                const source = image(from);
+                const target = image(to);
+                const { device, writes } = await session(...changeReplies(source, target));
+                const match = await device.identifyFirmware(table);
+                assert.deepEqual([match.version, match.variant], [version, from]);
+                assert.deepEqual(writes.slice(0, 2), [bytes("read 14030000\n"), bytes("dump-firmware\n")]);
+                const steps = [];
+                const result = await device.changeFirmwareVariant(table, version, to, details => {
+                    assert.equal(details.addr, "14030000");
+                    assert.equal(details.crc, checksum(target.raw));
+                    steps.push("confirm");
+                    return true;
+                }, backup => {
+                    assert.deepEqual(backup, ["backup-0x14030000", source.raw]);
+                    assert.ok(!writes.some(data => data.length === 65536));
+                    steps.push("backup");
+                });
+                assert.deepEqual(steps, ["confirm", "backup"], `${version} ${from} -> ${to}`);
+                assert.deepEqual([result.version, result.variant, result.digest], [version, to, target.digest]);
+                assert.deepEqual(writes.filter(data => data.length === 65536), [target.raw]);
+                assert.deepEqual(writes.filter(data => data.length === target.data.length),
+                    [source.data, source.data, target.data, target.data]);
+                await device.close();
+            }
         }
     }
 });
 
-test("every patch row's edits are in bounds, disjoint and real changes; no two rows share a stock or patched image", () => {
-    for (const [id, { length, edits }] of Object.entries(patchMap)) {
-        let end = -1;
-        for (const edit of [...edits].sort((left, right) => Number(left.offset) - Number(right.offset))) {
-            const offset = Number(edit.offset);
-            assert.match(edit.offset, /^0x[0-9A-F]+$/, `${id} ${edit.offset}`);
-            assert.equal(edit.before.length, edit.after.length, `${id} ${edit.offset}`);
-            assert.notEqual(edit.before.toLowerCase(), edit.after.toLowerCase(), `${id} ${edit.offset}`);
-            assert.ok(offset > end && offset + edit.before.length / 2 <= length, `${id} ${edit.offset}`);
-            end = offset + edit.before.length / 2 - 1;
+test("a variant that is the stock image, or the variant already on the camera, writes nothing", async () => {
+    for (const [version, key] of [["3.8.1.24", "rate=8"], ["3.10.1.25", "rate=18,temp-every=1s"]]) {
+        const { table, firmware, image } = synthetic(version);
+        const held = firmware.variants.find(item => item.key === key).stock ? "stock" : key;
+        const { device, writes } = await session(...image(held).read);
+        const result = await device.changeFirmwareVariant(table, version, key, assert.fail, assert.fail);
+        assert.equal(result.variant, held);
+        // read, dump-firmware and the encode check of identify (command and upload): nothing written
+        assert.equal(writes.length, 4);
+        assert.ok(!writes.some(data => data.length === 65536));
+        await device.close();
+    }
+});
+
+test("every group's edits are in bounds, real changes and commented; a variant's edits are disjoint, and so are the plain-LPC4330 edits", () => {
+    for (const [version, entry] of Object.entries(patchOptions)) {
+        const firmware = firmwareTable[version];
+        assert.equal(entry.stockSha256.length, 64);
+        for (const option of entry.options) {
+            assert.equal(option.choices.length, 2, `${version} ${option.key}: two choices`);
+            assert.ok(PATCH_WORDS.known.options.includes(option.name), `${version} ${option.name}`);
+            for (const choice of option.choices) {
+                for (const effect of choice.effects ?? []) assert.ok(PATCH_WORDS.known.effects.includes(effect), effect);
+                for (const ref of choice.groups ?? []) {
+                    const name = typeof ref === "string" ? ref : ref.group;
+                    assert.ok(entry.groups[name], `${version} ${name}`);
+                    for (const [key, value] of Object.entries(typeof ref === "string" ? {} : ref.when)) {
+                        assert.ok(entry.options.some(other => other.key === key && other.choices.some(item => item.key === value)), `${version} ${name} when ${key}`);
+                    }
+                }
+            }
+        }
+        for (const note of entry.notes ?? []) assert.ok(PATCH_WORDS.known.notes.includes(note), note);
+        for (const [name, group] of Object.entries(entry.groups)) {
+            if (!group.edits) {
+                assert.match(group.pending ?? "", /\w/, `${version} ${name}: a pending group says what it waits for`);
+                continue;
+            }
+            assert.equal(group.pending, undefined, `${version} ${name}`);
+            for (const edit of group.edits) {
+                assert.match(edit.offset, /^0x[0-9A-F]+$/, `${version} ${name} ${edit.offset}`);
+                assert.match(edit.before, /^(?:[0-9a-f]{2})+$/, `${version} ${name} ${edit.offset}`);
+                assert.equal(edit.before.length, edit.after.length, `${version} ${name} ${edit.offset}`);
+                assert.notEqual(edit.before, edit.after, `${version} ${name} ${edit.offset}`);
+                assert.ok(span(edit)[1] <= entry.length, `${version} ${name} ${edit.offset}`);
+                assert.match(edit.comment, /^[^\n]{10,180}$/, `${version} ${name} ${edit.offset}`);
+            }
+        }
+        // Groups that may meet in one firmware carry the same before-bytes wherever they overlap.
+        const seen = new Map();
+        for (const group of Object.values(entry.groups)) {
+            for (const edit of group.edits ?? []) {
+                Buffer.from(edit.before, "hex").forEach((byte, index) => {
+                    const at = Number(edit.offset) + index;
+                    assert.ok(!seen.has(at) || seen.get(at) === byte, `${version} 0x${at.toString(16)}: two before-bytes`);
+                    seen.set(at, byte);
+                });
+            }
+        }
+        const plain = plainMap[version]?.edits ?? [];
+        for (const variant of firmware.variants) {
+            const spans = [...variant.edits, ...plain].map(span).sort((left, right) => left[0] - right[0]);
+            spans.forEach((item, index) => assert.ok(!index || spans[index - 1][1] <= item[0],
+                `${version} ${variant.key}: 0x${item[0].toString(16)} overlaps`));
+            assert.equal(variant.stock, !variant.pending.length && !variant.edits.length);
         }
     }
-    const digests = Object.entries(patchMap).flatMap(([id, patch]) =>
-        [patch.patchedSha256, ...(id === "3" ? [] : [patch.stockSha256])]);
-    assert.equal(new Set(digests).size, digests.length);
 });
 
-test("patches that share a stock image: identify names the first, a change to another picks that one", async () => {
-    assert.equal(patchMap["2"].stockSha256, patchMap["3"].stockSha256);
-    const { stock, patched, patches } = patchFixture("3");
-    patches["2"] = { ...patches["2"], length: patches["3"].length, stockSha256: stock.digest };
-    const crc = checksum(patched.raw);
-    const { device } = await session(...stock.read, ...stock.read, ...patched.encode,
-        layout, stock.crc, header(stock.raw), stock.raw, stock.crc,
-        bytes(`ready\r\nok: wrote 65536 bytes at 0x14030000, crc ${crc}\r\n`), patched.crc, ...patched.read);
-    assert.equal((await device.identifyFirmware(patches)).id, "2");
-    const result = await device.changeFirmwarePatch(patches, "3", false, () => true, () => {});
-    assert.equal(result.id, "3");
-    assert.equal(result.patched, true);
-    assert.equal(result.digest, patched.digest);
-    await device.close();
+test("the hash lock matches the options: every built variant is locked with its edits, every pending one is not", async () => {
+    for (const [version, firmware] of Object.entries(firmwareTable)) {
+        const lock = patchLock[version];
+        const built = firmware.variants.filter(item => !item.pending.length);
+        assert.deepEqual(Object.keys(lock).sort(), ["stock", ...built.map(item => item.key)].sort(), version);
+        assert.equal(lock.stock.sha256, firmware.stockSha256);
+        for (const variant of firmware.variants) {
+            assert.equal(variant.available, !variant.pending.length, `${version} ${variant.key}`);
+            if (!variant.available) continue;
+            assert.equal(lock[variant.key].edits, editsFingerprint(variant.edits), `${version} ${variant.key}`);
+            assert.equal(variant.sha256 === firmware.stockSha256, variant.stock, `${version} ${variant.key}`);
+            assert.equal(!!lock[variant.key].plain, !!plainMap[version], `${version} ${variant.key}`);
+        }
+        const digests = built.filter(item => !item.stock).map(item => item.sha256);
+        assert.equal(new Set(digests).size, digests.length, version);
+    }
+    // A changed edit byte without a new lock makes the variant unavailable, so it cannot be written.
+    const changed = structuredClone(patchOptions);
+    changed["3.10.1.25"].groups.D9.edits[0].after = "03";
+    const table = buildFirmwareTable(changed, patchLock);
+    assert.equal(table["3.10.1.25"].variants.find(item => item.key === "rate=18,temp-every=0.5s").available, false);
+    assert.equal(table["3.10.1.25"].variants.find(item => item.key === "rate=18,temp-every=1s").available, true);
 });
 
-test("unknown hashes, fallback firmware and stale patch actions cannot authorize a write", async () => {
-    const { stock, patched, patches } = patchFixture("1");
+// Optional, local only: the real stock decrypted images (any names) in PATCH_FIRMWARE: the lock file is exactly
+// what host/cli/patch-lock.ts makes from them, so every hash-locked SHA-256 is the real one.
+const realFirmware = process.env.PATCH_FIRMWARE ?? "";
+test.skipIf(!realFirmware || !existsSync(realFirmware))("the lock file is what the real stock images give (local, PATCH_FIRMWARE)", async () => {
+    const images = new Map();
+    for (const name of readdirSync(realFirmware)) {
+        const data = new Uint8Array(readFileSync(join(realFirmware, name)));
+        images.set(sha(data), data);
+    }
+    assert.equal(await makeLock(patchOptions, images), readFileSync(new URL("../shared/patch-lock.json", import.meta.url), "utf8"));
+});
+
+test("3.8.1.24 and 3.9.2.0 keep their patches, ids 1 and 5 as aliases; 3.10.1.25's patches 2 and 3 are gone", () => {
+    const ours = { "3.8.1.24": ["1", "rate=32", "1533c610"], "3.9.2.0": ["5", "rate=18", "7770d15d"] };
+    for (const [version, [alias, key, digest]] of Object.entries(ours)) {
+        const firmware = firmwareTable[version];
+        assert.equal(resolveVariant(firmware, alias), key);
+        assert.ok(firmware.variants.find(item => item.key === key).sha256.startsWith(digest));
+        assert.equal(resolveVariant(firmware, "stock"), "stock");
+    }
+    assert.equal(existsSync(new URL("../shared/patch-map.json", import.meta.url)), false);
+    assert.equal("patchMap" in shared || "patchNames" in shared || "changeFirmwarePatch" in App11.prototype, false);
+    const newer = firmwareTable["3.10.1.25"];
+    assert.equal(newer.aliases, undefined);
+    for (const id of ["2", "3"]) assert.equal(resolveVariant(newer, id), null);
+    for (const entry of Object.values(plainMap)) assert.equal("variants" in entry, false);
+    assert.equal(resolveVariant(newer, "temp-every=1s,rate=18"), "rate=18,temp-every=1s");
+    assert.equal(resolveVariant(newer, undefined, { rate: "14", "temp-every": "0.5s" }), "rate=14,temp-every=0.5s");
+    assert.equal(resolveVariant(newer, "rate=19,temp-every=1s"), null);
+});
+
+test("unknown hashes, fallback firmware, another version and unavailable variants cannot authorize a write", async () => {
+    const { table, image } = synthetic("3.10.1.25");
+    const stock = image("stock");
+    const other = image("rate=18,temp-every=1s");
     const { device, writes } = await session(...stock.read.slice(0, 4),
-        header(patched.raw), patched.raw, ...stock.read.slice(2), ...stock.read, ...stock.read);
-    assert.equal((await device.identifyFirmware(patchMap)).id, undefined);
-    await assert.rejects(device.identifyFirmware(patches), /does not match the image at 0x14030000/);
-    for (const [id, unpatch] of [["2", false], ["1", true]]) {
-        await assert.rejects(device.changeFirmwarePatch(patches, id, unpatch, assert.fail, assert.fail), /Identify again/);
-    }
+        header(other.raw), other.raw, ...stock.read.slice(2), ...stock.read, ...stock.read);
+    assert.equal((await device.identifyFirmware(firmwareTable)).version, undefined);
+    await assert.rejects(device.identifyFirmware(table), /does not match the image at 0x14030000/);
+    await assert.rejects(device.changeFirmwareVariant(table, "14.12.1.24", "stock", assert.fail, assert.fail), /Identify again/);
+    await assert.rejects(device.changeFirmwareVariant(table, "3.10.1.25", "rate=14,temp-every=0.5s", assert.fail, assert.fail),
+        /not available yet/);
     assert.ok(!writes.some(data => data.length === 65536));
     await device.close();
 });
 
-test("patch map byte and result mismatches stop before encoding the replacement", async () => {
-    const { stock, patches } = patchFixture("2");
+test("edit byte and result mismatches stop before encoding the replacement", async () => {
+    const { table, firmware, image } = synthetic("3.10.1.25");
+    const stock = image("stock");
     const { device, writes } = await session(...stock.read, ...stock.read);
-    const change = () => device.changeFirmwarePatch(patches, "2", false, assert.fail, assert.fail);
-    const entry = patches["2"];
-    entry.edits = [{ ...entry.edits[0], before: "ff" }];
-    await assert.rejects(change(), /edit mismatch/);
-    entry.edits = patchMap["2"].edits.slice(1);
-    await assert.rejects(change(), /SHA-256/);
+    const target = firmware.variants.find(item => item.key === "rate=18,temp-every=0.5s");
+    const edits = target.edits;
+    target.edits = [{ ...edits[0], before: "ff" }];
+    await assert.rejects(device.changeFirmwareVariant(table, "3.10.1.25", target.key, assert.fail, assert.fail), /edit mismatch/);
+    target.edits = edits.slice(1);
+    await assert.rejects(device.changeFirmwareVariant(table, "3.10.1.25", target.key, assert.fail, assert.fail), /SHA-256/);
     assert.equal(writes.length, 8);
     await device.close();
 });
 
 test("cancellation and a changed block during backup stop before programming", async () => {
-    const { stock, patched, patches } = patchFixture("1");
+    const { table, image } = synthetic("3.8.1.24");
+    const stock = image("stock");
+    const patched = image("rate=32");
     const prepare = [...stock.read, ...patched.encode, layout, stock.crc];
     const { device, writes } = await session(...prepare, ...prepare, header(stock.raw), stock.raw, patched.crc);
-    assert.equal(await device.changeFirmwarePatch(patches, "1", false, () => false, assert.fail), null);
-    await assert.rejects(device.changeFirmwarePatch(patches, "1", false, () => true, () => {}), /during confirmation/);
+    assert.equal(await device.changeFirmwareVariant(table, "3.8.1.24", "rate=32", () => false, assert.fail), null);
+    await assert.rejects(device.changeFirmwareVariant(table, "3.8.1.24", "rate=32", () => true, () => {}), /during confirmation/);
     assert.ok(!writes.some(data => data.length === 65536));
     await device.close();
 });
@@ -912,4 +1035,21 @@ test("WebUSB rejects incorrect interfaces, busy claims and failed session synchr
         assert.equal(port.opened, false);
         assert.deepEqual(port.writes, []);
     }
+});
+
+test("letter rows sit on a true time scale: the shutter group before 0, the steady part from 0, white space takes no time", () => {
+    const row = { shutter: "xS", steady: "tT PP\nPP", label: "made up" };
+    const marks = shared.letterMarks(row, 50);
+    assert.deepEqual(marks.map(mark => [mark.letter, Number(mark.time.toFixed(3)), mark.part, mark.pass]), [
+        ["x", -0.1, "shutter", -1], ["S", -0.05, "shutter", -1],
+        ["t", 0, "steady", 0], ["T", 0.05, "steady", 0], ["P", 0.1, "steady", 1], ["P", 0.15, "steady", 1],
+        ["P", 0.2, "steady", 2], ["P", 0.25, "steady", 2],
+    ]);
+    // The row's own capture period, then its own times (a pause while the shutter moves), win.
+    assert.equal(shared.letterMarks({ ...row, captureMs: 100 }, 50)[2].time, 0);
+    assert.equal(shared.letterMarks({ ...row, captureMs: 100 }, 50)[3].time, 0.1);
+    const times = [-0.5, -0.2, 0, 0.05, 0.1, 0.15, 0.2, 0.25];
+    assert.deepEqual(shared.letterMarks({ ...row, times }, 50).map(mark => mark.time), times);
+    assert.equal(shared.lettersCounts(row), "shutter: 1 S from 1, 1 x; 4 P from 4, 1 T from 2");
+    assert.equal(shared.lettersCounts({ ...row, counts: { steady: "given" } }), "steady: given");
 });

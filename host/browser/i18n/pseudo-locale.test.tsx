@@ -41,7 +41,7 @@ vi.mock('./languages', async (importOriginal) => {
 import { LANGUAGES } from './languages';
 import { en } from './locales/en';
 import { pseudoText } from './test-pseudo';
-import { patchNames } from '../../shared/patches.ts';
+import { patchOptions } from '../../shared/patches.ts';
 
 type Shared = typeof import('../../shared/index.ts');
 type FakeBoard = { productId: number; flash: Uint8Array; commands: string[] };
@@ -78,12 +78,16 @@ const STAYS_ENGLISH: readonly { readonly pattern: RegExp; readonly why: string }
   { pattern: /\bcafe:[0-9a-f]{4}\b/g, why: 'USB ids the page names (cafe:4101, cafe:4111)' },
   { pattern: /\b[0-9A-Fa-f]{8,}\b/g, why: 'CRCs and SHA-256 digests, as hex' },
   {
-    pattern: exactly(Object.values(patchNames)),
-    why: 'patch names whole (`3.10.1.25 7->18 (temperature frame every 18th, 1.01 s)`, host/shared `patchNames`): data',
+    pattern: exactly(
+      Object.values(patchOptions).flatMap((entry) =>
+        Object.values(entry.tests ?? {}).flatMap((status) => (status.camera ? [status.camera] : [])),
+      ),
+    ),
+    why: 'the camera a variant was tested on (`HT-18 bench board`, host/shared patch-options.json `tests`): data',
   },
   {
-    pattern: /\b\d+(?:\.\d+){2,3}\b(?: \d+->\d+)?/g,
-    why: 'patch names (`3.8.1.24 8->32`, host/shared `patchNames`): data, the CLI prints them too',
+    pattern: /\b\d+(?:\.\d+){2,3}\b/g,
+    why: 'firmware versions (`3.10.1.25`): data, the CLI prints them too',
   },
   { pattern: /\bLPC4330\b/g, why: 'the chip: the heading and its name in a sentence' },
   {
@@ -125,9 +129,12 @@ const ENGLISH_WORD = /[A-Za-z]{2,}/;
  * - `.identity`: "WebUSB bulk VID PID", the identity line of the board, a technical term kept as it is;
  * - `.brand strong`: the app's own name, `app`;
  * - `.language-name`: the switcher's pill shows the language's own name;
+ * - `.letters-label`, `.letters-counts`: a capture letter row's label and counts, data from the firmware work
+ *   (host/shared patch-options.json `letters`), in English like the docs and `app patch list --letters`;
  * - script, style: not text.
  */
-const SKIPPED = '[role="log"], .identity, .brand strong, .platform-notes pre, script, style';
+const SKIPPED =
+  '[role="log"], .identity, .brand strong, .platform-notes pre, .letters-label, .letters-counts, script, style';
 const ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'] as const;
 
 /** Every text a reader meets in `root` that still has English in it, with where it was. */
@@ -564,17 +571,16 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
     expectNone();
   });
 
-  it('the Patch tab: nothing identified, identified (stock and patched), unknown, and its questions', async () => {
+  it('the Patch tab: nothing identified, identified (stock, a variant, unknown), its options, the compare table and its questions', async () => {
     const { shared } = await open();
     await connect();
     await openTab('patch');
     audit('patch: not identified');
-    const [id] = Object.keys(shared.patchMap);
     const identify = vi.spyOn(shared.App11.prototype, 'identifyFirmware');
     spies.push(identify);
     const change = vi
-      .spyOn(shared.App11.prototype, 'changeFirmwarePatch')
-      .mockImplementation(async (_patches, _id, _unpatch, confirm, saveBackup) => {
+      .spyOn(shared.App11.prototype, 'changeFirmwareVariant')
+      .mockImplementation(async (_table, _version, _target, confirm, saveBackup) => {
         await confirm({
           addr: '14030000',
           boot: false,
@@ -583,22 +589,39 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
           trailer: null,
         });
         await saveBackup(['backup-0x14030000', new Uint8Array(4)]);
-        return undefined as never;
+        return null;
       });
     spies.push(change);
     for (const [where, match] of [
-      ['stock', { id, patched: false }],
-      ['patched', { id, patched: true }],
-      ['unknown', { id: null, patched: false }],
+      ['stock', { version: '14.12.1.24', variant: 'stock' }],
+      ['variant', { version: '3.10.1.25', variant: 'rate=18,temp-every=0.5s' }],
+      ['unknown', {}],
     ] as const) {
       identify.mockResolvedValue({ ...match, digest: 'ab'.repeat(32), length: 1000 } as never);
       await press('#identify-firmware');
       await idle();
       audit(`patch: ${where}`);
       if (where === 'unknown') continue;
-      await press(`[data-action="${where === 'stock' ? 'patch' : 'unpatch'}"]`);
-      await question(`ask: ${where === 'stock' ? 'patch' : 'unpatch'}`, 'ok');
-      await question(`ask: ${where === 'stock' ? 'patch' : 'unpatch'}: backup`);
+      if (where === 'variant') {
+        await press('[data-choice="temp-every=1s"]');
+        audit('patch: another choice');
+        await press('[data-choice="rate=14"]');
+        audit('patch: a choice not available yet');
+        await press('[data-choice="rate=18"]');
+        await press('#patch-compare');
+        audit('patch: the compare table');
+        await press('#patch-compare-dialog form button');
+        await press('#patch-restore');
+        await question('ask: restore stock', 'ok');
+        await question('ask: restore stock: backup');
+        await idle();
+        /* the backup question declined: the write stops, and the firmware is identified again */
+        await press('#identify-firmware');
+        await idle();
+      }
+      await press('#patch-apply');
+      await question('ask: apply', 'ok');
+      await question('ask: apply: backup');
       await idle();
     }
     expectNone();

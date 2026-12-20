@@ -20,8 +20,8 @@ export const NAME_PARAMS = {
   'images:write.title': ['target'],
   'images:write.detail': ['main', 'backedUp'],
   'patch:result.checking': ['target'],
-  'patch:patch.confirm': ['target'],
-  'patch:unpatch.confirm': ['target'],
+  'patch:apply.confirm': ['target'],
+  'patch:restore.confirm': ['target'],
 } as const satisfies NameParamTable;
 
 /** Whether `key` (`namespace:key`) names an image target, so a translation may give it case forms (`NameKey`). */

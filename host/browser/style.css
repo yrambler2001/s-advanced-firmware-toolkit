@@ -97,13 +97,55 @@ input[type=file] { padding: 8px; font-size: 13px; }
 input::file-selector-button { border: none; border-radius: 4px; background: #eaf3f1; color: #135948; cursor: pointer; padding: 5px 10px; margin-right: 12px; }
 small { display: block; font-size: 13px; margin-top: 8px; color: var(--muted); }
 #settings-location { margin-bottom: 12px; }
-.patch-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 15px 0; border-bottom: 1px solid var(--line); }
-.patch-row small { margin-top: 1px; }
-.patch-row button:enabled { background: var(--teal); border-color: var(--teal); color: white; }
-.patch-row button:enabled:hover { background: #005f50; }
+/* Patch: one two-button control per option, the variant's description, its capture letters on a time scale */
+.patch-options { margin-top: 14px; }
+.patch-option { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.patch-option small { margin-top: 1px; }
+.segmented { display: inline-flex; gap: 0; }
+.segmented button { border-radius: 0; height: 38px; padding: 0 14px; gap: 6px; }
+.segmented button:first-child { border-radius: 8px 0 0 8px; }
+.segmented button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.segmented button[aria-pressed=true] { background: var(--teal); border-color: var(--teal); color: white; position: relative; }
+.segmented button.unavailable { border-style: dashed; }
+.segmented button.unavailable[aria-pressed=true] { background: #5c6d73; border-color: #5c6d73; }
+.camera-dot { font-size: 9px; color: #e08a00; }
+.patch-description { padding: 12px 0 4px; }
+.patch-description p { margin: 0 0 8px; font-size: 14px; }
+.patch-status.unavailable { color: #a35200; font-weight: 600; }
+.patch-actions { flex-wrap: wrap; margin-top: 14px; }
+.patch-actions button { height: 40px; padding: 0 16px; }
 @container (max-width: 360px) {
-  .patch-row button { padding: 0 8px; }
+  .patch-option { grid-template-columns: 1fr; }
 }
+.letters-scroll { overflow-x: auto; margin-top: 10px; padding-bottom: 2px; }
+.letters-label, .letters-counts, .letters-legend { font-size: 12px; margin-top: 4px; }
+.letters { position: relative; height: 40px; font: 12px/1 var(--mono); }
+.letters-band { position: absolute; top: 0; height: 22px; background: #0077600f; border-bottom: 2px solid #00776040; }
+.letters-band.odd { background: #00776005; border-bottom-color: #00776026; }
+.letters-band.shutter { background: #5c6d7324; border-bottom: 2px dashed #5c6d7380; }
+.letter { position: absolute; top: 5px; width: 0; display: flex; justify-content: center; }
+.letter:not(.sent) { opacity: .55; }
+.letter-p { color: #007760; }
+.letter-t { color: #c2410c; }
+.letter-s { color: #7c3aed; }
+.letter-c { color: #2563eb; }
+.letter-x { color: #8a989d; }
+.letter.sent { font-weight: 700; }
+.letters-tick { position: absolute; top: 24px; height: 16px; padding-left: 3px; border-left: 1px solid #5c6d7359; font: 10px/16px var(--mono); color: var(--muted); white-space: nowrap; }
+.letters-tick.zero { border-left: 1px solid #5c6d73; }
+#patch-compare-dialog { width: min(1180px, 96%); max-height: 92vh; }
+.compare-scroll { overflow: auto; margin-top: 12px; }
+table.compare { border-collapse: collapse; font-size: 13px; width: 100%; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.compare th { font-weight: 600; color: var(--muted); }
+.compare td:first-child { width: 560px; min-width: 320px; }
+.compare th:not(:first-child) { min-width: 96px; }
+/* A letter row scrolls inside its cell instead of widening the table. */
+.compare .letters-scroll { max-width: 560px; }
+.compare td.check { text-align: center; font-weight: 700; color: var(--teal); }
+.compare tr.current { background: #f1faf7; }
+.compare-current { display: block; color: #a35200; margin-bottom: 4px; }
+.compare button { height: 34px; padding: 0 12px; }
 #boot-status { margin-bottom: 12px; }
 .pane form button { margin-top: 14px; }
 .monitor {

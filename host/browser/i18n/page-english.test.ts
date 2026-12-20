@@ -36,16 +36,16 @@ describe('the English of the sentences the page builds', () => {
 
   it('the patch tab', () => {
     const firmware = targetNameRef('firmware');
-    const params = { patch: '3.8.1.24 8->32', addr: '14030000', crc: '1234abcd', target: firmware };
-    expect(t('patch:patch.confirm', params)).toBe(
-      'Apply 3.8.1.24 8->32 at 0x14030000 (CRC 1234abcd)? Only Firmware 1 will change. A backup will download before writing. Keep power connected.',
+    const params = { version: '3.10.1.25', variant: 'Frame rate: 18 fps', addr: '14030000', crc: '1234abcd', target: firmware };
+    expect(t('patch:apply.confirm', params)).toBe(
+      'Write 3.10.1.25 with Frame rate: 18 fps at 0x14030000 (CRC 1234abcd)? Only Firmware 1 will change. A backup will download before writing. Keep power connected.',
     );
-    expect(t('patch:unpatch.confirm', params)).toBe(
-      'Remove 3.8.1.24 8->32 at 0x14030000 (CRC 1234abcd)? Only Firmware 1 will change. A backup will download before writing. Keep power connected.',
+    expect(t('patch:restore.confirm', params)).toBe(
+      'Write the stock 3.10.1.25 firmware at 0x14030000 (CRC 1234abcd)? Only Firmware 1 will change. A backup will download before writing. Keep power connected.',
     );
-    expect(t('patch:result.patched', { patch: 'P' })).toBe('P · Patched firmware verified.');
-    expect(t('patch:result.stock', { patch: 'P' })).toBe('P · Stock firmware verified.');
-    expect(t('patch:row.size', { size: '1,234' })).toBe('1,234 bytes');
+    expect(t('patch:result.variant', { version: 'V', variant: 'X' })).toBe('V · Modified firmware verified: X.');
+    expect(t('patch:result.stock', { version: 'V' })).toBe('V · Stock firmware verified.');
+    expect(t('patch:compare.change', { choice: '32 fps', other: '25 fps' })).toBe('32 fps instead of 25 fps');
     expect(t('patch:title', { target: 'Firmware 1' })).toBe('Firmware 1 · <address/>');
   });
 

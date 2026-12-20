@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Kliknij {connect} i wybierz program ładujący (cafe:4101). Otwórz {bootloader}, kliknij {start} i potwierdź.",
   "guide.step3": "Poczekaj na powrót USB, kliknij {connect} i wybierz aplikację (cafe:4111). Na tym etapie włączony jest JTAG/SWD.",
   "guide.step4": "Kliknij {read}, aby pobrać migawkę ZIP.",
-  "guide.step5": "Otwórz {tab}, kliknij {identify}, następnie kliknij {patch} w pasującym wierszu oprogramowania sprzętowego i potwierdź. Kliknij {unpatch}, aby przywrócić standardowe oprogramowanie sprzętowe.",
+  "guide.step5": "Otwórz {tab}, kliknij {identify}, wybierz opcje, potem kliknij {apply} i potwierdź. Kliknij {restore}, aby wrócić do oryginalnego firmware.",
   "platform.browser": "Odczyt kamery wymaga WebUSB w obsługiwanej przeglądarce. Zamknij innych klientów USB; tylko jeden może się połączyć na raz.",
   "platform.ios": "Przeglądarki na iPhonie i iPadzie nie obsługują WebUSB, dlatego do podłączenia aparatu użyj obsługiwanej przeglądarki na komputerze lub Chrome na Androidzie.",
   "guide.close": "Rozumiem",

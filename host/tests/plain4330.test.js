@@ -1,14 +1,15 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
-import { App11, buildPlainImages, plainMap, patchMap } from "../shared/index.ts";
+import { App11, buildFirmwareTable, buildPlainImages, editsFingerprint, firmwareTable, plainMap } from "../shared/index.ts";
 import { plainLoaderHex, plainLoaderLength, plainLoaderSha256 } from "../shared/plain-loader.ts";
 
-// Synthetic data only: a made-up 1,024-byte "firmware", its patch and its plain-LPC4330 entry go through
-// the same code as the real table (host/shared/plain4330-map.json), which these tests never feed Seek bytes.
+// Synthetic data only: a made-up 1,024-byte "firmware", its options and its plain-LPC4330 entry go through
+// the same code as the real tables (host/shared/patch-options.json, plain4330-map.json), which these tests never
+// feed Seek bytes.
 const sha = data => createHash("sha256").update(data).digest("hex");
 const hex = data => Buffer.from(data).toString("hex");
 const bytes = text => new TextEncoder().encode(text);
@@ -23,51 +24,71 @@ function edit(data, edits) {
 function fixture() {
     const stock = Uint8Array.from({ length: 1024 }, (_, index) => (index * 7 + 3) & 0xff);
     const fps = [{ offset: "0x10", before: hex(stock.subarray(0x10, 0x12)), after: "aabb", comment: "fps edit" }];
+    const slow = [{ offset: "0x20", before: hex(stock.subarray(0x20, 0x21)), after: "cc", comment: "schedule edit" }];
     const plain = [
         { offset: "0x100", before: hex(stock.subarray(0x100, 0x104)), after: "00bf00bf", comment: "no decrypt" },
         { offset: "0x200", before: hex(stock.subarray(0x200, 0x202)), after: "20e0", comment: "no MAC" },
     ];
-    const patched = edit(stock, fps);
-    const patches = { "7": { length: 1024, stockSha256: sha(stock), patchedSha256: sha(patched), edits: fps } };
-    const trailer = "11223344" + "09090909" + hex(bytes("SYNTHETIC-BUILD".padEnd(32, "\0"))) + "0300" + "ff".repeat(14);
-    const table = {
+    const options = {
         "9.9.9.9": {
-            length: 1024, stockSha256: sha(stock), settings: "1", trailer, edits: plain,
-            variants: { "7": sha(edit(patched, plain)), stock: sha(edit(stock, plain)) },
+            length: 1024, stockSha256: sha(stock), timing: { captureMs: 50, capturesPerPicture: 2 },
+            options: [
+                { key: "rate", name: "rate", choices: [{ key: "10", label: ["fps", 10], stock: true }, { key: "20", label: ["fps", 20], groups: ["fps"] }] },
+                { key: "temp-every", name: "tempEvery", choices: [{ key: "0.5s", label: ["seconds", 0.5] }, { key: "1s", label: ["seconds", 1], groups: ["slow"] }] },
+            ],
+            groups: { fps: { edits: fps }, slow: { edits: slow } },
         },
     };
+    const trailer = "11223344" + "09090909" + hex(bytes("SYNTHETIC-BUILD".padEnd(32, "\0"))) + "0300" + "ff".repeat(14);
+    const table = { "9.9.9.9": { length: 1024, stockSha256: sha(stock), settings: "1", trailer, edits: plain } };
+    const images = {};
+    const lock = { stock: { sha256: sha(stock), edits: editsFingerprint([]), plain: sha(edit(stock, plain)) } };
+    for (const variant of buildFirmwareTable(options, {})["9.9.9.9"].variants) {
+        images[variant.key] = edit(stock, variant.edits);
+        lock[variant.key] = { sha256: sha(images[variant.key]), edits: editsFingerprint(variant.edits), plain: sha(edit(images[variant.key], plain)) };
+    }
+    const firmware = buildFirmwareTable(options, { "9.9.9.9": lock });
     const flash = Uint8Array.from({ length: MiB4 }, (_, index) => (index >> 8) & 0xff);
     flash.set(bytes("BOOT"), 0x3fc0);
     const settings = Uint8Array.from({ length: 128 }, (_, index) => index + 1);
-    return { stock, patched, plain, patches, table, trailer, flash, settings };
+    const patched = images["rate=20,temp-every=0.5s"];
+    return { stock, patched, images, plain, options, lock, firmware, table, trailer, flash, settings, with: { table: firmware, plain: table } };
 }
 
-test("a known firmware gives one 4 MB image per variant, stock first, each with its hash-locked firmware", async () => {
+test("a stock camera gives the stock image and a README that says how to build the others", async () => {
     const f = fixture();
-    const result = await buildPlainImages({ flash: f.flash, firmware: f.stock, settings: f.settings, variant: "1" },
-        f.table, f.patches);
+    const result = await buildPlainImages({ flash: f.flash, firmware: f.stock, settings: f.settings, variant: "1" }, f.with);
     assert.equal(result.status, "built");
     assert.equal(result.source, "stock");
-    assert.deepEqual(result.files.map(([name]) => name), [
-        "plain-lpc4330/9.9.9.9-stock.bin", "plain-lpc4330/9.9.9.9-patch-7.bin", "plain-lpc4330/README.txt",
-    ]);
-    for (const [index, name] of ["stock", "7"].entries()) {
-        const image = result.files[index][1];
-        assert.equal(image.length, MiB4);
-        assert.equal(sha(image.subarray(0x30010, 0x30010 + 1024)), f.table["9.9.9.9"].variants[name]);
-    }
-    const readme = new TextDecoder().decode(result.files[2][1]);
-    assert.match(readme, /9\.9\.9\.9-patch-7\.bin: bl-jmp patch 7/);
+    assert.deepEqual(result.files.map(([name]) => name), ["plain-lpc4330/9.9.9.9-stock.bin", "plain-lpc4330/README.txt"]);
+    const image = result.files[0][1];
+    assert.equal(image.length, MiB4);
+    assert.equal(sha(image.subarray(0x30010, 0x30010 + 1024)), f.lock.stock.plain);
+    const readme = new TextDecoder().decode(result.files[1][1]);
+    assert.match(readme, /9\.9\.9\.9-stock\.bin: stock 9\.9\.9\.9/);
+    assert.match(readme, /patch plain <this ZIP> rate=20,temp-every=0\.5s\n/);
+    assert.match(readme, /patch plain <this ZIP> rate=20,temp-every=1s\n/);
     assert.match(readme, /offset 0 \(0x14000000\) with a J-Link/);
     assert.match(readme, /USB firmware updates are refused/);
     assert.match(readme, /this camera's board only/);
-    assert.ok(readme.includes(`image SHA-256    ${sha(result.files[0][1])}`));
+    assert.ok(readme.includes(`image SHA-256    ${sha(image)}`));
+    const failed = async (options, pattern) => {
+        const out = await buildPlainImages({ flash: f.flash, firmware: f.stock, settings: f.settings, variant: "1" }, options);
+        assert.equal(out.status, "failed");
+        assert.match(out.reason, pattern);
+    };
+    const wrong = structuredClone(f.lock);
+    wrong.stock.plain = "0".repeat(64);
+    await failed({ ...f.with, table: buildFirmwareTable(f.options, { "9.9.9.9": wrong }) }, /came out [0-9a-f]{64}, not 0{64}/);
+    const odd = structuredClone(f.table);
+    odd["9.9.9.9"].trailer = f.trailer.slice(0, 84) + "0100" + f.trailer.slice(88);
+    await failed({ ...f.with, plain: odd }, /odd parity/);
+    await failed({ ...f.with, variants: ["rate=30,temp-every=1s"] }, /not an available variant/);
 });
 
 test("the image is the dump with the loader, a plaintext PLN1 slot and the plaintext settings", async () => {
     const f = fixture();
-    const { files } = await buildPlainImages({ flash: f.flash, firmware: f.stock, settings: f.settings, variant: "1" },
-        f.table, f.patches);
+    const { files } = await buildPlainImages({ flash: f.flash, firmware: f.stock, settings: f.settings, variant: "1" }, f.with);
     const image = files[0][1];
     const loader = Buffer.from(plainLoaderHex, "hex");
     assert.equal(loader.length, plainLoaderLength);
@@ -102,56 +123,62 @@ test("the image is the dump with the loader, a plaintext PLN1 slot and the plain
     }
 });
 
-test("a camera that holds a patched build is reverted to stock first, then gives the same images", async () => {
+test("a camera that holds a variant is reverted to stock first: stock and its own variant, nothing else", async () => {
     const f = fixture();
     const input = { flash: f.flash, settings: f.settings, variant: "1" };
-    const stock = await buildPlainImages({ ...input, firmware: f.stock }, f.table, f.patches);
-    const patched = await buildPlainImages({ ...input, firmware: f.patched }, f.table, f.patches);
+    const stock = await buildPlainImages({ ...input, firmware: f.stock }, f.with);
+    const patched = await buildPlainImages({ ...input, firmware: f.patched }, f.with);
     assert.equal(patched.status, "built");
-    assert.equal(patched.source, "7");
-    assert.deepEqual(patched.files.slice(0, 2), stock.files.slice(0, 2));
-    assert.match(new TextDecoder().decode(patched.files[2][1]), /bl-jmp patch 7, reverted to stock here first/);
+    assert.equal(patched.source, "rate=20,temp-every=0.5s");
+    assert.deepEqual(patched.files.map(([name]) => name), ["plain-lpc4330/9.9.9.9-stock.bin",
+        "plain-lpc4330/9.9.9.9-rate-20_temp-every-0.5s.bin", "plain-lpc4330/README.txt"]);
+    assert.deepEqual(patched.files[0], stock.files[0]);
+    assert.equal(sha(patched.files[1][1].subarray(0x30010, 0x30010 + 1024)), f.lock["rate=20,temp-every=0.5s"].plain);
+    const readme = new TextDecoder().decode(patched.files[2][1]);
+    assert.match(readme, /9\.9\.9\.9 with rate=20,temp-every=0\.5s, reverted to stock here first/);
+    assert.match(readme, /9\.9\.9\.9-rate-20_temp-every-0\.5s\.bin: 9\.9\.9\.9, Frame rate: 20 fps, Temperature frame every: ~0\.5 s/);
+    // A chosen variant only (app patch plain): from the camera's variant, the same image as from stock.
+    const chosen = await buildPlainImages({ ...input, firmware: f.patched }, { ...f.with, variants: ["rate=10,temp-every=1s"] });
+    assert.deepEqual(chosen.files.map(([name]) => name), ["plain-lpc4330/9.9.9.9-rate-10_temp-every-1s.bin", "plain-lpc4330/README.txt"]);
+    assert.equal(sha(chosen.files[0][1].subarray(0x30010, 0x30010 + 1024)), f.lock["rate=10,temp-every=1s"].plain);
 });
 
 test("unknown or undecoded firmware gives no images; a known one that cannot be built says why", async () => {
     const f = fixture();
     const input = { flash: f.flash, settings: f.settings, variant: "1" };
-    assert.deepEqual(await buildPlainImages({ ...input, firmware: f.stock.slice(1) }, f.table, f.patches), { status: "unknown" });
-    assert.deepEqual(await buildPlainImages(input, f.table, f.patches), { status: "unknown" });
+    assert.deepEqual(await buildPlainImages({ ...input, firmware: f.stock.slice(1) }, f.with), { status: "unknown" });
+    assert.deepEqual(await buildPlainImages(input, f.with), { status: "unknown" });
     assert.deepEqual(await buildPlainImages({ ...input, firmware: f.stock }), { status: "unknown" });
-    const failed = async (changes, pattern, table = f.table) => {
-        const result = await buildPlainImages({ ...input, firmware: f.stock, ...changes }, table, f.patches);
+    const failed = async (changes, pattern) => {
+        const result = await buildPlainImages({ ...input, firmware: f.stock, ...changes }, f.with);
         assert.equal(result.status, "failed");
         assert.match(result.reason, pattern);
     };
     await failed({ settings: undefined, variant: undefined }, /settings variant 1 \(128 bytes\), the read has none/);
     await failed({ variant: "2", settings: f.settings.slice(0, 64) }, /the read gave variant 2/);
     await failed({ flash: f.flash.slice(1) }, /flash\.bin is 4194303 bytes/);
-    const wrong = structuredClone(f.table);
-    wrong["9.9.9.9"].variants.stock = "0".repeat(64);
-    await failed({}, /came out [0-9a-f]{64}, not 0{64}/, wrong);
-    const odd = structuredClone(f.table);
-    odd["9.9.9.9"].trailer = f.trailer.slice(0, 84) + "0100" + f.trailer.slice(88);
-    await failed({}, /odd parity/, odd);
 });
 
-test("the known table is hash-locked: every variant's patch is for its stock image and every edit is commented", () => {
+test("the known tables are hash-locked: every version's trailer, plain edits and every variant's plain SHA-256", () => {
+    // The 56 trailer bytes after CODE and the length, from each camera's own firmware 1 (14.12.1.24: an HT-18 read).
+    const trailers = {
+        "3.10.1.25": "7e0e685d030a0119", "3.8.1.24": "23d4455e03080118", "3.9.2.0": "56d0565e03090200",
+        "14.12.1.24": "e832b35d0e0c011841525445525f4b49542d372d32485a2d414c545f4d495845442d5345435552457a05ffffffffffffffffffffffffffff",
+    };
+    assert.deepEqual(Object.keys(plainMap).sort(), Object.keys(trailers).sort());
     for (const [version, entry] of Object.entries(plainMap)) {
         assert.match(version, /^\d+\.\d+\.\d+\.\d+$/);
+        assert.ok(entry.trailer.startsWith(trailers[version]), `${version} trailer`);
         const trailer = Buffer.from(entry.trailer, "hex");
         assert.equal(trailer.length, 56);
         assert.deepEqual([...trailer.subarray(4, 8)], version.split(".").map(Number), `${version} trailer version`);
         assert.ok(["1", "2"].includes(entry.settings), version);
-        assert.ok(entry.variants.stock, version);
-        const span = edit => [Number(edit.offset), Number(edit.offset) + edit.before.length / 2];
-        for (const id of Object.keys(entry.variants).filter(id => id !== "stock")) {
-            assert.equal(patchMap[id].stockSha256, entry.stockSha256, `${version} patch ${id}`);
-            assert.equal(patchMap[id].length, entry.length);
-            for (const mine of entry.edits.map(span)) {
-                for (const theirs of patchMap[id].edits.map(span)) {
-                    assert.ok(mine[1] <= theirs[0] || mine[0] >= theirs[1], `${version} edit 0x${mine[0].toString(16)} overlaps patch ${id}`);
-                }
-            }
+        const firmware = firmwareTable[version];
+        assert.equal(firmware.stockSha256, entry.stockSha256, version);
+        assert.equal(firmware.length, entry.length, version);
+        assert.match(firmware.plainStockSha256 ?? "", /^[0-9a-f]{64}$/, version);
+        for (const variant of firmware.variants.filter(item => item.available)) {
+            assert.match(variant.plainSha256 ?? "", /^[0-9a-f]{64}$/, `${version} ${variant.key}`);
         }
         for (const edit of entry.edits) {
             assert.equal(edit.before.length, edit.after.length);
@@ -160,36 +187,24 @@ test("the known table is hash-locked: every variant's patch is for its stock ima
     }
 });
 
-// Optional, local only: the real stock images from FW-V1's emu/data/mock_boot (set PLAIN4330_MOCK_BOOT to that
-// directory). Each known version's variants must come out with the table's SHA-256s.
-const mockBoot = process.env.PLAIN4330_MOCK_BOOT ?? "";
-const realImages = { "3.10.1.25": "custom_sensor_custom_firmware_app.bin", "3.8.1.24": "seek_scan_3.8.1.24_app.bin" };
-test.skipIf(!mockBoot || !Object.values(realImages).every(name => existsSync(join(mockBoot, name))))(
-    "the real stock images give every variant's hash-locked firmware (local, PLAIN4330_MOCK_BOOT)", async () => {
-        for (const [version, name] of Object.entries(realImages)) {
-            const entry = plainMap[version];
-            const size = entry.settings === "1" ? 128 : 64;
+// Optional, local only: the real stock decrypted images (any names) in PATCH_FIRMWARE. Every available variant of
+// every version builds, with the lock's plain-LPC4330 SHA-256s.
+const realFirmware = process.env.PATCH_FIRMWARE ?? "";
+test.skipIf(!realFirmware || !existsSync(realFirmware))(
+    "the real stock images give every variant's hash-locked plain-LPC4330 firmware (local, PATCH_FIRMWARE)", async () => {
+        const images = new Map(readdirSync(realFirmware).map(name => {
+            const data = new Uint8Array(readFileSync(join(realFirmware, name)));
+            return [sha(data), data];
+        }));
+        for (const [version, entry] of Object.entries(plainMap)) {
+            const variants = ["stock", ...firmwareTable[version].variants.filter(item => item.available && !item.stock).map(item => item.key)];
             const result = await buildPlainImages({
-                flash: new Uint8Array(MiB4).fill(0xff), firmware: new Uint8Array(readFileSync(join(mockBoot, name))),
-                settings: new Uint8Array(size).fill(1), variant: entry.settings,
-            });
+                flash: new Uint8Array(MiB4).fill(0xff), firmware: images.get(entry.stockSha256),
+                settings: new Uint8Array(entry.settings === "1" ? 128 : 64).fill(1), variant: entry.settings,
+            }, { variants });
             assert.equal(result.status, "built", result.reason);
-            assert.equal(result.files.length, Object.keys(entry.variants).length + 1);
+            assert.equal(result.files.length, variants.length + 1);
         }
-    });
-
-// Optional, local only: the decrypted stock 3.9.2.0 image (set PLAIN4330_IMAGES to a directory holding 3.9.2.0.bin;
-// FW-V1 vendors it in emu/data/corpus). Its variants must come out with the table's SHA-256s.
-const images = process.env.PLAIN4330_IMAGES ?? "";
-test.skipIf(!images || !existsSync(join(images, "3.9.2.0.bin")))(
-    "the stock 3.9.2.0 image gives every variant's hash-locked firmware (local, PLAIN4330_IMAGES)", async () => {
-        const entry = plainMap["3.9.2.0"];
-        const result = await buildPlainImages({
-            flash: new Uint8Array(MiB4).fill(0xff), firmware: new Uint8Array(readFileSync(join(images, "3.9.2.0.bin"))),
-            settings: new Uint8Array(64).fill(1), variant: entry.settings,
-        });
-        assert.equal(result.status, "built", result.reason);
-        assert.equal(result.files.length, Object.keys(entry.variants).length + 1);
     });
 
 // The Read: the same session mock as usb.test.js, with the flash given directly.
@@ -231,9 +246,9 @@ const base = ["README.md", "flash.bin", "firmware.bin", "main-bootloader.bin", "
 test("the Read adds plain-lpc4330/ for known firmware and nothing for unknown firmware", async () => {
     const f = fixture();
     const flash = readFlash(f.settings);
-    const known = await read(f.patched, f.settings, flash, input => buildPlainImages(input, f.table, f.patches));
+    const known = await read(f.patched, f.settings, flash, input => buildPlainImages(input, f.with));
     assert.deepEqual(known.files.map(([name]) => name), [...base,
-        "plain-lpc4330/9.9.9.9-stock.bin", "plain-lpc4330/9.9.9.9-patch-7.bin", "plain-lpc4330/README.txt"]);
+        "plain-lpc4330/9.9.9.9-stock.bin", "plain-lpc4330/9.9.9.9-rate-20_temp-every-0.5s.bin", "plain-lpc4330/README.txt"]);
     const readme = new TextDecoder().decode(known.files[0][1]);
     for (const [name] of known.files) assert.ok(readme.includes(`\`${name}\``));
     assert.deepEqual(known.errors, []);
@@ -255,7 +270,7 @@ test("a builder that throws or fails never fails the Read: notes.txt says why", 
     assert.deepEqual(thrown.errors, []);
     const broken = structuredClone(f.table);
     broken["9.9.9.9"].settings = "2";
-    const failed = await read(f.stock, f.settings, flash, input => buildPlainImages(input, broken, f.patches));
+    const failed = await read(f.stock, f.settings, flash, input => buildPlainImages(input, { ...f.with, plain: broken }));
     assert.match(new TextDecoder().decode(failed.files.at(-1)[1]),
         /^Plain-LPC4330 images were not built: firmware 9\.9\.9\.9: it needs the decoded settings variant 2 \(64 bytes\), the read gave variant 1\n$/);
     assert.equal(failed.plain.code, "read.plainFailed");

@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Click {connect} and select the bootloader (cafe:4101). Open {bootloader}, click {start}, and confirm.",
   "guide.step3": "Wait for USB to return, click {connect}, and select the app (cafe:4111). JTAG/SWD is enabled at this step.",
   "guide.step4": "Click {read} to download the ZIP snapshot.",
-  "guide.step5": "Open {tab}, click {identify}, then click {patch} on the matching firmware row and confirm. Click {unpatch} to restore stock firmware.",
+  "guide.step5": "Open {tab}, click {identify}, pick the options, then click {apply} and confirm. Click {restore} to go back to the stock firmware.",
   "platform.browser": "Reading a camera requires WebUSB in a supported browser. Close other USB clients; only one can connect at a time.",
   "platform.ios": "Browsers on iPhone and iPad do not provide WebUSB, so use a supported desktop browser or Chrome on Android to connect a camera.",
   "guide.close": "Got it",

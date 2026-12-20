@@ -15,7 +15,7 @@ function actionText(command: "boot-firmware" | "reset") {
         ? [t("commands:action.reset.title"), t("commands:action.reset.detail")]
         : [t("commands:quick.bootFirmware"), t("commands:action.bootFirmware.detail")];
 }
-type Match = Pick<FirmwareIdentification, "id" | "patched" | "digest">;
+type Match = Pick<FirmwareIdentification, "version" | "variant" | "digest">;
 
 export function useConsole() {
     const [block, setBlock] = useState("");
@@ -38,8 +38,8 @@ export function useConsole() {
         if (detected) log("sys", tEnglish("settings:result.detected", { variant: next, size: imageTargets[next].size }));
     }
 
-    function showMatch({ id, patched, digest, length }: FirmwareIdentification) {
-        setMatch({ id, patched, digest });
+    function showMatch({ version, variant, digest, length }: FirmwareIdentification) {
+        setMatch({ version, variant, digest });
         log("sys", `Firmware · ${length} bytes · SHA-256 ${digest}`);
     }
 
@@ -147,7 +147,7 @@ export function useConsole() {
 
     return {
         ...session, execute, prompt, progress, dump, encode, writeImage, readBlock, checkBlock, reviewBoot,
-        block, setBlock, imageType, setImageType, variant, showSettings, settingsResult, match, showMatch,
+        block, setBlock, imageType, setImageType, variant, showSettings, settingsResult, match, showMatch, keepMatch: setMatch,
     };
 }
 

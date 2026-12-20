@@ -12,6 +12,7 @@
     "app-11": "node host/cli/main.ts",
     "dev": "vite --config host/vite.config.ts",
     "check": "tsc -p host",
+    "patch-lock": "node host/cli/patch-lock.ts",
     "build": "npm run check && vite build --config host/vite.config.ts && vite build --config host/vite.config.ts --mode standalone",
     "test": "vitest run --config host/vitest.config.ts",
     "test:electron": "npm run build && npm run test:electron:run --",

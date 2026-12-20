@@ -1,11 +1,14 @@
 /**
  * Namespace `patch`, Lietuvių (lt), translated from the English source: the Patch tab.
  *
- * Owner: phase 2. Covers `Patch` in flash.tsx. Patch names ("3.8.1.24 8->32") are data and stay as they are.
+ * Owner: phase 2. Covers `Patch` in flash.tsx. The option, choice and description sentences come from core
+ * (`core:patchOption.*`, `core:patchChoice.*`, `core:patchEffect.*`, `core:patchStatus.*`); variant keys
+ * ("rate=18,temp-every=1s"), camera names and the letter rows' labels are data and stay as they are.
  *
- * For translators: see the header of common.ts for the words used all over the page. A patch is an edit of
- * the installed firmware (named by the firmware version and a change such as "8->32"). The firmware is "stock"
- * when it is the original and "patched" when a patch is applied; Patch applies one, Unpatch removes it.
+ * For translators: see the header of common.ts for the words used all over the page. The installed firmware
+ * has a few options, each with two choices (two buttons side by side). A variant is one choice per option. The
+ * firmware is "stock" when it is the original. Apply writes the chosen variant; Restore stock writes the
+ * original. A capture is one sensor frame; the letter rows show one letter per capture on a time scale.
  */
 
 import type { Translation } from '../../types';
@@ -18,46 +21,58 @@ export default {
   /* The result line under Identify. */
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
   'result.checking': 'Tikrinama: {target:nom}…',
-  /** The result line before Identify was pressed. "Both patches" are the two patch rows below. */
-  'result.identify': 'Atpažinkite įdiegtą mikroprogramą, kad būtų patikrintos abi pataisos.',
-  /** The result line: `{patch}` is the matched patch's name ("3.8.1.24 8->32"): keep it. "Patched" = the patch is applied. */
-  'result.patched': '{patch} · Pataisyta mikroprograma patikrinta.',
-  /** The result line: `{patch}` is a patch name. "Stock" = the original firmware, no patch applied. */
-  'result.stock': '{patch} · Originali mikroprograma patikrinta.',
+  /** The result line before Identify was pressed. */
+  'result.identify': 'Atpažinkite įdiegtą mikroprogramą, kad pamatytumėte jos parinktis.',
+  /** The result line: `{version}` is the firmware version ("3.10.1.25"): keep it. "Stock" = the original firmware. */
+  'result.stock': '{version} · Originali mikroprograma patikrinta.',
+  /** The result line: `{variant}` lists the options and choices on the camera ("Frame rate: 18 fps, Temperature frame every: ~1 s"), already in your language. */
+  'result.variant': '{version} · Pakeista mikroprograma patikrinta: {variant}.',
   /** The result line when the firmware is not one the page knows. */
-  'result.unknown': 'Nežinoma mikroprograma. Nė viena pataisa netinka.',
-  /* A patch's row: its state under the name. */
-  /** A patch row's state before Identify: `{size}` is the patch size with the thousands separator of the browser, then the unit "bytes". */
-  'row.size': '{size} B',
-  /** A patch row's state after Identify: this patch does not match the installed firmware. A label. */
-  'row.noMatch': 'Netinka',
-  /** A patch row's state: the patch is applied. A label (an adjective). */
-  'row.patched': 'Pataisyta',
-  /** A patch row's state: the installed firmware is the original. A label (an adjective). */
-  'row.stock': 'Originali',
-  /** A patch row's note (the custom firmware's patches only): how often the camera sends the frame it measures temperature with. `{every}` / `{stockEvery}` are frame counts, `{seconds}` / `{stockSeconds}` the time between two such frames, already formatted. "Stock" = the original firmware. */
-  'row.temperature': '1 kadras iš {every} (kas {seconds} s) naudojamas temperatūrai matuoti ir nerodomas ekrane, nes naudoja kitus kalibravimo nustatymus; originali programinė įranga: 1 iš {stockEvery} ({stockSeconds} s).',
-  /** Button of a patch row: applies the patch. Next to `unpatch.button`; a verb. Length-sensitive: two buttons per row on a phone. */
-  'patch.button': 'Pataisyti',
-  /** Button of a patch row: removes the patch. A verb, the reverse of `patch.button`. Length-sensitive. */
-  'unpatch.button': 'Pašalinti',
+  'result.unknown': 'Nežinoma mikroprograma. Čia jai nėra parinkčių.',
+  /** A small mark on the choice the camera holds now (a tooltip and the compare table's row label). */
+  'choice.onCamera': 'Kameroje',
+  /** Button: writes the chosen variant. A verb. Length-sensitive. */
+  'apply.button': 'Taikyti',
+  /** Button: writes the original firmware. Length-sensitive. */
+  'restore.button': 'Atkurti originalą',
+  /** Button: opens a table of every variant. */
+  'compare.button': 'Palyginti visus variantus',
   /**
-   * The text under the rows. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
+   * The text under the options. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */
   detail:
     'Pakeitimą leidžia tik tikslus SHA-256 atitikimas. Programėlė pakeistą mikroprogramą užkoduoja automatiškai. Prieš patvirtindami įrašymą išsaugokite originalų bloką.',
 
+  /* ---- the capture letter rows ---- */
+  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
+  'letters.legend':
+    'Viena raidė vienam fiksavimui, jo laiku. P, T, S: fiksavimas, užbaigiantis išsiųstą kadrą (vaizdas, temperatūra, užraktas); p, t, s: fiksavimas, patenkantis į kitą tokį kadrą; c: tik nustato jutiklį; x: niekam nenaudojamas. Pažymėta šešėliu, prieš 0 s: užrakto grupė.',
+  /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
+  'letters.tick': '{seconds} s',
+
+  /* ---- the compare table (a dialog) ---- */
+  /** The dialog's heading: `{version}` is the firmware version. */
+  'compare.title': 'Visi {version} variantai',
+  /** A column heading: what the variant does. */
+  'compare.description': 'Aprašymas',
+  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
+  'compare.change': '{choice} vietoj {other}',
+  /** A column heading: how the variant was tested. */
+  'compare.status': 'Išbandyta',
+  /** The dialog's close button. */
+  'compare.close': 'Uždaryti',
+
   /* ---- the confirm dialogs ---- */
-  /** The patch question's heading (with a question mark) and confirm button. Length-sensitive. */
-  'patch.title': 'Pataisyti mikroprogramą',
+  /** The apply question's heading (with a question mark) and confirm button. Length-sensitive. */
+  'apply.title': 'Įrašyti mikroprogramą',
   /**
-   * The confirm dialog's text. `{patch}` is the patch name: keep it. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
+   * The confirm dialog's text. `{variant}` lists the options and choices, already in your language. `{target}` is the firmware's name ("Firmware 1"), already in your language and declinable ("Only {target} will change").
    */
-  'patch.confirm':
-    'Taikyti {patch} adresu 0x{addr} (CRC {crc})? Pasikeis tik {target:nom}. Prieš įrašant bus atsisiųsta atsarginė kopija. Nepertraukite maitinimo.',
-  /** The unpatch question's heading and confirm button. Length-sensitive. */
-  'unpatch.title': 'Pašalinti mikroprogramos pataisą',
-  /** The confirm dialog's text; same params as `patch.confirm`. */
-  'unpatch.confirm':
-    'Pašalinti {patch} adresu 0x{addr} (CRC {crc})? Pasikeis tik {target:nom}. Prieš įrašant bus atsisiųsta atsarginė kopija. Nepertraukite maitinimo.',
+  'apply.confirm':
+    'Įrašyti {version} su {variant} adresu 0x{addr} (CRC {crc})? Pasikeis tik {target:nom}. Prieš įrašant bus atsisiųsta atsarginė kopija. Nepertraukite maitinimo.',
+  /** The restore question's heading and confirm button. Length-sensitive. */
+  'restore.title': 'Atkurti originalią mikroprogramą',
+  /** The confirm dialog's text; same params as `apply.confirm`, without `{variant}`. */
+  'restore.confirm':
+    'Įrašyti originalią mikroprogramą {version} adresu 0x{addr} (CRC {crc})? Pasikeis tik {target:nom}. Prieš įrašant bus atsisiųsta atsarginė kopija. Nepertraukite maitinimo.',
 } as const satisfies Translation<'patch', 'lt'>;

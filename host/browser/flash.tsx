@@ -1,5 +1,9 @@
-import { useMemo, useRef } from "react";
-import { blockSize, flashBase, flashSize, imageTargets, patchMap, patchNames } from "../shared/index.ts";
+import { useMemo, useRef, useState } from "react";
+import {
+    blockSize, choiceLabel, currentChoices, describeVariant, findVariant, firmwareTable, flashBase, flashSize, imageTargets,
+    letterMarks, lettersCounts, optionName, optionStock, PATCH_WORDS, testStatus, variantKey, variantSummary,
+    type FirmwareOptions, type Letters, type Variant,
+} from "../shared/index.ts";
 import type { ConsoleProps } from "./console.ts";
 import { Icon, Submit, submitFile } from "./controls.tsx";
 import { listComma, t, useT } from "./i18n";
@@ -95,36 +99,98 @@ export function Flash({ model }: ConsoleProps) {
     </div>;
 }
 
-const seconds = (value: number) => value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+/** Px per second of the letter rows: the same 2.0 s is the same width in every row. */
+const PX_PER_SECOND = 420;
+const WINDOW = 2;
+
+/** Where a row's shutter group starts (seconds, negative): the rows of one view share the earliest. */
+function rowStart(firmware: FirmwareOptions, variant: Variant | undefined) {
+    const row = variant ? variant.letters : firmware.stockLetters;
+    if (!row) return 0;
+    const timing = variant?.timing ?? firmware.timing;
+    return Math.min(0, ...letterMarks(row, timing.captureMs).map(mark => mark.time));
+}
+
+/** A capture letter row on a true time scale: shutter group shaded before 0, the steady part's passes banded. */
+export function LetterRow({ row, captureMs, start }: { row: Letters; captureMs: number; start: number }) {
+    const { t } = useT();
+    const marks = letterMarks(row, captureMs);
+    const period = (row.captureMs ?? captureMs) / 1000;
+    const end = Math.max(WINDOW, ...marks.map(mark => mark.time + period));
+    // 10 px before the earliest letter, so a letter centred on its time is not cut off.
+    const x = (time: number) => 10 + Math.round((time - start) * PX_PER_SECOND);
+    const passes = new Map<number, [number, number]>();
+    for (const mark of marks) {
+        const span = passes.get(mark.pass) ?? [mark.time, mark.time];
+        passes.set(mark.pass, [Math.min(span[0], mark.time), Math.max(span[1], mark.time + period)]);
+    }
+    const ticks = [];
+    for (let tick = Math.ceil(start * 2) / 2; tick <= end + 1e-9; tick += 0.5) ticks.push(tick);
+    return <div className="letters-scroll">
+        {row.label ? <small className="letters-label">{row.label}</small> : null}
+        {/* The letters are drawn for the eye; the counts under them say the same in text. */}
+        <div className="letters" style={{ width: x(end) + 24 }} aria-hidden="true">
+            {[...passes].map(([pass, [from, to]]) => <span key={pass} aria-hidden="true"
+                className={pass < 0 ? "letters-band shutter" : pass % 2 ? "letters-band odd" : "letters-band"}
+                style={{ left: x(from), width: x(to) - x(from) }} />)}
+            {ticks.map(tick => <span key={tick} aria-hidden="true" className={tick === 0 ? "letters-tick zero" : "letters-tick"} style={{ left: x(tick) }}>
+                {t("patch:letters.tick", { seconds: Number(tick.toFixed(1)) })}
+            </span>)}
+            {marks.map((mark, index) => <span key={index} aria-hidden="true" className={`letter letter-${mark.letter.toLowerCase()}${mark.letter === mark.letter.toUpperCase() ? " sent" : ""}`}
+                style={{ left: x(mark.time) }}>{mark.letter}</span>)}
+        </div>
+        <small className="letters-counts">{lettersCounts(row)}</small>
+    </div>;
+}
+
+/** The choices to show: what the user picked, else what the camera holds, else the first available variant's. */
+function startChoices(firmware: FirmwareOptions, variant: string) {
+    return currentChoices(firmware, variant) ?? { ...(firmware.variants.find(item => item.available) ?? firmware.variants[0]).choices };
+}
 
 export function Patch({ model }: ConsoleProps) {
-    const { tab, disabled, activity, device, match, showMatch, run, ask, backup } = model;
+    const { tab, disabled, activity, device, match, showMatch, keepMatch, run, ask, backup } = model;
     const { t, rich } = useT();
-    const firmware = targetNameRef("firmware");
-    const result = activity === "Checking firmware" ? t("patch:result.checking", { target: firmware })
+    const firmwareName = targetNameRef("firmware");
+    const firmware = match?.version ? firmwareTable[match.version] : undefined;
+    const [picked, setPicked] = useState<{ digest: string; choices: Record<string, string> } | null>(null);
+    const compare = useRef<HTMLDialogElement>(null);
+    const chosen = firmware && match ? picked?.digest === match.digest ? picked.choices : startChoices(firmware, match.variant!) : null;
+    const variant = firmware && chosen ? findVariant(firmware, variantKey(firmware.options, chosen)) : undefined;
+    /** What the camera holds, as a variant key ("stock" when it is the stock image). */
+    const onCamera = match?.variant;
+    const holds = (item: Variant) => item.key === onCamera || (item.stock && onCamera === "stock");
+    const summary = (key: string) => coreText(variantSummary(firmware!, key));
+    const result = activity === "Checking firmware" ? t("patch:result.checking", { target: firmwareName })
         : !match ? t("patch:result.identify")
-        : match.id ? t(match.patched ? "patch:result.patched" : "patch:result.stock", { patch: patchNames[match.id] })
-        : t("patch:result.unknown");
-
-    // a stock image another patch also starts from (patch-map "2" and "3") can take either patch
-    function rowMatches(id: string) {
-        return !!match && (id === match.id || (match.patched === false && patchMap[id].stockSha256 === match.digest));
-    }
+        : !match.version ? t("patch:result.unknown")
+        : match.variant === "stock" ? t("patch:result.stock", { version: match.version })
+        : t("patch:result.variant", { version: match.version, variant: summary(match.variant!) });
 
     function identify() {
-        run("Checking firmware", async active => showMatch(await active.identifyFirmware(patchMap)));
+        run("Checking firmware", async active => showMatch(await active.identifyFirmware(firmwareTable)));
     }
 
-    function change(id: string, unpatch: boolean) {
-        if (!device || !rowMatches(id) || match?.patched !== unpatch) return;
+    function change(target: string) {
+        if (!device || !firmware || !match?.version) return;
+        const version = match.version;
+        const before = match;
         run("Checking firmware", async active => {
-            const result = await active.changeFirmwarePatch(patchMap, id, unpatch, ({ addr, crc }) =>
-                unpatch
-                    ? ask(t("patch:unpatch.title"), t("patch:unpatch.confirm", { patch: patchNames[id], addr, crc, target: firmware }))
-                    : ask(t("patch:patch.title"), t("patch:patch.confirm", { patch: patchNames[id], addr, crc, target: firmware })), backup);
+            const result = await active.changeFirmwareVariant(firmwareTable, version, target, ({ addr, crc }) =>
+                target === "stock"
+                    ? ask(t("patch:restore.title"), t("patch:restore.confirm", { version, addr, crc, target: firmwareName }))
+                    : ask(t("patch:apply.title"), t("patch:apply.confirm", { version, variant: summary(target), addr, crc, target: firmwareName })), backup);
+            // A cancelled write leaves the firmware as it was identified.
             if (result) showMatch(result);
+            else keepMatch(before);
         });
     }
+
+    const locked = disabled || !device || !firmware;
+    const canApply = (item: Variant | undefined) => !locked && !!item?.available && !holds(item);
+    const description = (item: Variant) => describeVariant(firmware!, item).map(line => coreText(line.message)).join(" ");
+    const start = firmware ? Math.min(rowStart(firmware, undefined), ...firmware.variants.map(item => rowStart(firmware, item))) : 0;
+    const legend = <small className="letters-legend">{t("patch:letters.legend")}</small>;
 
     return <div id="patch" className="pane" hidden={tab !== "patch"}>
         <h2>{rich("patch:title", {
@@ -133,22 +199,80 @@ export function Patch({ model }: ConsoleProps) {
         })}</h2>
         <button id="identify-firmware" disabled={disabled} onClick={identify}><Icon name="info" />{t("common:identify")}</button>
         <small id="patch-result" role="status">{result}</small>
-        {Object.entries(patchMap).map(([id, patch]) => {
-            const matches = rowMatches(id);
-            const detail = !match ? t("patch:row.size", { size: patch.length.toLocaleString() })
-                : !matches ? t("patch:row.noMatch") : match.patched ? t("patch:row.patched") : t("patch:row.stock");
-            const locked = disabled || !device || !matches;
-            return <div className="patch-row" key={id} data-patch={id} role="group" aria-labelledby={"patch-name-" + id}>
-                <div><b id={"patch-name-" + id}>{patchNames[id]}</b><small>{detail}</small>
-                    {patch.temperatureFrameEvery && patch.temperatureFrameSeconds && patch.stockTemperatureFrameEvery &&
-                        patch.stockTemperatureFrameSeconds ? <small className="patch-temperature">{t("patch:row.temperature", {
-                            every: patch.temperatureFrameEvery, seconds: seconds(patch.temperatureFrameSeconds),
-                            stockEvery: patch.stockTemperatureFrameEvery, stockSeconds: seconds(patch.stockTemperatureFrameSeconds),
-                        })}</small> : null}</div>
-                <button data-action="patch" disabled={locked || match?.patched !== false} onClick={() => change(id, false)}>{t("patch:patch.button")}</button>
-                <button data-action="unpatch" disabled={locked || match?.patched !== true} onClick={() => change(id, true)}>{t("patch:unpatch.button")}</button>
-            </div>;
-        })}
+        {firmware && chosen ? <div className="patch-options" data-version={firmware.version}>
+            {firmware.options.map(option => {
+                const stock = optionStock(option);
+                return <div className="patch-option" key={option.key} role="group" aria-labelledby={"patch-option-" + option.key}>
+                    <div><b id={"patch-option-" + option.key}>{coreText(optionName(option))}</b>{stock ? <small>{coreText(stock)}</small> : null}</div>
+                    <div className="segmented">
+                        {option.choices.map(choice => {
+                            const next = { ...chosen, [option.key]: choice.key };
+                            const other = findVariant(firmware, variantKey(firmware.options, next))!;
+                            const effects = describeVariant(firmware, other).filter(line => line.options.includes(option.key))
+                                .map(line => coreText(line.message));
+                            if (!other.available) effects.push(coreText(testStatus(other)));
+                            const current = !!match && currentChoices(firmware, match.variant!)?.[option.key] === choice.key;
+                            return <button key={choice.key} data-choice={`${option.key}=${choice.key}`} aria-pressed={chosen[option.key] === choice.key}
+                                className={[other.available ? "" : "unavailable", current ? "on-camera" : ""].join(" ").trim() || undefined}
+                                title={effects.join(" ")} disabled={disabled}
+                                onClick={() => setPicked({ digest: match!.digest, choices: next })}>
+                                {coreText(choiceLabel(choice.label))}
+                                {current ? <span className="camera-dot" title={t("patch:choice.onCamera")} aria-label={t("patch:choice.onCamera")}>●</span> : null}
+                            </button>;
+                        })}
+                    </div>
+                </div>;
+            })}
+            {variant ? <div id="patch-description" className="patch-description">
+                <p>{description(variant)}</p>
+                {(firmware.notes ?? []).map(note => <p key={note}>{coreText(PATCH_WORDS.note(note))}</p>)}
+                <small className={variant.available ? "patch-status" : "patch-status unavailable"}>{coreText(testStatus(variant))}</small>
+                {variant.letters ? <>
+                    {firmware.stockLetters ? <LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} start={start} /> : null}
+                    <LetterRow row={variant.letters} captureMs={variant.timing.captureMs} start={start} />
+                    {legend}
+                </> : null}
+            </div> : null}
+            <div className="row patch-actions">
+                <button id="patch-apply" data-action="apply" className="primary" disabled={!canApply(variant)} onClick={() => variant && change(variant.key)}>
+                    {t("patch:apply.button")}</button>
+                <button id="patch-restore" data-action="restore" disabled={locked || onCamera === "stock"} onClick={() => change("stock")}>
+                    {t("patch:restore.button")}</button>
+                <button id="patch-compare" className="plain" onClick={() => compare.current?.showModal()}>
+                    {t("patch:compare.button")}</button>
+            </div>
+        </div> : null}
         <small>{t("patch:detail")}</small>
+        <dialog ref={compare} id="patch-compare-dialog" aria-labelledby="patch-compare-title">
+            {firmware ? <>
+                <h2 id="patch-compare-title">{t("patch:compare.title", { version: firmware.version })}</h2>
+                <div className="compare-scroll"><table className="compare">
+                    <thead><tr>
+                        <th>{t("patch:compare.description")}</th>
+                        {firmware.options.map(option => <th key={option.key}>{t("patch:compare.change", {
+                            choice: coreText(choiceLabel(option.choices[1].label)), other: coreText(choiceLabel(option.choices[0].label)),
+                        })}</th>)}
+                        <th>{t("patch:compare.status")}</th><th />
+                    </tr></thead>
+                    <tbody>{firmware.variants.map(item => <tr key={item.key} data-variant={item.key} className={holds(item) ? "current" : undefined}>
+                        <td>
+                            {holds(item) ? <b className="compare-current">{t("patch:choice.onCamera")}</b> : null}
+                            <span>{description(item)}</span>
+                            {item.letters ? <LetterRow row={item.letters} captureMs={item.timing.captureMs} start={start} /> : null}
+                        </td>
+                        {firmware.options.map(option => <td key={option.key} className="check">
+                            {item.choices[option.key] === option.choices[1].key ? "✓" : ""}</td>)}
+                        <td>{coreText(testStatus(item))}</td>
+                        <td><button data-action="apply" disabled={!canApply(item)} onClick={() => {
+                            compare.current?.close();
+                            setPicked({ digest: match!.digest, choices: { ...item.choices } });
+                            change(item.key);
+                        }}>{t("patch:apply.button")}</button></td>
+                    </tr>)}</tbody>
+                </table></div>
+                {firmware.stockLetters ? <><LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} start={start} />{legend}</> : null}
+            </> : null}
+            <form method="dialog"><button className="primary">{t("patch:compare.close")}</button></form>
+        </dialog>
     </div>;
 }

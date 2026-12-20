@@ -41,7 +41,7 @@ export default {
   "guide.step2": "Faceți clic pe {connect} și selectați bootloader-ul (cafe:4101). Deschideți {bootloader}, faceți clic pe {start} și confirmați.",
   "guide.step3": "Așteptați ca USB să revină, faceți clic pe {connect} și selectați aplicația (cafe:4111). JTAG/SWD este activat la acest pas.",
   "guide.step4": "Faceți clic pe {read} pentru a descărca instantaneul ZIP.",
-  "guide.step5": "Deschideți {tab}, faceți clic pe {identify}, apoi faceți clic pe {patch} pe rândul de firmware corespunzător și confirmați. Faceți clic pe {unpatch} pentru a restabili firmware-ul stoc.",
+  "guide.step5": "Deschideți {tab}, faceți clic pe {identify}, alegeți opțiunile, apoi faceți clic pe {apply} și confirmați. Faceți clic pe {restore} pentru a reveni la firmware-ul original.",
   "platform.browser": "Citirea unei camere necesită WebUSB într-un browser acceptat. Închideți alți clienți USB; doar unul se poate conecta la un moment dat.",
   "platform.ios": "Browserele de pe iPhone și iPad nu oferă WebUSB, așa că utilizați un browser de desktop acceptat sau Chrome pe Android pentru a conecta o cameră.",
   "guide.close": "Am înțeles",

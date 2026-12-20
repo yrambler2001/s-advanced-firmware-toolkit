@@ -4,7 +4,7 @@ import { DeviceError, errorMessage, ProtocolError, UploadMismatch, UsbError } fr
 import type { BinaryFile, Bytes, Confirm, Progress, SaveBackup } from "./files.ts";
 import { flashAddress, type BlockWrite, type BootloaderBackup, type FlashLayout, type FlashWrite } from "./flash.ts";
 import { imageBlock, imageTargets, trailerOffset, type ImageFormat, type ImageWrite, type SettingsVariant } from "./images.ts";
-import { editFirmware, firmwareDigest, type FirmwareIdentification, type PatchMap } from "./patches.ts";
+import { findVariant, firmwareDigest, firmwareFor, identifyDigest, type FirmwareIdentification, type FirmwareTable } from "./patches.ts";
 import { buildPlainImages, plainNotes, type PlainBuilder } from "./plain4330.ts";
 import { UsbSession } from "./session.ts";
 import { snapshotReadme } from "./snapshot-readme.ts";
@@ -206,18 +206,15 @@ export class App11 extends UsbSession {
         ];
     }
 
-    // Several patches may share one stock image (patch-map "2" and "3"): `prefer` picks that id when it matches too.
-    async identifyFirmware(patches: PatchMap, prefer?: string): Promise<FirmwareIdentification> {
+    /** Firmware 1's version and variant ("stock" or a key of patches.ts), checked against the raw slot. */
+    async identifyFirmware(table: FirmwareTable): Promise<FirmwareIdentification> {
         const { addr, magic } = imageTargets.firmware;
         const block = await this.readFlashBlock(addr);
         const data = await this.download("dump-firmware");
         const digest = await firmwareDigest(data);
-        const matches = Object.entries(patches).filter(([, patch]) => patch.length === data.length &&
-            (patch.stockSha256 === digest || patch.patchedSha256 === digest));
-        const match = matches.find(([id]) => id === prefer) ?? matches[0];
+        const match = identifyDigest(table, data.length, digest);
         if (!match) return { digest, length: data.length };
 
-        const [id, patch] = match;
         const encoded = await this.encodeData("firmware", new Blob([data]));
         const offset = trailerOffset(encoded.length);
         const view = new DataView(block.buffer, block.byteOffset, block.byteLength);
@@ -226,20 +223,21 @@ export class App11 extends UsbSession {
             encoded.some((byte, index) => byte !== block[index])) {
             throw new DeviceError(ERROR_WORDS.patchDecodedMismatch(addr));
         }
-        return { id, patched: digest === patch.patchedSha256, digest, length: data.length, data, block };
+        return { ...match, digest, length: data.length, data, block };
     }
 
-    async changeFirmwarePatch(patches: PatchMap, id: string, unpatch: boolean, confirm: Confirm<ImageWrite>, saveBackup: SaveBackup) {
-        const current = await this.identifyFirmware(patches, id);
-        if (!current.id || current.id !== id || current.patched !== unpatch) {
-            throw new DeviceError(ERROR_WORDS.patchChanged());
-        }
-        const patch = patches[id];
-        const output = editFirmware(current.data, patch.edits, unpatch);
-        const expected = unpatch ? patch.stockSha256 : patch.patchedSha256;
-        if (await firmwareDigest(output) !== expected) {
-            throw new DeviceError(ERROR_WORDS.patchShaFailed());
-        }
+    /**
+     * Writes `target` ("stock" or a variant key of `version`) in one write: the camera's firmware, identified
+     * again, is reverted to stock in memory and the target's edits applied; the result must have the
+     * hash-locked SHA-256. Returns the new identification, the current one if the camera already holds the
+     * target, or null if the write was not confirmed.
+     */
+    async changeFirmwareVariant(table: FirmwareTable, version: string, target: string, confirm: Confirm<ImageWrite>, saveBackup: SaveBackup) {
+        const current = await this.identifyFirmware(table);
+        if (!current.version || current.version !== version) throw new DeviceError(ERROR_WORDS.patchChanged());
+        const goal = findVariant(table[version], target)?.stock ? "stock" : target;
+        if (current.variant === goal) return current;
+        const { output, expected } = await firmwareFor(table[version], current.data, current.variant, goal);
         const encoded = await this.encodeData("firmware", new Blob([output]));
         const block = current.block.slice();
         block.set(encoded);
@@ -258,7 +256,7 @@ export class App11 extends UsbSession {
             }
         });
         if (!approved) return null;
-        const result = await this.identifyFirmware(patches, id);
+        const result = await this.identifyFirmware(table);
         if (result.digest !== expected || result.block?.some((byte, index) => byte !== block[index])) {
             throw new DeviceError(ERROR_WORDS.patchVerifyFailed(addr));
         }

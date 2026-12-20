@@ -333,9 +333,9 @@ describe('the types', () => {
   it('want a name where names.ts lists one, and text where it does not', () => {
     // @ts-expect-error -- `target` carries a name here
     t('images:write.title', { target: 'firmware 1' });
-    // @ts-expect-error -- `size` is plain text
-    t('patch:row.size', { size: FIRMWARE_1 });
-    expect(t('patch:row.size', { size: '1,024' })).toBe('1,024 bytes');
+    // @ts-expect-error -- `version` is plain text
+    t('patch:compare.title', { version: FIRMWARE_1 });
+    expect(t('patch:compare.title', { version: '3.10.1.25' })).toBe('All variants of 3.10.1.25');
   });
 
   it('take a case form only of a name, in a known case', () => {

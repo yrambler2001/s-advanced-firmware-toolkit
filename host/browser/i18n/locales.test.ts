@@ -178,13 +178,13 @@ describe('the parity check itself', () => {
         'read.bootloader': 'Odczytaj {target:voc}',
         'write.destinationOption': '{target:gen} · 0x{addr}',
       },
-      patch: { ...ENGLISH.patch, 'row.size': '{size:gen} bytes' },
+      patch: { ...ENGLISH.patch, 'compare.title': 'Wszystkie warianty {version:gen}' },
     };
     /* English's plurals have one/other only, which Polish lacks; they are not what this checks. */
     expect(parityProblems('pl', fake).filter((line) => !line.includes(' lacks the '))).toEqual([
       'images:read.bootloader asks for {target:voc}: no such case',
       'images:write.destinationOption asks for {target:gen}: {target} is not a name (names.ts)',
-      'patch:row.size asks for {size:gen}: {size} is not a name (names.ts)',
+      'patch:compare.title asks for {version:gen}: {version} is not a name (names.ts)',
     ]);
   });
 

@@ -154,6 +154,61 @@ export default {
   'patch.changedDuringConfirm': 'Firmware changed during confirmation. Identify again.',
   'patch.verifyFailed':
     'Firmware verification failed at 0x{addr}. Check the block before retrying.',
+  /** A firmware variant (a combination of options) whose edits are not built or not hash-locked yet. */
+  'patch.unavailable': 'That variant is not available yet. No write attempted.',
+
+  /* ---- patchOption, patchChoice, patchVariant, patchEffect, patchNote, patchStatus: firmware options (patches.ts) ----
+     A firmware version has a few options, each with two choices (for example "Frame rate": "14 fps" or "18 fps").
+     A variant is one choice per option. A capture is one sensor frame; a picture is a frame that is shown; a
+     temperature frame is a frame the camera sends to measure temperature and is not shown. */
+  /** An option's name, before its two choice buttons. */
+  'patchOption.rate': 'Frame rate',
+  /** An option's name: how often a temperature frame comes. Its choices are times ("~0.5 s"). */
+  'patchOption.tempEvery': 'Temperature frame every',
+  /** An option's name: how many captures one temperature frame is made from. Its choices are "2 captures" and "1 capture". */
+  'patchOption.tempFrom': 'Temperature frame from',
+  /** A choice: frames per second. `{value}` is a number. */
+  'patchChoice.fps': '{value} fps',
+  /** A choice: about `{value}` seconds. */
+  'patchChoice.seconds': '~{value} s',
+  /** A choice: a temperature frame made from one capture. */
+  'patchChoice.oneCapture': '1 capture',
+  /** A choice: `{value}` captures (2). */
+  'patchChoice.captures': '{value} captures',
+  /** What the original firmware does, next to an option: `{choice}` is a choice's label ("7 fps", "~0.57 s"). */
+  'patchChoice.stock': 'stock: {choice}',
+  /** One option and its choice in a variant's summary: "Frame rate: 18 fps". */
+  'patchVariant.pick': '{option}: {choice}',
+  /** A variant's summary: the picks, joined with commas. */
+  'patchVariant.summary': '{picks}',
+  /** The original firmware, where a variant's summary would be. */
+  'patchVariant.stock': 'Stock firmware',
+  /** `{ms}` and `{fps}` are numbers with one decimal: the time between two pictures, and pictures per second. */
+  'patchEffect.rate': 'A picture every {ms} ms ({fps} a second) between temperature frames.',
+  /** The same for firmware without temperature frames. */
+  'patchEffect.rateOnly': 'A picture every {ms} ms ({fps} a second).',
+  /** `{seconds}`: the interval; `{captures}` (1 or 2) of every `{loop}` captures make the temperature frame; `{lost}`: pictures a second, one decimal. */
+  'patchEffect.temperature':
+    'A temperature frame every {seconds} s, from {captures} of every {loop} captures. It is not shown: about {lost} fewer pictures a second.',
+  'patchEffect.stockTiming': 'Stock capture timing: no temperature offset.',
+  /** HT-201 is a camera model: keep it. "Self-temperature reading": the camera's reading of its own temperature. */
+  'patchEffect.offset3101':
+    "Temperatures read about 0.9 °C higher than stock. Measured on one HT-201: with a shorter pause before each capture, the camera's self-temperature reading comes out lower. Which reading is correct is not known.",
+  /** Seek Scan and HT-18 are camera models: keep them. */
+  'patchEffect.offset141224':
+    "Temperatures read about 0.4 °C higher than stock. Measured on a test board with a Seek Scan's calibration; not measured on an HT-18.",
+  'patchEffect.oneCapture':
+    'One more picture per temperature frame; slightly noisier temperatures (stock already uses a single capture for most pixels).',
+  /** SDK: the camera maker's software library. Keep the hex address. */
+  'patchNote.sdk1412':
+    'On a real HT-18 the SDK takes every temperature from the temperature frames (its factory setting at flash 0x14020440 is 5).',
+  /** A variant's test status. */
+  'patchStatus.unavailable': 'Not available yet',
+  /** `{camera}` names the camera or board (data, in English): keep it. */
+  'patchStatus.both': 'Tested in the emulator and on a camera ({camera})',
+  'patchStatus.emulator': 'Tested in the emulator',
+  'patchStatus.camera': 'Tested on a camera ({camera})',
+  'patchStatus.untested': 'Not tested yet',
 
   /* ---- settings ---- */
   'settings.empty': 'The settings block is empty. Variant unchanged.',
