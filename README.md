@@ -25,9 +25,9 @@ Browser walkthrough:
 3. Wait for USB to return, click **Connect device**, and pick the app
    (`cafe:4111`). JTAG/SWD is enabled at this step.
 4. Click **Read** to download the ZIP snapshot.
-5. Open the **Patch** tab, click **Identify**, then click **Patch** on the
-   matching firmware row (confirm the prompt). Click **Unpatch** to restore
-   the stock firmware if needed.
+5. Open the **Patch** tab, click **Identify**, pick the options, then click
+   **Apply** (confirm the prompt). Click **Restore stock** to restore the
+   stock firmware if needed.
 
 ### Mosaic 3.8.1.24 8 → 32 fps on Android
 
@@ -69,7 +69,7 @@ https://github.com/user-attachments/assets/3f26a0ab-fa53-4253-b557-aaf3efe0fded
 **Restoring**
 
 - Click **Identify** on the **Patch** tab
-- Click the enabled **Unpatch** button
+- Click **Restore stock**
 
 </details>
 
@@ -123,7 +123,7 @@ https://github.com/user-attachments/assets/e1520c99-7d84-44d2-babe-a885713ad4a2
 **Restoring**
 
 - Click **Identify** on the **Patch** tab
-- Click the enabled **Unpatch** button
+- Click **Restore stock**
 
 </details>
 
@@ -140,7 +140,8 @@ https://github.com/user-attachments/assets/e1520c99-7d84-44d2-babe-a885713ad4a2
     <tr><td>Mosaic 3.8.1.24</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 8 fps → 32 fps</td></tr>
     <tr><td>Scan 3.8.1.24</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 8 fps → 32 fps. <br/>Full resolution (103x78 → 206x156) and SDK support by turning it into a Mosaic on <a href="https://yrambler2001.github.io/seek-thermal-firmware-toolkit">Main Website</a> <a href="https://github.com/yrambler2001/seek-thermal-firmware-toolkit">(GitHub repo)</a></td></tr>
     <tr><td>Mosaic 3.9.2.0</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 9 fps → 18 fps</td></tr>
-    <tr><td>Mosaic 3.10.1.25</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 7 fps → 18 fps; the temperature is measured on frames that are not displayed: every 0.5 s or every 1 s (see below)</td></tr>
+    <tr><td>Mosaic 3.10.1.25</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 7 fps → 14 or 18 fps</td></tr>
+    <tr><td>Mosaic 14.12.1.24</td><td>yes</td><td>yes</td><td>yes</td><td>✅ 6 fps → 25 or 32 fps</td></tr>
     <tr><td>Other Mosaics not listed here (CPU PCB glued to the sensor PCB, or no gray epoxy bump on the sensor PCB)</td><td>yes</td><td>yes</td><td>yes</td><td>open a GitHub issue <a href="https://github.com/yrambler2001/seek-thermal-firmware-toolkit">here</a></td></tr>
     <tr><td>Mosaic (CPU PCB connected through a flex cable to a sensor PCB with a gray epoxy bump, see the photo below)</td><td>yes, Dump &amp; decrypt 4.x/Nano</td><td>yes</td><td>yes</td><td>❌ no patch: the sensor sets the frame rate (see below)</td></tr>
   </tbody>
@@ -153,17 +154,17 @@ Cameras with the LPC43S30FET100 processor, a CPU with AES built in, have AES-enc
 **The Mosaic 3.10.1.25 frame rate.** Its sensor delivers captures, and the firmware turns each capture into a picture (displayed), a temperature frame (sent to the app and used to measure the temperature, but not displayed) or nothing (not sent).
 
 - **Stock: about 14 captures a second, one every 71.7 ms.** Each capture includes 76 empty rows that carry no picture data and only add time; the camera's own settings say 4 rows. In every 8 captures (0.57 s) the camera sends 4 pictures, on captures 1, 3, 5 and 7, and 1 temperature frame, on capture 8; captures 2, 4 and 6 are not sent. So pictures come every 143 ms (7 fps), and the temperature frame is an extra frame sent between two pictures: no picture is replaced and the gap between pictures does not change.
-- **Patched: about 18 captures a second, one every 56.4 ms**, because the patch uses 4 empty rows, and the camera sends every capture. One capture in 9 (every 0.5 s) or one in 18 (every 1 s) is the temperature frame, sent instead of a picture: the gap between the two pictures around it doubles to 113 ms, which looks like a dropped frame. That leaves about 16 pictures a second (1 in 9) or 17 (1 in 18).
+- **18 fps: about 18 captures a second, one every 56.4 ms**, because the firmware then uses 4 empty rows, and the camera sends every capture. One capture in 9 (every 0.5 s) or one in 18 (every 1 s) is the temperature frame, sent instead of a picture: the gap between the two pictures around it doubles to 113 ms, which looks like a dropped frame. That leaves about 16 pictures a second (1 in 9) or 17 (1 in 18).
 
-Two seconds of captures, one letter per capture: `P` a picture (sent and displayed), `T` a temperature frame (sent, not displayed), `x` a capture that is not sent. Within a row the letters are evenly spaced in time, as every capture takes the same time: one letter is 71.7 ms in the stock row and 56.4 ms in the patched rows, so each row covers about 2 seconds. Spaces only separate the repeating groups.
+Two seconds of captures, one letter per capture: `P` a picture (sent and displayed), `T` a temperature frame (sent, not displayed), `x` a capture that is not sent. Within a row the letters are evenly spaced in time, as every capture takes the same time: one letter is 71.7 ms in the stock row and 56.4 ms in the 18 fps rows, so each row covers about 2 seconds. Spaces only separate the repeating groups.
 
 ```text
 Stock, 28 captures (2.0 s)             PxPxPxPT PxPxPxPT PxPxPxPT PxPx           14 P, 3 T, 11 x
-Patched, 1 in 9, 36 captures (2.0 s)   PPPPPPPPT PPPPPPPPT PPPPPPPPT PPPPPPPPT   32 P, 4 T
-Patched, 1 in 18, 36 captures (2.0 s)  PPPPPPPPPPPPPPPPPT PPPPPPPPPPPPPPPPPT     34 P, 2 T
+18 fps, 1 in 9, 36 captures (2.0 s)    PPPPPPPPT PPPPPPPPT PPPPPPPPT PPPPPPPPT   32 P, 4 T
+18 fps, 1 in 18, 36 captures (2.0 s)   PPPPPPPPPPPPPPPPPT PPPPPPPPPPPPPPPPPT     34 P, 2 T
 ```
 
-The table's 7 → 18 fps describes the usual rate between pictures.
+The table's 7 → 18 fps describes the usual rate between pictures. The 14 fps choice keeps the stock capture timing and sends every capture (not available yet). The Patch tab shows each variant's own row.
 
 A Mosaic core whose sensor PCB has a gray epoxy bump and connects to the CPU PCB through a flex cable does not use AES: its firmware decrypts, but it gets no frame-rate patch. Its frame rate is limited on the sensor side by a crystal oscillator under epoxy (the gray bump in the photo), and the sensor is calibrated for that lower frequency, so raising the frequency is not straightforward.
 
@@ -231,26 +232,28 @@ writes without prompting.
    ```sh
    npm run --silent app -- --output-dir output read
    ```
-5. Identify the installed firmware and apply the matching patch:
+5. Identify the installed firmware and apply a variant:
    ```sh
    npm run --silent app -- patch list
    npm run --silent app -- patch identify
-   npm run --silent app -- patch apply 1 --yes
+   npm run --silent app -- patch apply --rate 18 --temp-every 1s --yes
    # or, to restore the stock firmware:
-   npm run --silent app -- patch revert 1 --yes
+   npm run --silent app -- patch restore --yes
    ```
 
 ## Patches
 
 **Patch → Identify** in the console (`npm run --silent app -- patch identify`
 in the CLI) checks the firmware against the
-[patch map](host/shared/patch-map.json) by its decoded SHA-256. Stock
-firmware can be patched and patched firmware reverted; any other build is
-identified as unknown firmware and left alone.
+[firmware options](docs/tools.md#firmware-options) by its decoded SHA-256.
+Each supported version has a few options with two choices each; any
+combination that is built can be applied, and stock restored, in one write.
+Any other build is identified as unknown firmware and left alone.
 
 For the supported firmware versions, **Read** also builds 4 MB flash images for use on the same board after its
 LPC43S30 is replaced by a plain LPC4330 (no AES). The ZIP's `plain-lpc4330/`
-folder contains stock and patched images. A plain LPC4330 on these boards
+folder contains the stock image and the camera's own variant; `app patch plain`
+builds any other variant from the saved ZIP. A plain LPC4330 on these boards
 boots only with its boot pins strapped for SPIFI or SPIFI burned into OTP:
 see [Plain-LPC4330 images](docs/tools.md#plain-lpc4330-images).
 
