@@ -346,6 +346,44 @@ differs from page 1, so it is not used for settings.
 `tools/jlink/flash.sh plain-lpc4330/3.10.1.25-patch-3.bin 0x14000000`.
 Save a full read of the flash first.
 
+### 3.9.2.0 on a 4.x Compact PRO read
+
+No camera runs 3.9.2.0 with a dump to read, so **Read** never builds its
+images. A Compact PRO read with 4.x firmware (the 2016 line: a plain
+LPC4330 already, keystream-coded firmware slots) can stand in for its own
+board: 4.x and 3.9.2.0 fill the same calibration page table
+(`0x14180000`–`0x141f0000`, `0x14200000`–`0x142e0000`,
+`0x14130000`–`0x14150000`), read the same config block at `0x14020000`,
+and read the 64-byte settings page at `0x141c0000`, which 4.x keeps as
+plaintext. The map's edit removes 3.9.2.0's decrypt of that page, so every
+per-unit block stays as read.
+
+```
+node host/cli/plain4330-4x.ts <4 MiB read.bin> <3.9.2.0 firmware.bin> <output folder>
+```
+
+It writes `3.9.2.0-stock.bin`, `3.9.2.0-patch-5.bin` and a `README.txt`
+that lists each per-unit item (where it is in the read, where it goes,
+how, its SHA-256) and each image's SHA-256. The images are the builder's
+own (`plainImage`, `plainSlot`), and the same inputs give byte-identical
+files. The code is `host/shared/plain4330-4x.ts`.
+
+- **Checks.** The firmware must be a known variant (hash-locked, as above).
+  The read must have a 4.x bootloader footer and a 4.x firmware 1 for
+  product 1401, a config block with the `0xF731` magic, a 342 × 260 sensor,
+  a 12-character serial and shutter bytes the firmware accepts, a settings
+  page that is not erased (3.9.2.0 has no default for it) with nothing
+  after it, a calibration header with a known magic, and every calibration
+  extent programmed (the thermography tables when the config block says
+  thermography v5). Anything else is refused with the reason (exit 1).
+- **The trailer** is built, not copied: the firmware's own `__DATE__`
+  `__TIME__` read as US Pacific time (every factory trailer is 0–8 s after
+  its firmware's stamp), the version, the build name
+  `80K_43S30_STARTER_KIT-9HZ` (inferred from 3.8.1.24, 3.10.1.25 and
+  4.9.2.0), product 1401 and generation `0xffff`.
+- **Only block 0 and `0x14030000`–`0x1407ffff` change.** Everything else,
+  the settings page included, is the read's own bytes.
+
 ### The plain-loader and the slot format
 
 [`firmware/bootloader/plain/`](../firmware/bootloader/plain/), stage 1 for
