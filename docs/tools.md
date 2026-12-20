@@ -37,9 +37,13 @@ npm run --silent app -- settings read decoded.bin processed.bin
 npm run --silent app -- settings encode decoded.bin settings.bin --variant 1
 npm run --silent app -- settings write settings.bin --encoded --variant 1 --dry-run
 npm run --silent app -- patch list
+npm run --silent app -- patch list --letters
 npm run --silent app -- patch identify
+npm run --silent app -- patch apply --rate 18 --temp-every 1s --dry-run
+npm run --silent app -- patch apply rate=18,temp-every=1s --dry-run
 npm run --silent app -- patch apply 1 --dry-run
-npm run --silent app -- patch revert 1 --dry-run
+npm run --silent app -- patch restore --dry-run
+npm run --silent app -- patch plain read-….zip --rate 32 --temp-from 1 --temp-every 0.5s
 ```
 
 Each invocation runs one command. `node host/cli/main.ts ping` is
@@ -185,25 +189,22 @@ and processed files separately.
   for this device and destination: structural checks cannot authenticate the
   ciphertext or distinguish a firmware update from a short flash image.
 - **Patch → Identify** checks Firmware 1 at `0x14030000` against the
-  [embedded patch map](../host/shared/patch-map.json). The decoded length and
-  SHA-256 must match exactly. The browser also re-encodes the image on
-  the device and compares it with the raw slot, so a fallback image cannot
-  enable a write. Stock firmware enables **Patch**; patched firmware
-  enables **Unpatch**. Neither action is available for unknown firmware.
-  Patches 2 and 3 start from the same stock 3.10.1.25 image, so stock
-  firmware enables **Patch** on both rows; a patched image matches one row.
-  Both make every capture a picture (about 7 -> 18 fps) and differ in how
-  often the temperature reference frame comes: 1 in 9 (0.5 s) for 2, 1 in
-  18 (1 s) for 3; stock is 1 in 8 (0.57 s). That frame measures temperature
-  and is not shown on screen, as it uses different calibration settings. Each row shows this line.
-  Patch 5 (3.9.2.0, about 9 -> 18 fps) has no such line: 3.9.2.0 sends no
-  temperature reference frame in its steady stream. It was tested in an
-  emulator only, not yet on a 3.9.2.0 camera.
-  Both actions re-read the firmware, check each edit and the resulting
-  SHA-256, and encode the new plaintext on the device. Confirm the change
-  and save the downloaded 64 KiB backup before proceeding. Only Firmware 1
-  is written, preserving its trailer and padding. The browser verifies
-  the raw block and decoded firmware after writing.
+  [firmware options](#firmware-options). The decoded length and SHA-256 must
+  match stock or a hash-locked variant exactly. The browser also re-encodes
+  the image on the device and compares it with the raw slot, so a fallback
+  image cannot enable a write. For a known version the tab shows one
+  two-button control per option, with a dot on the choice the camera holds,
+  the chosen variant's description and test status, and its capture letter
+  row. **Apply** writes the chosen variant and **Restore stock** the stock
+  firmware; **Compare all variants** opens a table of every variant with an
+  **Apply** per row. A variant that is not built yet is shown as "Not
+  available yet" and cannot be applied. Unknown firmware gets no controls.
+  Every write re-reads the firmware, reverts it to stock in memory, applies
+  the target's edits, checks the result's SHA-256 against the lock, and
+  encodes the new plaintext on the device. Confirm the change and save the
+  downloaded 64 KiB backup before proceeding. Only Firmware 1 is written,
+  preserving its trailer and padding. The browser verifies the raw block and
+  decoded firmware after writing.
 - **Settings → Identify** reads and CRC-checks the block at `0x141c0000`
   without writing. Two populated 64-byte pages indicate variant 1; one
   followed by erased bytes (`0xff`) indicates variant 2. The rest of the
@@ -225,6 +226,121 @@ Run `npm test`, `npm run test:browser` and
 `tools/.venv/bin/python tests/test_usb_bulk.py` (after `tools/usb/usb.sh --list`)
 to exercise the host tools without a board.
 
+## Firmware options
+
+Each supported firmware version has a few **options** with two **choices**
+each. A **variant** is one choice per option; switching from any variant (or
+stock) to any other is one write. The data is
+[`host/shared/patch-options.json`](../host/shared/patch-options.json):
+
+- `options`: each option's choices. A choice adds named **edit groups**,
+  some only when another option has a given choice
+  (`{ "group": "D9", "when": { "rate": "18" } }`); `always` lists the
+  groups every variant carries.
+- `groups`: each group's edits (offset, before, after, a one-line comment)
+  and what it does to the timing (`captureMs`, `capturesPerPicture`,
+  `picturesPerLoop`, `temperatureCaptures`). A group without `edits` is
+  **pending** (`pending` says what it waits for), and so is every variant
+  that needs it.
+- `tests`: per variant, whether it ran in FW-V1's emulator and on which
+  camera. `letters`: its capture letter row (below).
+- `aliases`: the old patch ids `1` and `5` as CLI names.
+
+The variants are generated from this data (`host/shared/patches.ts`), not
+listed. [`host/shared/patch-lock.json`](../host/shared/patch-lock.json) is
+generated: for every variant whose groups are all built, the firmware SHA-256
+the stock image gives with its edits, a CRC-32 of those edits, and the
+SHA-256 of the same firmware with the version's plain-LPC4330 edits. A
+variant is available only when it is built and locked with the same edits,
+so a changed byte without a new lock disables it, and the tests fail. Make
+the lock from the stock decrypted images (kept out of the repo):
+
+```sh
+npm run patch-lock -- <directory with the stock images>          # writes the lock
+npm run patch-lock -- <directory with the stock images> --check  # fails if it would change
+PATCH_FIRMWARE=<directory> npm test   # also checks the lock and every plain image against the images
+```
+
+### The options per version
+
+The numbers in each description are computed from the timing: the time
+between two pictures, the temperature frame's interval (`loop` captures ×
+the capture period), the captures it is made from, and the pictures a second
+it costs (its captures ÷ the interval). Temperature frames are sent to the
+app to measure temperature and are not shown.
+
+| Version | Option | Choices | Always |
+| --- | --- | --- | --- |
+| 3.8.1.24 (Scan, Mosaic) | Frame rate | 8 fps (stock) / 32 fps (old patch 1) | — |
+| 3.9.2.0 (HT-A2) | Frame rate | 9 fps (stock) / 18 fps (old patch 5) | — |
+| 3.10.1.25 (HT-201) | Frame rate | 14 fps (stock capture timing, 71.74 ms) / 18 fps (4 empty rows, +0x865E `4c → 04`, 56.365 ms) | the USB transfer fix (5 edits) |
+| | Temperature frame every | ~0.5 s (18 fps: 1 in 9, 0.51 s; 14 fps: 1 in 7, 0.50 s) / ~1 s (18 fps: 1 in 18, 1.01 s; 14 fps: 1 in 14, 1.00 s) | |
+| 14.12.1.24 (HT-18) | Frame rate | 25 fps (43 empty rows, 39.411 ms) / 32 fps (0 rows and SCT 80, 31.063 ms) | patch 4's edits (every capture published) |
+| | Temperature frame from | 2 captures, as stock / 1 capture | |
+| | Temperature frame every | 16-capture loop (~0.5 s) / 32-capture loop (~1 s) | |
+
+The effects each choice adds to the description:
+
+- **3.10.1.25, 18 fps:** temperatures read about 0.9 °C higher than stock.
+  Measured on one HT-201: with a shorter pause before each capture, the
+  camera's self-temperature reading comes out lower. Which reading is correct
+  is not known.
+- **14.12.1.24, 32 fps:** temperatures read about 0.4 °C higher than stock.
+  Measured on a test board with a Seek Scan's calibration; not measured on an
+  HT-18.
+- **14 fps and 25 fps** keep stock capture timing and have no temperature
+  offset; so do both choices of 3.8.1.24 and 3.9.2.0, which send no
+  temperature frame in their steady stream.
+- **14.12.1.24, temperature frame from 1 capture:** one more picture per
+  temperature frame; slightly noisier temperatures (stock already uses a
+  single capture for most pixels). On a real HT-18 the SDK takes every
+  temperature from these frames (its factory setting at flash `0x14020440`
+  is 5).
+
+For example, 3.10.1.25 at 18 fps, every ~0.5 s: "A picture every 56.4 ms
+(17.7 a second) between temperature frames. A temperature frame every 0.51
+s, from 1 of every 9 captures. It is not shown: about 2.0 fewer pictures a
+second." 14.12.1.24 at 25 fps, from 2 captures, every ~0.5 s: "… every 0.63
+s, from 2 of every 16 captures … about 3.2 fewer pictures a second."
+
+### Available, pending and tested
+
+| Version | Variant | Status |
+| --- | --- | --- |
+| 3.8.1.24 | `rate=32` | emulator and camera (Mosaic) |
+| 3.9.2.0 | `rate=18` | emulator |
+| 3.10.1.25 | `rate=18,temp-every=0.5s`, `rate=18,temp-every=1s` | emulator |
+| 3.10.1.25 | `rate=14,temp-every=0.5s`, `rate=14,temp-every=1s` | not available yet: the 1-in-7 and 1-in-14 schedules (groups `S7`, `S14`) |
+| 14.12.1.24 | `rate=25,temp-from=2,temp-every=0.5s` (patch 4), `rate=32,temp-from=2,…` (FW-V1 option A), `rate=32,temp-from=1,…` (option B) | emulator and the HT-18 bench board |
+| 14.12.1.24 | `rate=25,temp-from=1,temp-every=0.5s` | emulator |
+| 14.12.1.24 | the four `temp-every=1s` variants | not available yet: the 32-capture loop (group `loop32`) |
+
+The 3.10.1.25 18 fps variants are made of the same bytes as two earlier
+builds, so a camera that holds one of those builds identifies as that
+variant. The pending groups' timing is in the data already, so their
+descriptions show the expected numbers; their bytes and test statuses come
+from the firmware work (FW-V1 branch `patch-options`, `docs/patch_options.json`):
+put each group's `edits` in place of its `pending`, update `tests` and
+`letters`, then run `npm run patch-lock`.
+
+### Capture letter rows
+
+`letters` gives a variant (or `stock`) a row of one letter per capture:
+`P`, `T`, `S` is the capture that completes a sent frame (picture,
+temperature, shutter); `p`, `t`, `s` a capture that goes into the next such
+frame; `c` only adjusts the sensor; `x` is used for nothing. The row has a
+`shutter` group and a `steady` part (white space separates its loop passes
+and takes no time), an optional `label`, optional `counts` (else computed),
+an optional `captureMs` (else the variant's capture period) and optional
+`times` (seconds from the end of the shutter group, for captures that are not
+evenly spaced). The Patch tab draws the chosen variant's row under the stock
+row, and the compare table one row per variant, on a true time scale: every
+row is aligned at the end of the shutter group (0 s), the shutter group is
+shaded to the left of it, the steady passes are banded, and the same 2.0 s
+is the same width in every row. `app patch list --letters` prints the rows
+as text. The rows in the data now are provisional (FW-V1's frame-rate notes
+and the README's 3.10.1.25 rows) until the firmware work's rows replace them.
+
 ## Plain-LPC4330 images
 
 **Read** (**Commands → Read** and the CLI's `read`) also builds 4 MB flash
@@ -233,8 +349,9 @@ LPC4330, when the firmware it decoded is a known version. They go in the
 ZIP's `plain-lpc4330/` folder, with a `README.txt` that lists each image, its
 firmware and image SHA-256, and how to flash it. Nothing else changes:
 
-- **Known firmware:** `plain-lpc4330/<version>-stock.bin`,
-  `plain-lpc4330/<version>-patch-<id>.bin`, `plain-lpc4330/README.txt`.
+- **Known firmware:** `plain-lpc4330/<version>-stock.bin`, and, if the
+  camera holds a variant, `plain-lpc4330/<version>-<variant>.bin` (for
+  example `3.10.1.25-rate-18_temp-every-1s.bin`); `plain-lpc4330/README.txt`.
 - **Unknown firmware** (or firmware that did not decode): no plain-LPC4330 images.
 - **Known firmware whose images cannot be built** (for example, the settings
   did not decode): no images, `notes.txt` says why. The read itself still
@@ -259,14 +376,15 @@ HT-A2's read (see below).
 ### Known firmware and variants
 
 `host/shared/plain4330-map.json`; each entry is hash-locked: the stock
-SHA-256, every edit's before-bytes, and each variant's resulting firmware
-SHA-256.
+SHA-256, the trailer, every edit's before-bytes, and (in `patch-lock.json`)
+each variant's resulting firmware SHA-256.
 
 | Version | Camera | Stock firmware SHA-256 | Settings at `0x141c0000` | Images |
 | --- | --- | --- | --- | --- |
-| 3.10.1.25 | HT-201 | `5e90e272…` | variant 1, 128 bytes | stock, patch 2, patch 3 |
-| 3.8.1.24 | Seek Scan | `7f08ed0f…` | variant 2, 64 bytes | stock, patch 1 |
-| 3.9.2.0 | HT-A2 | `deba63af…` | variant 2, 64 bytes | stock, patch 5 |
+| 3.10.1.25 | HT-201 | `5e90e272…` | variant 1, 128 bytes | stock and 2 variants (4 when built) |
+| 3.8.1.24 | Seek Scan | `7f08ed0f…` | variant 2, 64 bytes | stock and 1 variant |
+| 3.9.2.0 | HT-A2 | `deba63af…` | variant 2, 64 bytes | stock and 1 variant |
+| 14.12.1.24 | HT-18 | `812a37c0…` | variant 1, 128 bytes | stock and 4 variants (8 when built) |
 
 The settings variant follows each firmware's own settings load, not its
 lineage: 3.9.2.0 reads `0x40` bytes and decrypts 4 blocks (and pins +0x18),
@@ -278,16 +396,28 @@ camera's own firmware 1 trailer (time, version bytes, build name, model code,
 generation), hash-locked in the table.
 
 After the chip swap, `patch apply` cannot work: it decrypts and re-encrypts
-the slot with the AES engine. So the ZIP carries **one image per known
-variant** of the version: stock, plus each bl-jmp patch for it
-(`patch-map.json`). Every image is built from the stock plaintext. If the
-camera holds a patched build, it is first reverted in memory with the
-patch's before-bytes, then each variant's patch is applied. The HT-A1 is not
-in the table: no decrypted image of it exists.
+the slot with the AES engine. So each variant needs its own 4 MB image. One
+image per variant would make a ZIP of up to 36 MB (14.12.1.24: stock and 8
+variants; Read stores files uncompressed), so **Read adds two images at
+most: stock, and the variant the camera holds** if it is not stock. Any
+other available variant is built later from the saved ZIP, without the
+camera:
+
+```sh
+npm run --silent app -- patch plain read-….zip rate=32,temp-from=1,temp-every=0.5s
+npm run --silent app -- patch plain read-….zip --rate 18 --temp-every 1s -o image.bin
+```
+
+`patch plain` takes the ZIP as Read saved it or packed again by an archive
+tool; options not given keep the camera's own choices. Its `README.txt`
+lists the command for each other variant. Every image is built from the
+stock plaintext. If the camera holds a variant, it is first reverted in
+memory with the variant's before-bytes, then the target's edits are applied.
+The HT-A1 is not in the table: no decrypted image of it exists.
 
 ### Firmware edits for a chip without AES
 
-Applied after the variant's patch; none overlaps a patch-map edit. The
+Applied after the variant's edits; none overlaps an edit of any variant. The
 offsets are image offsets.
 
 | Version | Offset | Before → after | What |
@@ -301,6 +431,9 @@ offsets are image offsets.
 | 3.9.2.0 | `0x4992` | `01f011fc` → `00bf00bf` | `load_settings_or_default`: no `aes_cbc_decrypt` (its only call, 4 blocks) |
 | 3.9.2.0 | `0x60C6` | `1022` → `20e0` | `fw_image_verify` (`+0x60AC`): no CMAC |
 | 3.9.2.0 | `0x32CA` | `04d9` → `00bf` | `fw_validate_decrypt_program`: firmware update always refused |
+| 14.12.1.24 | `0x210A` | `03f09ff9` → `00bf00bf` | settings load: no `aes_cbc_decrypt` (8 blocks, both pages) |
+| 14.12.1.24 | `0x535A` | `1022` → `20e0` | `fw_image_verify` (`+0x5340`): no CMAC |
+| 14.12.1.24 | `0x0A72` | `04d9` → `00bf` | firmware update: always refused |
 
 The 3.9.2.0 edits are the same three, found by function and checked
 instruction by instruction against its parent (3.10.1.25) in the FW-V1
@@ -331,7 +464,7 @@ this camera's board only**. Region 10 (`0x14080000`) holds page 0 only and
 differs from page 1, so it is not used for settings.
 
 **Flash** a whole image at offset 0 (`0x14000000`) with a J-Link:
-`tools/jlink/flash.sh plain-lpc4330/3.10.1.25-patch-3.bin 0x14000000`.
+`tools/jlink/flash.sh plain-lpc4330/3.10.1.25-rate-18_temp-every-1s.bin 0x14000000`.
 Save a full read of the flash first.
 
 ### The plain-loader and the slot format
@@ -382,10 +515,8 @@ went ROM → plain-loader → firmware; each enumerated (`289d:0011` PIR324,
 | Image | Median rate | Temperature frame (type 0x25) |
 | --- | --- | --- |
 | 3.10.1.25 stock | 8.840 Hz | every 8 captures |
-| 3.10.1.25 patch 2 | 17.680 Hz | every 10 |
-| 3.10.1.25 patch 3 | 17.680 Hz | every 16 |
 | 3.8.1.24 stock | 8.065 Hz (= the encrypted dump with the mock bootloader) | — |
-| 3.8.1.24 patch 1 | 32.258 Hz | — |
+| 3.8.1.24 `rate=32` | 32.258 Hz | — |
 
 The Scan run used the dump's region-10 page as its settings, as no decoded
 Scan settings were at hand; a real read gives the camera's own pages.
@@ -409,7 +540,7 @@ image streamed 80 of 80 frames, with FW-V1's IP-mode init (IP 8):
 | Image | Median rate | Temperature frame (type 0x25) |
 | --- | --- | --- |
 | 3.9.2.0 stock | 8.840 Hz (= the corpus entry through the mock bootloader) | — |
-| 3.9.2.0 patch 5 | 17.680 Hz | — |
+| 3.9.2.0 `rate=18` | 17.680 Hz | — |
 
 **Checked against a real 3.9.2.0 read.** An HT-A2 running 3.9.2.0 was read
 with this toolkit on 2026-12-19 (app-11 decoded its firmware and settings on
@@ -424,9 +555,26 @@ the camera):
   firmware versions;
 - its settings are variant 2, one 64-byte page;
 - **Read**'s image builder, run on this read, gives both images with the
-  table's firmware SHA-256s (stock `b86c607c…`, patch 5 `c6ec2918…`).
+  table's firmware SHA-256s (stock `b86c607c…`, `rate=18` `c6ec2918…`).
 
 Neither image has run on a real plain LPC4330 in an HT-A2.
+
+**Checked against a real 14.12.1.24 read.** An HT-18 core running 14.12.1.24
+was read with this toolkit (app-11 decoded its firmware and settings on the
+camera):
+
+- its firmware 1 is the table's stock image (`812a37c0…`); its `CODE`
+  trailer sits at `0x1403bfc0`, where a 16 + 40,448-byte slot puts it, with
+  the version bytes 14.12.1.24, and is the table's `trailer`;
+- its settings are variant 1, two 64-byte pages;
+- `app patch plain` on this read gives the stock image and the variants'
+  images with the lock's plain-LPC4330 firmware SHA-256s.
+
+The variants' plain-LPC4330 firmware for FW-V1's options A and B
+(`rate=32,temp-from=2,temp-every=0.5s`, `15b71ab5…`; `…temp-from=1…`,
+`509e2aec…`) is the firmware FW-V1 ran on its HT-18 bench board (a board with
+a Seek Scan's calibration). No image has run on a real plain LPC4330 in an
+HT-18.
 
 ### Hardware assumptions and caveats
 
