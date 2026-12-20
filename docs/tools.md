@@ -383,6 +383,13 @@ files. The code is `host/shared/plain4330-4x.ts`.
   4.9.2.0), product 1401 and generation `0xffff`.
 - **Only block 0 and `0x14030000`–`0x1407ffff` change.** Everything else,
   the settings page included, is the read's own bytes.
+- **Checked in an emulator only** (FW-V1, plain part ID, on a 4.18.2.0
+  Compact PRO FF read): the images boot ROM → plain-loader → 3.9.2.0 and
+  enumerate as `289d:0011`; the flash bytes 3.9.2.0 reads are the ones
+  4.18.2.0 reads on the same read; the settings, config and calibration
+  records in SRAM and the streamed gain and thermography frames equal the
+  read's bytes; stock streams at 8.840 Hz and patch 5 at 17.680 Hz. Not run
+  on a camera.
 
 ### The plain-loader and the slot format
 
