@@ -430,6 +430,41 @@ with FW-V1's IP-mode init (IP 9 for 14.12.1.24, IP 8 for 3.9.2.0):
 | 3.9.2.0 stock | 8.840 Hz (= the corpus entry through the mock bootloader) | — |
 | 3.9.2.0 patch 5 | 17.680 Hz | — |
 
+### Another firmware on the same board
+
+**Read** builds images only for the firmware the camera ran. To build them
+for another known version on the same camera's data, run:
+
+```sh
+node host/cli/plain4330-retarget.ts <read.zip or its folder> <firmware.bin> <output folder>
+```
+
+It writes `<version>-stock.bin`, `<version>-patch-<id>.bin` and a
+`README.txt` into the output folder, and prints each check, conversion and
+substitution. Two runs give the same bytes. The firmware file is the target's
+stock plaintext (or a known patch of it), identified by its SHA-256 in
+`plain4330-map.json`. The code is `host/shared/plain4330-retarget.ts`.
+
+Only pairs listed in its `retargetRules` are built; any other pair is refused
+with the reason, as is a read that fails a check. The one rule now is
+**3.10.1.25 → 3.9.2.0** (an HT-201 read, Compact PRO 3.9.2.0 images):
+
+- the settings: page 0 of the read's two decoded pages becomes 3.9.2.0's one
+  page, unchanged. 3.9.2.0 reads one page and sets its +0x18 (blank sensor
+  rows) to 4, where 3.10.1.25 sets 76. Page 1 is not carried;
+- the config page, factory data and calibration: kept as read. Both versions
+  read the same cells and stream the same blocks. The script checks that the
+  shutter cells are in range, the model code is 1401 and the calibration
+  blocks 3.9.2.0 streams are written;
+- the slot trailer: the read's own, with 3.9.2.0's version bytes and build
+  time. Its build name is the read's (no 3.9.2.0 trailer exists to copy).
+
+The read must be whole (no `errors.txt`), and its `flash.bin` must hold its
+`firmware.bin` (the slot 1 trailer). If the read has its own plain images, they
+must match the SHA-256 in their README. Both 3.9.2.0 images were checked in
+FW-V1's emulator only (plain part ID, no mock bootloader). Neither has run on a
+camera.
+
 ### Hardware assumptions and caveats
 
 - **Untested on a real plain LPC4330.**
