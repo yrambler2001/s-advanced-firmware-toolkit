@@ -632,18 +632,18 @@
     "tests": {
       "rate=25,temp-from=2,temp-every=0.5s": {
         "emulator": true,
-        "camera": "HT-18 bench board"
+        "camera": "bench board, Seek Scan calibration"
       },
       "rate=25,temp-from=1,temp-every=0.5s": {
         "emulator": true
       },
       "rate=32,temp-from=2,temp-every=0.5s": {
         "emulator": true,
-        "camera": "HT-18 bench board"
+        "camera": "bench board, Seek Scan calibration"
       },
       "rate=32,temp-from=1,temp-every=0.5s": {
         "emulator": true,
-        "camera": "HT-18 bench board"
+        "camera": "bench board, Seek Scan calibration"
       }
     },
     "letters": {

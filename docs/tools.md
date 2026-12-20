@@ -311,7 +311,7 @@ s, from 2 of every 16 captures … about 3.2 fewer pictures a second."
 | 3.9.2.0 | `rate=18` | emulator |
 | 3.10.1.25 | `rate=18,temp-every=0.5s`, `rate=18,temp-every=1s` | emulator |
 | 3.10.1.25 | `rate=14,temp-every=0.5s`, `rate=14,temp-every=1s` | not available yet: the 1-in-7 and 1-in-14 schedules (groups `S7`, `S14`) |
-| 14.12.1.24 | `rate=25,temp-from=2,temp-every=0.5s` (patch 4), `rate=32,temp-from=2,…` (FW-V1 option A), `rate=32,temp-from=1,…` (option B) | emulator and the HT-18 bench board |
+| 14.12.1.24 | `rate=25,temp-from=2,temp-every=0.5s` (patch 4), `rate=32,temp-from=2,…` (FW-V1 option A), `rate=32,temp-from=1,…` (option B) | emulator and the bench board (a Seek Scan board running 14.12.1.24) |
 | 14.12.1.24 | `rate=25,temp-from=1,temp-every=0.5s` | emulator |
 | 14.12.1.24 | the four `temp-every=1s` variants | not available yet: the 32-capture loop (group `loop32`) |
 
