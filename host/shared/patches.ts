@@ -393,12 +393,6 @@ export function letterMarks(row: Letters, captureMs: number): LetterMark[] {
     return marks;
 }
 
-/** The pictures (P) and temperature frames (T) a row sends in the first `seconds` of its steady part. */
-export function sentIn(row: Letters, captureMs: number, seconds = 2) {
-    const marks = letterMarks(row, captureMs).filter(mark => mark.part === "steady" && mark.time < seconds - 1e-9);
-    return { pictures: marks.filter(mark => mark.letter === "P").length, temperature: marks.filter(mark => mark.letter === "T").length };
-}
-
 /** A letter row's counts: as the data gives them, or computed for the shutter group and the steady part. */
 export function lettersCounts(row: Letters) {
     if (typeof row.counts === "string") return row.counts;

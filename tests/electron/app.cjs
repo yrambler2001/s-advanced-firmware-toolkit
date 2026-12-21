@@ -386,10 +386,12 @@ async function checkLanguageLayout(code, htmlLang) {
 }
 
 /*
- * The Patch tab as it renders, at the window's size, run in the page: every view's timelines (the main view's two
- * rows, the compare table's rows) share one time scale and one display mode, letters or marks; no axis label is
- * crossed by its tick or touches another; each interval button says the interval its own description states; the
- * compare table is sized to its content. Returns every problem as "where: what".
+ * The Patch tab as it renders, at the window's size, run in the page: the main view has no timeline and points to
+ * the compare dialog; each interval button says the interval its own description states. In the dialog every
+ * capture is a letter, at least 7 px from the next; every line of every row has one scale and the same ticks at
+ * the same x; one line a row at desktop sizes, a card per variant on a phone; no axis label is crossed by its tick
+ * or crowds another; the table is sized to its content; the last row's tooltip stays inside the viewport and the
+ * dialog and scrolls nothing. Returns every problem as "where: what".
  */
 async function checkPatchViews() {
     const problems = [];
@@ -402,18 +404,35 @@ async function checkPatchViews() {
         return range.getBoundingClientRect().width;
     };
     const wide = innerWidth >= 1200;
-    function checkView(where, root) {
-        const rows = Array.from(root.querySelectorAll(".letters")).filter(shown);
-        if (!rows.length) problems.push(where + ": no timeline");
-        const dense = rows.filter(row => row.classList.contains("dense")).length;
-        if (dense && dense !== rows.length) problems.push(where + ": " + dense + " of " + rows.length + " rows show marks, the others letters");
-        for (const seconds of ["0", "1", "2"]) {
-            const xs = Array.from(root.querySelectorAll('.letters [data-seconds="' + seconds + '"], .time-axis [data-seconds="' + seconds + '"]'))
-                .filter(shown).map(middle);
-            if (xs.length < rows.length) problems.push(where + ": the " + seconds + " s tick is missing from a row");
-            if (Math.max(...xs) - Math.min(...xs) > 1) problems.push(where + ": the " + seconds + " s tick is at x " + xs.map(Math.round).join(", "));
+    function checkTimelines(where, root) {
+        const lines = Array.from(root.querySelectorAll(".letters")).filter(shown);
+        const axes = Array.from(root.querySelectorAll(".time-axis")).filter(shown);
+        if (!lines.length) problems.push(where + ": no timeline");
+        for (const line of lines) {
+            const letters = Array.from(line.querySelectorAll(".letter"));
+            if (letters.some(letter => !/^[PpTtSscx]$/.test(letter.textContent))) problems.push(where + ": a capture without its letter");
+            const xs = letters.map(middle).sort((a, b) => a - b);
+            const closest = Math.min(...xs.slice(1).map((x, index) => x - xs[index]));
+            if (closest < 6.95) problems.push(where + ": letters " + closest.toFixed(2) + " px apart");
         }
-        for (const axis of Array.from(root.querySelectorAll(".time-axis")).filter(shown)) {
+        const steps = [];
+        const byTick = new Map();
+        for (const element of [...lines, ...axes]) {
+            const ticks = Array.from(element.querySelectorAll("[data-seconds]"));
+            const xs = ticks.map(middle);
+            xs.slice(1).forEach((x, index) => steps.push(x - xs[index]));
+            ticks.forEach((tick, index) => {
+                const key = "line " + element.dataset.line + ", " + tick.dataset.seconds + " s";
+                byTick.set(key, [...byTick.get(key) ?? [], xs[index]]);
+            });
+        }
+        if (steps.length && Math.max(...steps) - Math.min(...steps) > 1) {
+            problems.push(where + ": 0.5 s is " + Math.round(Math.min(...steps)) + " to " + Math.round(Math.max(...steps)) + " px wide on different lines");
+        }
+        for (const [key, xs] of byTick) {
+            if (Math.max(...xs) - Math.min(...xs) > 1) problems.push(where + ": the tick at " + key + " is at x " + xs.map(Math.round).join(", "));
+        }
+        for (const axis of axes) {
             const edge = axis.getBoundingClientRect();
             let previous = null;
             for (const tick of axis.querySelectorAll(".axis-tick")) {
@@ -428,7 +447,7 @@ async function checkPatchViews() {
                 previous = box;
             }
         }
-        return rows;
+        return lines;
     }
     document.querySelector('nav [aria-controls="patch"]').click();
     await settle();
@@ -437,6 +456,8 @@ async function checkPatchViews() {
         select.value = version;
         select.dispatchEvent(new Event("change", { bubbles: true }));
         await settle();
+        if (document.querySelector(".patch-options .letters, .patch-options .time-axis")) problems.push(version + ": a timeline in the main view");
+        if (!byId("patch-compare-hint")?.textContent.includes(byId("patch-compare").textContent)) problems.push(version + ": no line pointing to the compare dialog");
         // Every combination of the other options: each interval button names the interval its description states.
         const others = Array.from(byId("patch").querySelectorAll(".patch-option[role=group]"))
             .filter(group => !group.querySelector('[data-choice^="temp-every="]'))
@@ -454,44 +475,63 @@ async function checkPatchViews() {
             const pressed = document.querySelector('[data-choice^="temp-every="][aria-pressed=true]');
             const described = /every ([\d.]+) s\b/.exec(byId("patch-description").querySelector("p").textContent)?.[1];
             if (pressed.textContent.trim() !== described + " s") problems.push(version + " " + combination.join(" ") + ": the description says " + described + " s");
-            const main = checkView(version + " " + combination.join(" ") + ", main view", byId("patch-description"));
-            if (main.length !== 2) problems.push(version + ": the main view has " + main.length + " rows, not stock and the chosen one");
-            // The two rows' blocks (name, count, row) are the same height, and so are their sent captures' letters or marks.
-            const blocks = Array.from(byId("patch-description").querySelectorAll(".timeline-row"), block => block.getBoundingClientRect().height);
-            if (Math.max(...blocks) - Math.min(...blocks) > 0.5) problems.push(version + " " + combination.join(" ") + ": the main view's rows are " + blocks.join(" and ") + " px high");
-            const marks = new Set(main.flatMap(row => Array.from(row.querySelectorAll(".letter.sent"), mark => mark.getBoundingClientRect().height.toFixed(1))));
-            if (marks.size > 1) problems.push(version + " " + combination.join(" ") + ": the main view's sent captures are " + [...marks].join(", ") + " px high");
         }
-        // The narrow panel's timeline gets letters where they fit: 25 fps (or 14 fps) at a desktop size.
-        document.querySelector("#patch .patch-option[role=group] [data-choice]").click();
-        await settle();
-        if (wide && byId("patch-description").querySelector(".letters.dense")) problems.push(version + ": the main view shows marks at " + innerWidth + " px");
         byId("patch-compare").click();
         await settle();
         const dialog = byId("patch-compare-dialog");
         const where = version + " compare";
-        const rows = checkView(where, dialog);
-        const first = dialog.querySelector("tbody tr");
-        if (first?.dataset.variant !== "stock" || !first.querySelector(".letters")) problems.push(where + ": stock is not the table's first row with its timeline");
-        if (rows.length !== dialog.querySelectorAll("tbody tr[data-variant]").length) problems.push(where + ": a row has no timeline");
-        if (wide && rows.some(row => row.classList.contains("dense"))) problems.push(where + ": the table shows marks at " + innerWidth + " px");
+        const cards = dialog.classList.contains("cards");
+        if (cards === wide) problems.push(where + ": " + (cards ? "cards" : "a table") + " at " + innerWidth + " px");
+        const lines = checkTimelines(where, dialog);
+        const rows = Array.from(dialog.querySelectorAll("tbody tr[data-variant]"));
+        if (rows[0]?.dataset.variant !== "stock" || !rows[0].querySelector(".letters")) problems.push(where + ": stock is not the first row with its timeline");
+        const counts = new Set(rows.map(row => Array.from(row.querySelectorAll(".letters")).filter(shown).length));
+        if (counts.size !== 1 || counts.has(0)) problems.push(where + ": the rows have " + [...counts].join(", ") + " lines");
+        if (wide && lines.some(line => line.dataset.line !== "0")) problems.push(where + ": a row wraps at " + innerWidth + " px");
         if (dialog.scrollWidth > dialog.clientWidth + 1) problems.push(where + ": the dialog scrolls sideways");
-        const table = dialog.querySelector("table.compare");
-        const tableBox = table.getBoundingClientRect();
-        if (tableBox.width > dialog.clientWidth) problems.push(where + ": the table is wider than the dialog");
-        const head = Array.from(table.querySelectorAll("thead th")).filter(shown);
-        const cells = Array.from(table.querySelectorAll("tbody tr:not(.compare-detail) > *"));
-        for (const th of head) {
-            const box = th.getBoundingClientRect();
-            if (th.classList.contains("c-time")) {
-                if (box.width < tableBox.width * 0.35) problems.push(where + ": the timeline column is only " + Math.round(box.width) + " of " + Math.round(tableBox.width) + " px");
-                continue;
+        const list = dialog.querySelector(".compare-scroll");
+        if (list.scrollWidth > list.clientWidth + 1) problems.push(where + ": the table scrolls sideways");
+        if (!cards) {
+            const table = dialog.querySelector("table.compare");
+            const tableBox = table.getBoundingClientRect();
+            const head = Array.from(table.querySelectorAll("thead th")).filter(shown);
+            const cells = Array.from(table.querySelectorAll("tbody tr:not(.compare-detail) > *"));
+            for (const th of head) {
+                const box = th.getBoundingClientRect();
+                if (th.classList.contains("c-time")) {
+                    if (box.width < tableBox.width * 0.35) problems.push(where + ": the timeline column is only " + Math.round(box.width) + " of " + Math.round(tableBox.width) + " px");
+                    continue;
+                }
+                const inside = cells.filter(cell => { const b = cell.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1; });
+                const need = Math.max(contentWidth(th), ...inside.map(contentWidth));
+                if (box.width - 18 > need + 24) problems.push(where + ": the column " + JSON.stringify(th.textContent) + " is " + Math.round(box.width) + " px for " + Math.round(need) + " px of content");
+                if (!th.classList.contains("c-act") && inside.every(cell => !cell.textContent.trim())) problems.push(where + ": the column " + JSON.stringify(th.textContent) + " is empty");
             }
-            const inside = cells.filter(cell => { const b = cell.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1; });
-            const need = Math.max(contentWidth(th), ...inside.map(contentWidth));
-            if (box.width - 18 > need + 24) problems.push(where + ": the column " + JSON.stringify(th.textContent) + " is " + Math.round(box.width) + " px for " + Math.round(need) + " px of content");
-            if (!th.classList.contains("c-act") && inside.every(cell => !cell.textContent.trim())) problems.push(where + ": the column " + JSON.stringify(th.textContent) + " is empty");
         }
+        // The last row's tooltip, with the list scrolled to its end: inside the viewport and the dialog, scrolling nothing.
+        list.scrollTop = list.scrollHeight;
+        await settle();
+        const sizes = () => [dialog, list, document.scrollingElement].flatMap(element => [element.scrollHeight, element.scrollWidth]).join(" ");
+        const before = sizes();
+        const rowLines = Array.from(rows[rows.length - 1].querySelectorAll(".letters")).filter(shown);
+        const target = rowLines[rowLines.length - 1];
+        const letters = target.querySelectorAll(".letter");
+        const letter = letters[letters.length - 2];
+        target.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: middle(letter), clientY: letter.getBoundingClientRect().top + 4 }));
+        await settle();
+        const tip = dialog.querySelector(".letters-tip");
+        if (!tip) problems.push(where + ": no tooltip on the last row");
+        else {
+            const box = tip.getBoundingClientRect();
+            const frame = dialog.getBoundingClientRect();
+            const at = " (" + [box.left, box.top, box.right, box.bottom].map(Math.round).join(", ") + ")";
+            if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) problems.push(where + ": the tooltip leaves the viewport" + at);
+            if (box.left < frame.left || box.top < frame.top || box.right > frame.right || box.bottom > frame.bottom) problems.push(where + ": the tooltip leaves the dialog" + at);
+            if (sizes() !== before) problems.push(where + ": the tooltip changes the scroll sizes from " + before + " to " + sizes());
+        }
+        target.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+        await settle();
+        if (dialog.querySelector(".letters-tip")) problems.push(where + ": the tooltip stays after the pointer leaves");
         dialog.close();
         await settle();
     }
@@ -676,7 +716,7 @@ async function main() {
             const problems = await run(checkPatchViews);
             assert.deepEqual(problems, [], "Patch tab at " + width + " px:\n" + problems.join("\n"));
         }
-        console.log("PASS: Patch tab timelines, axis labels, display modes, interval labels and the compare table at 1440, 1920 and 375 px");
+        console.log("PASS: Patch tab: no main-view timeline, interval labels, the compare dialog's letters, scale, lines, axis labels, table and tooltip at 1440, 1920 and 375 px");
         win.setContentSize(360, 800);
         assert.equal(await run(checkMobileTabs), 6);
         console.log("PASS: all six tabs fit a narrow window");

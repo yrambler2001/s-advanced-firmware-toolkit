@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
     blockSize, choiceText, currentChoices, describeVariant, findVariant, firmwareTable, flashBase, flashSize, imageTargets,
-    letterMarks, optionName, optionStock, PATCH_WORDS, sentIn, stockChoice, variantFacts, variantKey, variantSummary,
+    letterMarks, optionName, optionStock, PATCH_WORDS, stockChoice, variantFacts, variantKey, variantSummary,
     type FirmwareOptions, type Letters, type Variant,
 } from "../shared/index.ts";
 import type { ConsoleProps } from "./console.ts";
@@ -100,11 +100,11 @@ export function Flash({ model }: ConsoleProps) {
 }
 
 /**
- * The steady window every row shows, and the px one capture needs to show its letter (an 11 px monospace
- * letter is about 6.6 px wide); closer captures are thin marks instead.
+ * The steady window every row shows, and the px one capture needs for its letter (an 11 px monospace letter is
+ * about 6.6 px wide). Where a row is narrower than its letters need, it wraps onto more lines; there are no marks.
  */
 const WINDOW = 2;
-const LETTER_PX = 6.5;
+const LETTER_PX = 7;
 
 /** What each letter means, in the tooltip. */
 const LETTER_WORDS = {
@@ -115,8 +115,13 @@ const LETTER_WORDS = {
 type TimelineRow = { row: Letters; captureMs: number };
 /** The time span the rows of one view share, and their shortest capture period (s). */
 type View = { start: number; end: number; period: number };
-/** A view and its one display mode, letters or marks, with the callback each row reports its width to. */
-type Scale = { view: View; dense: boolean; report: (key: string, width: number) => void };
+/**
+ * One line of a view: its time window, its number, and `span`, the longest line's time, which fills the width:
+ * every line of every row of a view has the same px per second.
+ */
+type Line = { from: number; to: number; span: number; index: number; last: boolean };
+/** A view laid out at its rows' width, and the callback each line reports its width to. */
+type Scale = { view: View; lines: Line[]; report: (key: string, width: number) => void };
 
 /**
  * The view of a set of rows: from the earliest shutter capture to at least 2.0 s. Every row of the view fills the
@@ -137,25 +142,48 @@ function timelineView(rows: TimelineRow[]): View {
     return { start, end, period: Number.isFinite(period) ? period : 1 };
 }
 
-/** The width (px) at which every capture of a view has room for its letter. */
 /** The compare table's horizontal cell padding (style.css), added to the timeline column's width. */
 const CELL_PADDING = 18;
+/** The window width (px) up to which the compare dialog shows a card per variant. */
+const CARDS_PX = 720;
 /** The narrowest the compare table's timeline column asks for: room for every axis label. */
 const MIN_TIMELINE = 400;
+/** The width (px) at which a view's fastest row has LETTER_PX a capture on one line. */
 const lettersWidth = (view: View) => Math.ceil((view.end - view.start) / view.period * LETTER_PX);
-const share = (view: View, time: number) => (time - view.start) / (view.end - view.start) * 100;
-/** The axis ticks: every 0.5 s inside the view. */
-function ticksOf(view: View) {
+
+/**
+ * A view's lines at `width` px: one line where every capture has LETTER_PX, else lines that break at 0.5 s marks,
+ * each as long as fits (the first from the view's start), all on the scale of the longest.
+ */
+function linesOf(view: View, width: number): Line[] {
+    const total = view.end - view.start;
+    const longest = width * view.period / LETTER_PX;
+    if (!width || total <= longest + 1e-9) return [{ from: view.start, to: view.end, span: total, index: 0, last: true }];
+    const windows: [number, number][] = [];
+    for (let from = view.start; from < view.end - 1e-9;) {
+        let to = from + longest >= view.end - 1e-9 ? view.end : Math.floor((from + longest) * 2 + 1e-9) / 2;
+        if (to <= from + 1e-9) to = Math.min(view.end, from + longest);
+        windows.push([from, to]);
+        from = to;
+    }
+    const span = Math.max(...windows.map(([from, to]) => to - from));
+    return windows.map(([from, to], index) => ({ from, to, span, index, last: index === windows.length - 1 }));
+}
+
+/** Where a time sits on a line, as a share of the full width (the longest line's span). */
+const share = (line: Line, time: number) => (time - line.from) / line.span * 100;
+/** The axis ticks on a line: every 0.5 s inside it. */
+function ticksOf(line: Line) {
     const ticks = [];
-    for (let tick = Math.ceil(view.start * 2) / 2; tick <= view.end + 1e-9; tick += 0.5) ticks.push(Number(tick.toFixed(1)));
+    for (let tick = Math.ceil(line.from * 2 - 1e-9) / 2; tick <= line.to + 1e-9; tick += 0.5) ticks.push(Number(tick.toFixed(1)));
     return ticks;
 }
 /** Seconds as the axis and tooltips write them, with a real minus sign. */
 const secondsText = (value: number) => String(Number(value.toFixed(2))).replace("-", "\u2212");
 
 /**
- * One display mode for a whole view: every row reports its width, and the view shows letters only if the
- * narrowest row has room for a letter per capture of its fastest row, else marks in every row.
+ * One layout for a whole view: every line reports the width it has, and the view breaks into lines for the
+ * narrowest, so every line of every row has the same px per second.
  */
 function useScale(rows: TimelineRow[]): Scale {
     const view = timelineView(rows);
@@ -163,8 +191,7 @@ function useScale(rows: TimelineRow[]): Scale {
     const report = useCallback((key: string, width: number) =>
         setWidths(previous => previous[key] === width ? previous : { ...previous, [key]: width }), []);
     const measured = Object.values(widths).filter(width => width > 0);
-    const dense = measured.length > 0 && view.period * Math.min(...measured) / (view.end - view.start) < LETTER_PX;
-    return { view, dense, report };
+    return { view, lines: linesOf(view, measured.length ? Math.min(...measured) : 0), report };
 }
 
 /** An element's content width, kept up to date. */
@@ -185,21 +212,47 @@ function useWidth(box: RefObject<HTMLElement | null>, onWidth: (width: number) =
 }
 
 /**
- * A capture row on a true time scale that fits its width: positions are shares of the view's span, so the rows of
- * one view share px per second. Each capture fills its own slot (a letter, or a bar when the view is dense: tall
- * for a capture that completes a sent frame, short for one that goes into the next). The shutter group is
- * hatched before 0, the steady part's passes banded, the axis's ticks drawn through. Pointing at the row (mouse
- * or touch), or the arrow keys after focusing it, name the nearest capture in a tooltip.
+ * Places a tooltip by its anchor with fixed positioning, so it never makes its dialog or the page longer: below the
+ * anchor, or above it where there is no room below, and inside the viewport and the dialog or panel around it.
  */
-export function LetterRow({ row, captureMs, scale, id, label }: TimelineRow & { scale: Scale; id: string; label: string }) {
+function placeTip(tip: HTMLElement, anchor: DOMRect, mark: DOMRect) {
+    const frame = tip.closest("dialog, .panel")?.getBoundingClientRect();
+    const margin = 6;
+    const left = Math.max(margin, frame?.left ?? 0);
+    const right = Math.min(innerWidth - margin, frame?.right ?? innerWidth);
+    const top = Math.max(margin, frame?.top ?? 0);
+    const bottom = Math.min(innerHeight - margin, frame?.bottom ?? innerHeight);
+    tip.style.maxWidth = `${Math.min(300, right - left)}px`;
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    // Where (0, 0) lands: the viewport's corner, or a containing block's.
+    const origin = tip.getBoundingClientRect();
+    let y = anchor.bottom + 5;
+    if (y + origin.height > bottom) y = Math.max(top, anchor.top - 5 - origin.height);
+    const x = Math.max(left, Math.min(mark.left + mark.width / 2 - 12, right - origin.width));
+    tip.style.left = `${x - origin.left}px`;
+    tip.style.top = `${y - origin.top}px`;
+}
+
+/**
+ * One line of a capture row on a true time scale: positions are shares of the line's time, and the line is as wide
+ * as its time on the view's scale. Each capture's letter is centred in its own slot; the shutter group is hatched
+ * before 0, the steady part's passes banded, the axis's ticks drawn through. Pointing at the line (mouse or touch),
+ * or the arrow keys after focusing it, name the nearest capture in a tooltip.
+ */
+export function LetterLine({ row, captureMs, scale, line, id, label }: TimelineRow & { scale: Scale; line: Line; id: string; label: string }) {
     const { t } = useT();
+    const track = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
+    const tipBox = useRef<HTMLSpanElement>(null);
     const [active, setActive] = useState<number | null>(null);
-    const { view, dense, report } = scale;
-    useWidth(box, useCallback((width: number) => report(id, width), [report, id]));
-    const marks = letterMarks(row, captureMs);
+    const key = `${id}:${line.index}`;
+    useWidth(track, useCallback((width: number) => scale.report(key, width), [scale.report, key]));
     const period = (row.captureMs ?? captureMs) / 1000;
-    const at = (time: number) => share(view, time);
+    const inside = (time: number) => time >= line.from - 1e-9 && (time < line.to - 1e-9 || line.last);
+    const marks = letterMarks(row, captureMs).filter(mark => inside(mark.time + period / 2));
+    const length = line.to - line.from;
+    const at = (time: number) => (Math.min(line.to, Math.max(line.from, time)) - line.from) / length * 100;
     const passes = new Map<number, [number, number]>();
     for (const mark of marks) {
         const range = passes.get(mark.pass) ?? [mark.time, mark.time];
@@ -207,59 +260,59 @@ export function LetterRow({ row, captureMs, scale, id, label }: TimelineRow & { 
     }
     const nearest = (clientX: number) => {
         const rect = box.current!.getBoundingClientRect();
-        const time = view.start + (clientX - rect.left) / (rect.width || 1) * (view.end - view.start) - period / 2;
+        const time = line.from + (clientX - rect.left) / (rect.width || 1) * length - period / 2;
         return marks.reduce((best, mark, index) => Math.abs(mark.time - time) < Math.abs(marks[best].time - time) ? index : best, 0);
     };
     const tip = active === null ? null : marks[active];
     const tipText = tip ? t("patch:letters.at", {
         seconds: secondsText(tip.time), meaning: t(LETTER_WORDS[tip.letter as keyof typeof LETTER_WORDS] ?? LETTER_WORDS.x),
     }) : "";
-    const tipAt = tip ? at(tip.time + period / 2) : 0;
-    // The tooltip starts just before its capture and stays inside the row (measured once it is drawn).
-    const tipBox = useRef<HTMLSpanElement>(null);
     useLayoutEffect(() => {
         const element = tipBox.current;
-        const width = box.current?.clientWidth ?? 0;
-        if (!element || !width) return;
-        element.style.left = `${Math.max(0, Math.min(tipAt / 100 * width - 12, width - element.offsetWidth))}px`;
+        const mark = box.current?.querySelector(".letter.active");
+        if (element && mark && box.current) placeTip(element, box.current.getBoundingClientRect(), mark.getBoundingClientRect());
     });
-    return <div ref={box} className={dense ? "letters dense" : "letters"} tabIndex={0} aria-label={tipText || label}
-        onPointerMove={event => setActive(nearest(event.clientX))} onPointerDown={event => setActive(nearest(event.clientX))}
-        onPointerLeave={() => setActive(null)} onFocus={() => setActive(index => index ?? 0)} onBlur={() => setActive(null)}
-        onKeyDown={event => {
-            const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            if (event.key === "Escape") setActive(null);
-            if (!step) return;
-            event.preventDefault();
-            setActive(index => Math.min(marks.length - 1, Math.max(0, (index ?? -step) + step)));
-        }}>
-        {[...passes].map(([pass, [from, to]]) => <span key={pass} aria-hidden="true"
-            className={pass < 0 ? "letters-band shutter" : pass % 2 ? "letters-band odd" : "letters-band"}
-            style={{ left: `${at(from)}%`, width: `${at(to) - at(from)}%` }} />)}
-        {ticksOf(view).map(tick => <span key={tick} aria-hidden="true" data-seconds={tick}
-            className={tick === 0 ? "letters-tick zero" : "letters-tick"} style={{ left: `${at(tick)}%` }} />)}
-        {marks.map((mark, index) => <span key={index} aria-hidden="true"
-            className={`letter letter-${mark.letter.toLowerCase()}${mark.letter === mark.letter.toUpperCase() ? " sent" : ""}${index === active ? " active" : ""}`}
-            style={{ left: `${at(mark.time + period / 2)}%` }}>{dense ? null : mark.letter}</span>)}
-        {tip ? <span ref={tipBox} className="letters-tip" role="tooltip" style={{ left: `${tipAt}%` }}>{tipText}</span> : null}
+    if (!marks.length) return <div ref={track} className="letters-track" />;
+    return <div ref={track} className="letters-track">
+        <div ref={box} className="letters" data-line={line.index} tabIndex={0} aria-label={tipText || label}
+            style={{ width: `${length / line.span * 100}%` }}
+            onPointerMove={event => setActive(nearest(event.clientX))} onPointerDown={event => setActive(nearest(event.clientX))}
+            onPointerLeave={() => setActive(null)} onFocus={() => setActive(index => index ?? 0)} onBlur={() => setActive(null)}
+            onKeyDown={event => {
+                const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                if (event.key === "Escape") setActive(null);
+                if (!step) return;
+                event.preventDefault();
+                setActive(index => Math.min(marks.length - 1, Math.max(0, (index ?? -step) + step)));
+            }}>
+            {[...passes].map(([pass, [from, to]]) => <span key={pass} aria-hidden="true"
+                className={pass < 0 ? "letters-band shutter" : pass % 2 ? "letters-band odd" : "letters-band"}
+                style={{ left: `${at(from)}%`, width: `${at(to) - at(from)}%` }} />)}
+            {ticksOf(line).map(tick => <span key={tick} aria-hidden="true" data-seconds={tick}
+                className={tick === 0 ? "letters-tick zero" : "letters-tick"} style={{ left: `${at(tick)}%` }} />)}
+            {marks.map((mark, index) => <span key={index} aria-hidden="true"
+                className={`letter letter-${mark.letter.toLowerCase()}${mark.letter === mark.letter.toUpperCase() ? " sent" : ""}${index === active ? " active" : ""}`}
+                style={{ left: `${at(mark.time + period / 2)}%` }}>{mark.letter}</span>)}
+            {tip ? <span ref={tipBox} className="letters-tip" role="tooltip">{tipText}</span> : null}
+        </div>
     </div>;
 }
 
-/**
- * The time axis under a view's rows: a short tick every 0.5 s, each label beside its tick (the last one before
- * it), so no line crosses a label. Where the row is too narrow for every label, a label that would touch its
- * neighbour is left out (its tick stays); the last one always shows.
- */
 /** The least room between two axis labels (px). */
 const LABEL_GAP = 12;
 
-function TimeAxis({ view, className }: { view: View; className?: string }) {
+/**
+ * The time axis of one line: a short tick every 0.5 s, each label beside its tick (the last one before it), so no
+ * line crosses a label. Where the line is too narrow for every label, a label that would touch its neighbour is
+ * left out (its tick stays); the last one always shows.
+ */
+function TimeAxis({ line, className }: { line: Line; className?: string }) {
     const { t } = useT();
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     useWidth(box, setWidth);
-    const ticks = ticksOf(view).map((tick, index, all) => {
-        const at = share(view, tick);
+    const ticks = ticksOf(line).map((tick, index, all) => {
+        const at = share(line, tick);
         const text = t("patch:letters.tick", { seconds: secondsText(tick) });
         const end = index === all.length - 1 && at > 85;
         const x = at / 100 * width;
@@ -274,7 +327,7 @@ function TimeAxis({ view, className }: { view: View; className?: string }) {
             if (item.label) edge = item.to;
         }
     }
-    return <div ref={box} className={className ? `time-axis ${className}` : "time-axis"} aria-hidden="true">
+    return <div ref={box} className={className ? `time-axis ${className}` : "time-axis"} data-line={line.index} aria-hidden="true">
         {ticks.map(item => <span key={item.tick} data-seconds={item.tick} style={{ left: `${item.at}%` }}
             className={["axis-tick", item.tick === 0 ? "zero" : "", item.end ? "end" : ""].join(" ").trim()}>
             {item.label ? <span className="axis-label">{item.text}</span> : null}
@@ -287,22 +340,14 @@ const LEGEND = [
     ["c", "patch:legend.adjust"], ["x", "patch:legend.unused"],
 ] as const;
 
-/** The legend: a coloured swatch per kind of capture, as the rows draw them (letters or marks). */
-function Legend({ dense }: { dense: boolean }) {
+/** The legend: a coloured swatch per kind of capture, with its letter as the rows draw it. */
+function Legend() {
     const { t } = useT();
-    return <div className={dense ? "letters-legend dense" : "letters-legend"}>
+    return <div className="letters-legend">
         {LEGEND.map(([letter, key]) => <span className="legend-item" key={letter}>
             <i className={`swatch letter-${letter.toLowerCase()}${letter === "p" ? " next" : ""}`} aria-hidden="true">{letter}</i>{t(key)}</span>)}
         <span className="legend-item"><i className="swatch shaded" aria-hidden="true" />{t("patch:legend.shaded")}</span>
     </div>;
-}
-
-/** "In 2 s: 43 pictures, 4 temperature frames". */
-function SentCount({ row, captureMs }: TimelineRow) {
-    const { t } = useT();
-    const { pictures, temperature } = sentIn(row, captureMs, WINDOW);
-    return <span className="timeline-count">{temperature ? t("patch:letters.count", { pictures, temperature })
-        : t("patch:letters.countPictures", { pictures })}</span>;
 }
 
 /** The choices to show: what the user picked, else what the camera holds, else the first available variant's. */
@@ -380,7 +425,28 @@ export function Patch({ model }: ConsoleProps) {
         : match?.version ? t("patch:reason.otherVersion", { version: match.version }) : t("patch:reason.identify", { identify: t("common:identify") });
     const canApply = (item: Variant | undefined) => !locked && !!item?.available && !holds(item);
     const description = (item: Variant) => describeVariant(firmware!, item).map(line => coreText(line.message)).join(" ");
-    const mainScale = useScale([...stockRow(firmware), ...variantRow(variant)]);
+    const [narrowAt, setNarrowAt] = useState<{ version: string; width: number } | null>(null);
+    const [viewport, setViewport] = useState(() => typeof innerWidth === "number" ? innerWidth : 1440);
+    const cards = viewport <= CARDS_PX || (narrowAt?.version === firmware.version && viewport <= narrowAt.width);
+    // The table did not fit (it scrolls sideways): cards, until the window is wider than it was then.
+    useLayoutEffect(() => {
+        const dialog = compare.current;
+        if (!dialog) return;
+        const fit = () => {
+            setViewport(innerWidth);
+            const list = dialog.querySelector(".compare-scroll");
+            if (dialog.open && !cards && list && list.scrollWidth > list.clientWidth + 1) setNarrowAt({ version: firmware.version, width: innerWidth });
+        };
+        fit();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(fit);
+        observer.observe(dialog);
+        addEventListener("resize", fit);
+        return () => {
+            observer.disconnect();
+            removeEventListener("resize", fit);
+        };
+    }, [cards, firmware.version]);
     const compareScale = useScale([...stockRow(firmware), ...firmware.variants.flatMap(variantRow)]);
     const timelines = firmware.variants.some(item => item.letters);
     const facts = new Map(firmware.variants.map(item => [item.key, variantFacts(firmware, item)]));
@@ -437,41 +503,31 @@ export function Patch({ model }: ConsoleProps) {
             {variant ? <div id="patch-description" className="patch-description">
                 <p>{description(variant)}</p>
                 {variant.available ? null : <small className="patch-status unavailable">{coreText(PATCH_WORDS.unavailable())}</small>}
-                {variant.letters ? <figure className="timeline">
-                    {stockRow(firmware).map(({ row, captureMs }) => <div className="timeline-row" key="stock" data-row="stock">
-                        <div className="timeline-head"><b className="timeline-name">{t("patch:row.stock")}</b><SentCount row={row} captureMs={captureMs} /></div>
-                        <LetterRow row={row} captureMs={captureMs} scale={mainScale} id="stock" label={t("patch:row.stock")} />
-                    </div>)}
-                    <div className="timeline-row" data-row="chosen">
-                        <div className="timeline-head"><b className="timeline-name">{t("patch:row.chosen")}</b>
-                            <SentCount row={variant.letters} captureMs={variant.timing.captureMs} /></div>
-                        <LetterRow row={variant.letters} captureMs={variant.timing.captureMs} scale={mainScale} id="chosen" label={t("patch:row.chosen")} />
-                    </div>
-                    <TimeAxis view={mainScale.view} />
-                    <Legend dense={mainScale.dense} />
-                </figure> : null}
             </div> : null}
+            <div className="patch-compare">
+                <button id="patch-compare" onClick={() => compare.current?.showModal()}><Icon name="clock" />{t("patch:compare.button")}</button>
+                <small id="patch-compare-hint">{t("patch:compare.hint", { compare: t("patch:compare.button") })}</small>
+            </div>
             <div className="row patch-actions">
                 <button id="patch-apply" data-action="apply" className="primary" disabled={!canApply(variant)} onClick={() => variant && change(variant.key)}>
                     {t("patch:apply.button")}</button>
                 <button id="patch-restore" data-action="restore" disabled={locked || onCamera === "stock"} onClick={() => change("stock")}>
                     {t("patch:restore.button")}</button>
-                <button id="patch-compare" className="plain" onClick={() => compare.current?.showModal()}>
-                    {t("patch:compare.button")}</button>
             </div>
             {reason ? <small id="patch-reason">{reason}</small> : null}
         </div>
         <small>{t("patch:detail")}</small>
-        <dialog ref={compare} id="patch-compare-dialog" aria-labelledby="patch-compare-title">
+        <dialog ref={compare} id="patch-compare-dialog" className={cards ? "cards" : undefined} aria-labelledby="patch-compare-title">
             <h2 id="patch-compare-title">{t("patch:compare.title", { version: firmware.version })}</h2>
-            <div className="compare-scroll"><table className="compare">
+            <div className="compare-scroll"><table className={compareScale.lines.length > 1 ? "compare wrapped" : "compare"}>
                 <thead><tr>
                     <th className="c-lead" />
                     {firmware.options.map(option => <th key={option.key} className="c-opt" scope="col">{coreText(optionName(option))}</th>)}
                     <th className="c-num" scope="col">{t("patch:compare.fps")}</th>
                     {showLost ? <th className="c-num" scope="col">{t("patch:compare.lost")}</th> : null}
                     {showOffset ? <th className="c-num" scope="col">{t("patch:compare.offset")}</th> : null}
-                    {timelines ? <th className="c-time" style={{ width: Math.max(MIN_TIMELINE, lettersWidth(compareScale.view)) + CELL_PADDING }}><TimeAxis view={compareScale.view} /></th> : null}
+                    {timelines ? <th className="c-time" style={{ width: Math.max(MIN_TIMELINE, lettersWidth(compareScale.view)) + CELL_PADDING }}>
+                        <TimeAxis line={compareScale.lines[0]} /></th> : null}
                     <th className="c-act" />
                 </tr></thead>
                 <tbody>
@@ -482,10 +538,11 @@ export function Patch({ model }: ConsoleProps) {
                             return <td key={option.key} className="c-opt">{value ? coreText(value) : "—"}</td>;
                         })}
                         {numbers(stockFacts)}
-                        {timelines ? <td className="c-time">{stockRow(firmware).map(({ row, captureMs }) => <Fragment key="stock">
-                            <LetterRow row={row} captureMs={captureMs} scale={compareScale} id="stock" label={t("patch:row.stock")} />
-                            <TimeAxis view={compareScale.view} className="phone-only" />
-                        </Fragment>)}</td> : null}
+                        {timelines ? <td className="c-time">{stockRow(firmware).map(({ row, captureMs }) => compareScale.lines.map(line =>
+                            <Fragment key={line.index}>
+                                <LetterLine row={row} captureMs={captureMs} scale={compareScale} line={line} id="stock" label={t("patch:row.stock")} />
+                                <TimeAxis line={line} className="line-axis" />
+                            </Fragment>))}</td> : null}
                         <td className="c-act" />
                     </tr>
                     {firmware.variants.map(item => {
@@ -503,10 +560,11 @@ export function Patch({ model }: ConsoleProps) {
                                         : <th key={option.key} scope="row" className="c-opt">{value}{holds(item) ? cameraDot : null}</th>;
                                 })}
                                 {numbers(facts.get(item.key)!)}
-                                {timelines ? <td className="c-time">{variantRow(item).map(({ row, captureMs }) => <Fragment key={item.key}>
-                                    <LetterRow row={row} captureMs={captureMs} scale={compareScale} id={item.key} label={name} />
-                                    <TimeAxis view={compareScale.view} className="phone-only" />
-                                </Fragment>)}</td> : null}
+                                {timelines ? <td className="c-time">{variantRow(item).map(({ row, captureMs }) => compareScale.lines.map(line =>
+                                    <Fragment key={line.index}>
+                                        <LetterLine row={row} captureMs={captureMs} scale={compareScale} line={line} id={item.key} label={name} />
+                                        <TimeAxis line={line} className="line-axis" />
+                                    </Fragment>))}</td> : null}
                                 <td className="c-act"><button data-action="apply" disabled={!canApply(item)} onClick={() => {
                                     compare.current?.close();
                                     setPicked({ key: pickKey, choices: { ...item.choices } });
@@ -520,7 +578,7 @@ export function Patch({ model }: ConsoleProps) {
                 </tbody>
             </table></div>
             <div className="compare-footer">
-                {timelines ? <Legend dense={compareScale.dense} /> : <span />}
+                {timelines ? <Legend /> : <span />}
                 <form method="dialog"><button className="primary">{t("patch:compare.close")}</button></form>
             </div>
         </dialog>

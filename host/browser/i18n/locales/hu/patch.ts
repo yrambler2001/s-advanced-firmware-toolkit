@@ -43,6 +43,8 @@ export default {
   'restore.button': 'Eredeti visszaállítása',
   /** Button: opens a table of every variant. */
   'compare.button': 'Összes változat összevetése',
+  /** A line under the compare button, pointing to it: `{compare}` is that button's label, already in your language; quote it as your language quotes a button's name. */
+  'compare.hint': 'Hogy az egyes változatok hogyan használják az érzékelő felvételeit az időben, azt a „{compare}” mutatja.',
   /**
    * The text under the options. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */
@@ -63,14 +65,8 @@ export default {
   'letter.unused': 'Nincs használva.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} mp',
-  /** A timeline row's label: the original firmware. Short. */
+  /** The compare table's first row's label: the original firmware. Short. */
   'row.stock': 'Eredeti',
-  /** A timeline row's label: the variant the options above choose. Short. */
-  'row.chosen': 'Ezekkel a beállításokkal',
-  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
-  'letters.count': '2 mp alatt: {pictures} kép, {temperature} hőmérsékleti képkocka',
-  /** The same, for firmware without temperature frames. */
-  'letters.countPictures': '2 mp alatt: {pictures} kép',
   /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
   'legend.picture': 'kép',
   'legend.temperature': 'hőmérsékleti képkocka',

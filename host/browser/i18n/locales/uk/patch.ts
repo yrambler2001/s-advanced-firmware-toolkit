@@ -43,6 +43,8 @@ export default {
   'restore.button': 'Повернути заводську',
   /** Button: opens a table of every variant. */
   'compare.button': 'Порівняти всі варіанти',
+  /** A line under the compare button, pointing to it: `{compare}` is that button's label, already in your language; quote it as your language quotes a button's name. */
+  'compare.hint': 'Щоб побачити, як кожен варіант використовує захоплення сенсора в часі, відкрийте «{compare}».',
   /**
    * The text under the options. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */
@@ -63,14 +65,8 @@ export default {
   'letter.unused': 'Не використовується.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} с',
-  /** A timeline row's label: the original firmware. Short. */
+  /** The compare table's first row's label: the original firmware. Short. */
   'row.stock': 'Заводська',
-  /** A timeline row's label: the variant the options above choose. Short. */
-  'row.chosen': 'З цими параметрами',
-  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
-  'letters.count': 'За 2 с: зображень — {pictures}, температурних кадрів — {temperature}',
-  /** The same, for firmware without temperature frames. */
-  'letters.countPictures': 'За 2 с: зображень — {pictures}',
   /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
   'legend.picture': 'зображення',
   'legend.temperature': 'температурний кадр',

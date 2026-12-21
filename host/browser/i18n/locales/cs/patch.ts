@@ -43,6 +43,8 @@ export default {
   'restore.button': 'Obnovit původní',
   /** Button: opens a table of every variant. */
   'compare.button': 'Porovnat všechny varianty',
+  /** A line under the compare button, pointing to it: `{compare}` is that button's label, already in your language; quote it as your language quotes a button's name. */
+  'compare.hint': 'Jak každá varianta v čase využívá zachycení senzoru, ukáže „{compare}“.',
   /**
    * The text under the options. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */
@@ -63,14 +65,8 @@ export default {
   'letter.unused': 'Nepoužito.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
-  /** A timeline row's label: the original firmware. Short. */
+  /** The compare table's first row's label: the original firmware. Short. */
   'row.stock': 'Původní',
-  /** A timeline row's label: the variant the options above choose. Short. */
-  'row.chosen': 'S těmito volbami',
-  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
-  'letters.count': 'Za 2 s – obrazy: {pictures}, teplotní snímky: {temperature}',
-  /** The same, for firmware without temperature frames. */
-  'letters.countPictures': 'Za 2 s – obrazy: {pictures}',
   /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
   'legend.picture': 'obraz',
   'legend.temperature': 'teplotní snímek',

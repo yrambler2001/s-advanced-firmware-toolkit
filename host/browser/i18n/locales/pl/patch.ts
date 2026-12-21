@@ -43,6 +43,8 @@ export default {
   'restore.button': 'Przywróć oryginał',
   /** Button: opens a table of every variant. */
   'compare.button': 'Porównaj wszystkie warianty',
+  /** A line under the compare button, pointing to it: `{compare}` is that button's label, already in your language; quote it as your language quotes a button's name. */
+  'compare.hint': 'Jak każdy wariant wykorzystuje w czasie ujęcia czujnika, pokazuje „{compare}”.',
   /**
    * The text under the options. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */
@@ -63,14 +65,8 @@ export default {
   'letter.unused': 'Nieużywane.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
-  /** A timeline row's label: the original firmware. Short. */
+  /** The compare table's first row's label: the original firmware. Short. */
   'row.stock': 'Oryginał',
-  /** A timeline row's label: the variant the options above choose. Short. */
-  'row.chosen': 'Z tymi opcjami',
-  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
-  'letters.count': 'W 2 s – obrazy: {pictures}, klatki temperatury: {temperature}',
-  /** The same, for firmware without temperature frames. */
-  'letters.countPictures': 'W 2 s – obrazy: {pictures}',
   /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
   'legend.picture': 'obraz',
   'legend.temperature': 'klatka temperatury',

@@ -105,14 +105,15 @@ describe('the Patch tab\'s words', () => {
     }
   });
 
-  it('labels the rows plainly, counts in words, and keeps the engineering notes out', async () => {
+  it('keeps the timelines in the compare dialog: the main view points to it; plain labels, no engineering notes', async () => {
     await show(null, false);
     await pick('14.12.1.24');
-    expect($$('#patch-description .timeline-name').map((name) => name.textContent)).toEqual(['Stock', 'With these options']);
-    expect($$('#patch-description .timeline-count').map((count) => count.textContent)).toEqual([
-      'In 2 s: 12 pictures, 4 temperature frames', 'In 2 s: 43 pictures, 4 temperature frames',
-    ]);
-    expect($('#patch-description .letters-legend')?.textContent).toBe(
+    expect($$('#patch-description .letters, #patch-description .time-axis, #patch-description .letters-legend')).toEqual([]);
+    expect($('#patch-compare')?.textContent).toBe('Compare all variants');
+    expect($('#patch-compare-hint')?.textContent).toBe(
+      'To see how each variant uses the sensor’s captures over time, open Compare all variants.',
+    );
+    expect($('#patch-compare-dialog .letters-legend')?.textContent).toBe(
       'PpictureTtemperature frameSshutter framepgoes into the next onecsensor adjustxunusedshutter closed',
     );
     expect(host.textContent).not.toMatch(/capture loop|captures a picture|\d P from|shutter:|One letter per capture/);

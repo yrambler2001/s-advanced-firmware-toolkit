@@ -43,6 +43,8 @@ export default {
   'restore.button': 'Atkurti originalą',
   /** Button: opens a table of every variant. */
   'compare.button': 'Palyginti visus variantus',
+  /** A line under the compare button, pointing to it: `{compare}` is that button's label, already in your language; quote it as your language quotes a button's name. */
+  'compare.hint': 'Kaip kiekvienas variantas laikui bėgant naudoja jutiklio fiksavimus, parodo „{compare}“.',
   /**
    * The text under the options. "SHA-256" is a checksum name: keep it. "The app" is the app running on the device: it encodes the modified firmware, i.e. turns the modified plaintext back into an encoded image, on the device.
    */
@@ -63,14 +65,8 @@ export default {
   'letter.unused': 'Nenaudojama.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
-  /** A timeline row's label: the original firmware. Short. */
+  /** The compare table's first row's label: the original firmware. Short. */
   'row.stock': 'Originalas',
-  /** A timeline row's label: the variant the options above choose. Short. */
-  'row.chosen': 'Su šiomis parinktimis',
-  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
-  'letters.count': 'Per 2 s – vaizdai: {pictures}, temperatūros kadrai: {temperature}',
-  /** The same, for firmware without temperature frames. */
-  'letters.countPictures': 'Per 2 s – vaizdai: {pictures}',
   /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
   'legend.picture': 'vaizdas',
   'legend.temperature': 'temperatūros kadras',

@@ -191,28 +191,29 @@ and processed files separately.
 - **Patch** shows the [firmware options](#firmware-options) of one version
   at a time, with or without a camera: a version list (3.8.1.24,
   3.9.2.0, 3.10.1.25, 14.12.1.24; the last one viewed, else 3.10.1.25), the
-  option controls, the description, the capture timeline, and
-  **Compare all variants**. An interval button names the interval it gives at
-  the chosen rate, as the description and "stock: …" write it (within 10 % of
-  0.5 s or 1 s the nominal value, else one decimal): "0.6 s" / "1.3 s" at
-  25 fps on 14.12.1.24, "0.5 s" / "1 s" at 32 fps and on 3.10.1.25. The
-  timeline has two rows, **Stock** and **With these options**, each with
-  "In 2 s: 43 pictures, 4 temperature frames", one time axis under both and a
-  legend with a coloured swatch per kind of capture; it reaches to 8 px from
-  the panel's edges so letters show wherever they fit. **Compare all
+  option controls, the description, **Compare all variants** with a line
+  that says what it shows ("To see how each variant uses the sensor's
+  captures over time, open Compare all variants."), and **Apply** and
+  **Restore stock**; the capture timelines are in the dialog only. An
+  interval button names the interval it gives at the chosen rate, as the
+  description and "stock: …" write it (within 10 % of 0.5 s or 1 s the
+  nominal value, else one decimal): "0.6 s" / "1.3 s" at 25 fps on
+  14.12.1.24, "0.5 s" / "1 s" at 32 fps and on 3.10.1.25. **Compare all
   variants** is a table sized to its content: stock first (its own values,
   muted), then one row per variant with each option's value (the second
   choice in bold), **Pictures/s** (the pictures sent a second, net of
   temperature frames), **Lost/s** (what the temperature frames cost, as the
   description says), the temperature offset ("+0.4 °C" or "—"), the timeline
-  (the widest column, its axis in the header) and **Apply**. Pictures/s and
-  Lost/s, each rounded to 0.1, add up to the description's rate between
-  temperature frames (22.2 + 3.2 = 25.4 at 25 fps); stock's Pictures/s is what
-  its letter row sends (6.3 on 14.12.1.24, 7.0 on 3.10.1.25), its Lost/s "—".
-  The chevron before a row shows its full
-  description, and the legend sits beside **Close**. On a phone each variant
-  is a card: its values and **Apply**, its numbers, its timeline with its own
-  axis. **Apply** and **Restore stock** stay off until
+  (the widest column, as wide as its letters need on one line, its axis in
+  the header) and **Apply**. Pictures/s and Lost/s, each rounded to 0.1, add
+  up to the description's rate between temperature frames (22.2 + 3.2 = 25.4
+  at 25 fps); stock's Pictures/s is what its letter row sends (6.3 on
+  14.12.1.24, 7.0 on 3.10.1.25), its Lost/s "—". The chevron before a row
+  shows its full description, and the legend (a coloured swatch per kind of
+  capture) sits beside **Close**. On a phone, or wherever the table would not
+  fit its letters on one line, each variant is a card: its values and
+  **Apply**, its numbers, then its timeline in lines, each with its own axis.
+  **Apply** and **Restore stock** stay off until
   Identify finds a camera running the version on view; the line under them
   says why ("Connect a camera and click Identify to apply", or "The camera
   runs X; switch to X to apply").
@@ -377,25 +378,26 @@ frame; `c` only adjusts the sensor; `x` is used for nothing. The row has a
 and takes no time), an optional `label`, optional `counts` (else computed),
 an optional `captureMs` (else the variant's capture period) and optional
 `times` (seconds from the end of the shutter group, for captures that are not
-evenly spaced). The Patch tab draws the stock row and the chosen variant's
-row, and the compare table one row per variant under the stock row, on a
-true time scale that fits the width, with no scrolling: every row of a view
-spans the same time (from the earliest shutter capture to at least 2.0 s), so
-its px per second is the row's width over that span and 0 s, 1 s and 2.0 s
-sit at the same x in every row. Each capture is centred in its own slot; the
-shutter group is hatched to the left of 0 s, the steady passes are banded,
-and the axis's 0.5 s ticks run through the rows. The axis labels sit beside
-their ticks (the last one before it), never crossed by a line; where a row is
-too narrow for every label, one that would touch its neighbour is left out.
-A view has one display mode: letters (11 px monospace) when every row has
-6.5 px a capture, else a thin coloured mark per capture in every row (tall for
-a capture that completes a sent frame, short for one that goes into the
-next). The compare table asks for the width its letters need. Pointing at a
-row (mouse or touch), or the arrow keys after focusing it, names the nearest
-capture and its time, for example "0.47 s: Picture: sent and shown.", in a
-tooltip that stays inside the row. The rows' `label` and `counts` are for
-`app patch list --letters`, which prints the rows as text; the page writes
-only "In 2 s: … pictures, … temperature frames". The rows are FW-V1's (`docs/patch_options.json`): the shutter group,
+evenly spaced). The compare dialog draws one row per variant under the stock
+row, on a true time scale, with no scrolling sideways: every row spans the same
+time (from the earliest shutter capture to at least 2.0 s) and every capture is
+a letter (11 px monospace) at least 7 px from the next, centred in its own slot;
+there are no marks. In the table a row is one line, the timeline column as wide
+as the fastest row's letters need. In a card narrower than that, the time wraps
+into lines that break at 0.5 s marks (for example −0.6 to 0.5 s, 0.5 to 1.5 s,
+1.5 to 2.0 s), each as long as fits; every line of every row has the px per
+second of the longest line, so a tick sits at the same x on a line in every
+row, and each line has its own axis. The shutter group is hatched to the left
+of 0 s, the steady passes are banded, and the axis's 0.5 s ticks run through
+the rows. The axis labels sit beside their ticks (the last one before it),
+never crossed by a line; where a line is too narrow for every label, one that
+would come within 12 px of its neighbour is left out. Pointing at a row (mouse
+or touch), or the arrow keys after focusing it, names the nearest capture and
+its time, for example "0.47 s: Picture: sent and shown.", in a tooltip placed
+with fixed positioning below the row, or above it where there is no room,
+inside the viewport and the dialog: it never scrolls or lengthens the dialog
+or the page. The rows' `label` and `counts` are for `app patch list
+--letters`, which prints the rows as text. The rows are FW-V1's (`docs/patch_options.json`): the shutter group,
 then 2.0 s of steady captures, evenly spaced. 3.10.1.25's shutter group is
 `xxSSSxx` (each shutter frame is one capture).
 

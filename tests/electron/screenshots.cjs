@@ -46,7 +46,8 @@ const PAGE = `
     };
     window.hover = async (selector, index, letterIndex) => {
         const row = document.querySelectorAll(selector)[index];
-        const letter = row.querySelectorAll(".letter")[letterIndex];
+        const letters = row.querySelectorAll(".letter");
+        const letter = letters[Math.min(letterIndex, letters.length - 1)];
         const box = letter.getBoundingClientRect();
         row.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.top + 4 }));
         await frame();
@@ -83,11 +84,21 @@ async function main() {
         try { await run(`localStorage.clear()`); } catch { /* none */ }
     }
 
-    /** The panel that holds `selector`, at the page's full height, or the window as it is (`whole`). */
+    /**
+     * The panel that holds `selector`, at the page's full height; the window as it is (`whole` true); or the whole
+     * page at its full height (`whole` "page").
+     */
     async function capture(name, selector, whole) {
         await run(`await frame(); await sleep(60);`);
         let image;
-        if (whole) {
+        if (whole === "page") {
+            const [width, height] = win.getContentSize();
+            const full = await run(`return Math.ceil(document.scrollingElement.scrollHeight)`);
+            win.setContentSize(width, Math.max(height, full));
+            await run(`await frame(); await sleep(150);`);
+            image = await contents.capturePage();
+            win.setContentSize(width, height);
+        } else if (whole) {
             image = await contents.capturePage();
         } else {
             const [width, height] = win.getContentSize();
@@ -114,12 +125,16 @@ async function main() {
         ["main-3101-18fps-1s", `await setVersion("3.10.1.25"); await choose("rate=18", "temp-every=1s");`],
         ["main-14122", `await setVersion("14.12.1.24");`],
         ["main-14122-32fps-1cap-1s", `await setVersion("14.12.1.24"); await choose("rate=32", "temp-from=1", "temp-every=1s");`],
-        ["hover-14122", `await setVersion("14.12.1.24"); await hover("#patch-description .letters", 1, 20);`],
         ["compare-3101", `await setVersion("3.10.1.25"); byId("patch-compare").click();`, true],
         ["compare-14122", `await setVersion("14.12.1.24"); byId("patch-compare").click();`, true],
         ["compare-14122-detail", `await setVersion("14.12.1.24"); byId("patch-compare").click(); await frame();
             document.querySelectorAll("#patch-compare-dialog .compare-more")[5].click(); await frame();
             await hover("#patch-compare-dialog .letters", 3, 30);`, true],
+        // The last row's tooltip, in the compare table scrolled to its end.
+        ["hover-last-compare", `await setVersion("14.12.1.24"); byId("patch-compare").click(); await frame();
+            const list = document.querySelector("#patch-compare-dialog .compare-scroll"); list.scrollTop = list.scrollHeight; await frame();
+            const rows = document.querySelectorAll("#patch-compare-dialog .letters"); const last = rows[rows.length - 1];
+            await hover("#patch-compare-dialog .letters", rows.length - 1, last.querySelectorAll(".letter").length - 3);`, true],
         ["camera-14122", `byId("connect").click(); for (let i = 0; i < 200 && byId("connect").disabled !== false; i++) await sleep(30);
             await sleep(300); await openPatch(); patchModel().keepMatch({ version: "14.12.1.24", variant: "rate=25,temp-from=2,temp-every=0.5s", digest: "ab" });
             await frame(); await choose("rate=32");`],
@@ -134,7 +149,11 @@ async function main() {
                 // Dark: the views that matter for parity only.
                 if (theme === "dark" && !/^(main-14122$|compare-14122$|hover)/.test(scene)) continue;
                 await load();
-                await run(setup);
+                try {
+                    await run(setup);
+                } catch (error) {
+                    throw new Error(`${theme} ${width} ${scene}: ${error.message}`);
+                }
                 await capture(`${theme}-${width}-${scene}`, ".controls", whole);
             }
         }
