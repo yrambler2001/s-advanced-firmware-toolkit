@@ -520,6 +520,9 @@ async function checkPatchViews() {
         const dialog = byId("patch-compare-dialog");
         await steady(dialog);
         const where = version + " compare";
+        // Opening it points at nothing: Close has the focus and no tooltip shows until the pointer or the arrow keys ask.
+        if (dialog.querySelector(".letters-tip")) problems.push(where + ": a tooltip is open as the dialog opens");
+        if (document.activeElement !== byId("patch-compare-close")) problems.push(where + ": the focus is on " + (document.activeElement?.className || document.activeElement?.tagName) + ", not Close");
         const cards = dialog.classList.contains("cards");
         if (cards === wide) problems.push(where + ": " + (cards ? "cards" : "a table") + " at " + innerWidth + " px");
         const lines = checkTimelines(where, dialog);

@@ -286,7 +286,7 @@ export function LetterLine({ row, captureMs, scale, line, id, label }: TimelineR
         <div ref={box} className="letters" data-line={line.index} tabIndex={0} aria-label={tipText || label}
             style={{ width: `${length / line.span * 100}%` }}
             onPointerMove={event => setActive(nearest(event.clientX))} onPointerDown={event => setActive(nearest(event.clientX))}
-            onPointerLeave={() => setActive(null)} onFocus={() => setActive(index => index ?? 0)} onBlur={() => setActive(null)}
+            onPointerLeave={() => setActive(null)} onBlur={() => setActive(null)}
             onKeyDown={event => {
                 const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
                 if (event.key === "Escape") setActive(null);
@@ -442,6 +442,8 @@ export function Patch({ model }: ConsoleProps) {
         setViewport(innerWidth);
         setOpened(count => count + 1);
         compare.current?.showModal();
+        // Focus Close, not the first row: a focused row would read as a pointed-at capture.
+        compare.current?.querySelector<HTMLButtonElement>("#patch-compare-close")?.focus();
     }
     const cards = viewport <= CARDS_PX || (narrowAt?.version === firmware.version && viewport <= narrowAt.width);
     // The table did not fit (it scrolls sideways): cards, until the window is wider than it was then.
@@ -595,7 +597,7 @@ export function Patch({ model }: ConsoleProps) {
             </table></div>
             <div className="compare-footer">
                 {timelines ? <Legend /> : <span />}
-                <form method="dialog"><button className="primary">{t("patch:compare.close")}</button></form>
+                <form method="dialog"><button id="patch-compare-close" className="primary" autoFocus>{t("patch:compare.close")}</button></form>
             </div>
         </dialog>
     </div>;
