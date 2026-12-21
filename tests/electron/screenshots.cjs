@@ -121,6 +121,13 @@ async function main() {
     const scenes = [
         ["main-3824", `await setVersion("3.8.1.24");`],
         ["compare-3824", `await setVersion("3.8.1.24"); byId("patch-compare").click();`, true],
+        ["main-3920", `await setVersion("3.9.2.0");`],
+        ["compare-3920", `await setVersion("3.9.2.0"); byId("patch-compare").click();`, true],
+        // A tooltip in each of the two new versions' rows: 3.8.1.24's patched row, 3.9.2.0's stock row.
+        ["hover-3824", `await setVersion("3.8.1.24"); byId("patch-compare").click(); await frame();
+            await hover("#patch-compare-dialog .letters", 1, 20);`, true],
+        ["hover-3920", `await setVersion("3.9.2.0"); byId("patch-compare").click(); await frame();
+            await hover("#patch-compare-dialog .letters", 0, 12);`, true],
         ["main-3101", `await setVersion("3.10.1.25");`],
         ["main-3101-18fps-1s", `await setVersion("3.10.1.25"); await choose("rate=18", "temp-every=1s");`],
         ["main-14122", `await setVersion("14.12.1.24");`],
@@ -147,7 +154,7 @@ async function main() {
             win.setContentSize(width, height);
             for (const [scene, setup, whole] of scenes) {
                 // Dark: the views that matter for parity only.
-                if (theme === "dark" && !/^(main-14122$|compare-14122$|hover)/.test(scene)) continue;
+                if (theme === "dark" && !/^(main-14122$|compare-14122$|compare-3824$|compare-3920$|hover)/.test(scene)) continue;
                 await load();
                 try {
                     await run(setup);

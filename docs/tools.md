@@ -207,8 +207,10 @@ and processed files separately.
   (the widest column, as wide as its letters need on one line, its axis in
   the header) and **Apply**. Pictures/s and Lost/s, each rounded to 0.1, add
   up to the description's rate between temperature frames (22.2 + 3.2 = 25.4
-  at 25 fps); stock's Pictures/s is what its letter row sends (6.3 on
-  14.12.1.24, 7.0 on 3.10.1.25), its Lost/s "—". The chevron before a row
+  at 25 fps); stock's Pictures/s is what its letter row sends in its
+  first whole pass (6.3 on 14.12.1.24, 7.0 on 3.10.1.25, 8.0 on 3.8.1.24,
+  8.9 on 3.9.2.0), its Lost/s "—". Every version has timelines, stock's
+  first. The chevron before a row
   shows its full description, and the legend (a coloured swatch per kind of
   capture) sits beside **Close**. On a phone, or wherever the table would not
   fit its letters on one line, each variant is a card: its values and
@@ -270,8 +272,8 @@ stock) to any other is one write. The data is
   the description, and `offset` how many °C higher than stock temperatures
   read with it (the compare table's "+0.4 °C").
 - `groups`: each group's edits (offset, before, after, a one-line comment;
-  the 3.10.1.25 and 14.12.1.24 groups, names included, are FW-V1's
-  `docs/patch_options.json`, commit `ccfc01323`) and what it does to the timing (`captureMs`, `capturesPerPicture`,
+  the groups, names included, are FW-V1's `docs/patch_options.json`, commit
+  `36b448073`; 3.8.1.24's and 3.9.2.0's are the old patches 1 and 5) and what it does to the timing (`captureMs`, `capturesPerPicture`,
   `picturesPerLoop`, `temperatureCaptures`). A group without `edits` is
   **pending** (`pending` says what it waits for), and so is every variant
   that needs it.
@@ -304,8 +306,8 @@ app to measure temperature and are not shown.
 
 | Version | Option | Choices | Always |
 | --- | --- | --- | --- |
-| 3.8.1.24 (Scan, Mosaic) | Frame rate | 32 fps (old patch 1; stock is 8 fps) | — |
-| 3.9.2.0 (HT-A2) | Frame rate | 18 fps (old patch 5; stock is 9 fps) | — |
+| 3.8.1.24 (Scan, Mosaic) | Frame rate | 32 fps (old patch 1; stock is 8 fps): every capture a picture, 31.064 ms | — |
+| 3.9.2.0 (HT-A2) | Frame rate | 18 fps (old patch 5; stock is 9 fps): every capture a picture, 56.365 ms | — |
 | 3.10.1.25 (HT-201) | Frame rate | 14 fps (stock capture timing, 71.737 ms) / 18 fps (`blank-rows-4`: +0x865E `4c → 04`, 56.365 ms) | `usb-transfer-fix` (5 edits) |
 | | Temperature frame every | ~0.5 s (14 fps: `temperature-every-7`, 0.50 s; 18 fps: `temperature-every-9`, 0.51 s) / ~1 s (14 fps: `temperature-every-14`, 1.00 s; 18 fps: `temperature-every-18`, 1.01 s) | |
 | 14.12.1.24 (HT-18) | Frame rate | 25 fps (43 empty rows, 39.411 ms) / 32 fps (`rate-32fps`: 0 rows and SCT 80, 31.063 ms) | `publish-every-capture` and `dma-no-skip` (patch 4) |
@@ -405,6 +407,30 @@ or the page. The rows' `label` and `counts` are for `app patch list
 --letters`, which prints the rows as text. The rows are FW-V1's (`docs/patch_options.json`): the shutter group,
 then 2.0 s of steady captures, evenly spaced. 3.10.1.25's shutter group is
 `xxSSSxx` (each shutter frame is one capture).
+
+3.8.1.24 and 3.9.2.0 send no temperature frame, so a pass there is one
+pass of the picture loop. Their rows, stock first:
+
+```text
+3.8.1.24 stock    [xxsssScsssSSxx] pppP pppP pppP … (16 passes)   2.0 s: 16 P from 64 | shutter: 3 S from 9, 1 c, 4 x
+3.8.1.24 rate=32  [xxsssScsssSSxx] P P P … (64 passes)            2.0 s: 64 P from 64 | shutter: 3 S from 9, 1 c, 4 x
+3.9.2.0 stock     [xxSxSxSxx] P xP xP … (1 + 17 passes)           2.0 s: 18 P from 18, 17 x | shutter: 3 S from 3, 6 x
+3.9.2.0 rate=18   [xxSxSxSxxx] P P P … (35 passes)                2.0 s: 35 P from 35 | shutter: 3 S from 3, 7 x
+```
+
+- **3.8.1.24:** a stock picture is the mean of 4 captures. Its flat-field
+  is counted in captures, as on 14.12.1.24, without the type-39 frame.
+- **3.9.2.0:** a stock picture is one capture, and the capture before it
+  is not used. Its flat-field (types 6, 1, 20, one capture each) is timed
+  in milliseconds, as on 3.10.1.25.
+- **18 fps** adds one unused capture to 3.9.2.0's flat-field: the slot
+  where stock resumes with a picture is now empty.
+- **The capture periods** are the cameras' own:
+  - 3.8.1.24: 31.064 ms, from a Seek Scan's recordings;
+  - 3.9.2.0: 56.365 ms, from 3.9.2.0's frame timestamps on an HT-201.
+- **Checked:**
+  - all four rows, frame by frame, in FW-V1's emulator;
+  - both stock rows, against those recordings.
 
 ## Plain-LPC4330 images
 

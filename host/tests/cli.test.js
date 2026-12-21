@@ -328,6 +328,13 @@ test("patch list works offline; an unmatched firmware cannot be modified", async
     assert.ok(letters.includes("      [xxsssScsssSSSxx] tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTP"));
     assert.ok(letters.includes("      2.0 s: 43 P from 43, 4 T from 8 | shutter: 4 S from 10, 1 c, 4 x"));
     assert.ok(letters.includes("      [xxSSSxx] TPPPPPP TPPPPPP TPPPPPP TPPPPPP"));
+    // 3.8.1.24 and 3.9.2.0: stock and the one variant each, with no temperature frame.
+    assert.ok(letters.includes("      [xxsssScsssSSxx] " + Array(16).fill("pppP").join(" ")));
+    assert.ok(letters.includes("      [xxsssScsssSSxx] " + Array(64).fill("P").join(" ")));
+    assert.ok(letters.includes("      2.0 s: 16 P from 64 | shutter: 3 S from 9, 1 c, 4 x"));
+    assert.ok(letters.includes("      [xxSxSxSxx] P " + Array(17).fill("xP").join(" ")));
+    assert.ok(letters.includes("      [xxSxSxSxxx] " + Array(35).fill("P").join(" ")));
+    assert.ok(letters.includes("      18 fps — shutter (10 captures) + 2.0 s (35 captures)"));
     assert.equal(source.device.commands.length, 0);
     await main(["patch", "identify", "--json"], source, line => lines.push(JSON.parse(line)));
     assert.equal(lines[1].state, "unknown");

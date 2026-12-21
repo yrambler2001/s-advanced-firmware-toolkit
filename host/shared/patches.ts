@@ -305,12 +305,19 @@ export function variantSummary(firmware: FirmwareOptions, variant: string): Core
 }
 
 /**
- * Pictures a row sends a second, from its letter row's first steady pass (from one temperature frame to the next):
- * its sent pictures (P) over the pass's time. Null without a letter row.
+ * Pictures a row sends a second, from its letter row's first whole steady pass (from one temperature frame to the
+ * next, or one pass of the picture loop): its sent pictures (P) over the pass's time. The first pass as long as the
+ * longest is taken, as the one after the shutter group can start part-way (3.9.2.0's stock row starts with the
+ * picture half of its 2-capture pass). Null without a letter row.
  */
 export function lettersRate(row: Letters | undefined, captureMs: number) {
-    const pass = row ? letterMarks(row, captureMs).filter(mark => mark.part === "steady" && mark.pass === 0) : [];
-    if (!pass.length) return null;
+    const steady = row ? letterMarks(row, captureMs).filter(mark => mark.part === "steady") : [];
+    if (!steady.length) return null;
+    const sizes = new Map<number, number>();
+    for (const mark of steady) sizes.set(mark.pass, (sizes.get(mark.pass) ?? 0) + 1);
+    const longest = Math.max(...sizes.values());
+    const whole = [...sizes].find(([, size]) => size === longest)![0];
+    const pass = steady.filter(mark => mark.pass === whole);
     const period = (row!.captureMs ?? captureMs) / 1000;
     return pass.filter(mark => mark.letter === "P").length / (pass[pass.length - 1].time + period - pass[0].time);
 }

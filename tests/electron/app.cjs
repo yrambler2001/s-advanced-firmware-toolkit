@@ -470,7 +470,8 @@ async function checkPatchViews() {
     await settle();
     const select = byId("patch-version");
     if (window.noResizeObserver) {
-        // 3.8.1.24 has no timelines: every one unmounts, to mount again with the observer that never calls back.
+        // The compare table is keyed by version: another version unmounts every timeline, to mount them again with
+        // the observer that never calls back.
         select.value = "3.8.1.24";
         select.dispatchEvent(new Event("change", { bubbles: true }));
         await settle();
@@ -492,7 +493,8 @@ async function checkPatchViews() {
             });
         }
     }
-    for (const version of ["3.10.1.25", "14.12.1.24"]) {
+    // Every version has timelines now (3.8.1.24 and 3.9.2.0 since their letter rows came): each one's dialog is checked.
+    for (const version of ["3.8.1.24", "3.9.2.0", "3.10.1.25", "14.12.1.24"]) {
         select.value = version;
         select.dispatchEvent(new Event("change", { bubbles: true }));
         await settle();
@@ -513,6 +515,7 @@ async function checkPatchViews() {
                 }
             }
             const pressed = document.querySelector('[data-choice^="temp-every="][aria-pressed=true]');
+            if (!pressed) continue; // no temperature-frame option (3.8.1.24, 3.9.2.0)
             const described = /every ([\d.]+) s\b/.exec(byId("patch-description").querySelector("p").textContent)?.[1];
             if (pressed.textContent.trim() !== described + " s") problems.push(version + " " + combination.join(" ") + ": the description says " + described + " s");
         }
@@ -772,7 +775,7 @@ async function main() {
             const problems = await run(checkPatchViews);
             assert.deepEqual(problems, [], "Patch tab at " + width + " px" + (observer ? "" : " without ResizeObserver") + ":\n" + problems.join("\n"));
         }
-        console.log("PASS: Patch tab: no main-view timeline, interval labels, the compare dialog's letters, scale, lines, axis labels, table and tooltip at 1440, 1920 and 375 px, and at 375 px without ResizeObserver");
+        console.log("PASS: Patch tab (3.8.1.24, 3.9.2.0, 3.10.1.25, 14.12.1.24): no main-view timeline, interval labels, the compare dialog's letters, scale, lines, axis labels, table and tooltip at 1440, 1920 and 375 px, and at 375 px without ResizeObserver");
         await resize(360, 800);
         assert.equal(await run(checkMobileTabs), 6);
         console.log("PASS: all six tabs fit a narrow window");

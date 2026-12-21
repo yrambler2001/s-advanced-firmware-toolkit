@@ -6,7 +6,7 @@
       "1": "rate=32"
     },
     "timing": {
-      "captureMs": 31.0,
+      "captureMs": 31.064,
       "capturesPerPicture": 4
     },
     "options": [
@@ -63,6 +63,22 @@
         "emulator": true,
         "camera": "Mosaic"
       }
+    },
+    "letters": {
+      "stock": {
+        "label": "Stock (32 fps capture, 4 captures a picture), no 37 — shutter (14 captures) + 2.0 s (64 captures)",
+        "shutter": "xxsssScsssSSxx",
+        "steady": "pppP pppP pppP pppP pppP pppP pppP pppP pppP pppP pppP pppP pppP pppP pppP pppP",
+        "counts": "2.0 s: 16 P from 64 | shutter: 3 S from 9, 1 c, 4 x",
+        "captureMs": 31.064
+      },
+      "rate=32": {
+        "label": "32 fps — shutter (14 captures) + 2.0 s (64 captures)",
+        "shutter": "xxsssScsssSSxx",
+        "steady": "P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P",
+        "counts": "2.0 s: 64 P from 64 | shutter: 3 S from 9, 1 c, 4 x",
+        "captureMs": 31.064
+      }
     }
   },
   "3.9.2.0": {
@@ -72,7 +88,7 @@
       "5": "rate=18"
     },
     "timing": {
-      "captureMs": 56.56,
+      "captureMs": 56.365,
       "capturesPerPicture": 2
     },
     "options": [
@@ -121,6 +137,22 @@
     "tests": {
       "rate=18": {
         "emulator": true
+      }
+    },
+    "letters": {
+      "stock": {
+        "label": "Stock (18 fps capture, 2 captures a picture), no 37 — shutter (9 captures) + 2.0 s (35 captures)",
+        "shutter": "xxSxSxSxx",
+        "steady": "P xP xP xP xP xP xP xP xP xP xP xP xP xP xP xP xP xP",
+        "counts": "2.0 s: 18 P from 18, 17 x | shutter: 3 S from 3, 6 x",
+        "captureMs": 56.365
+      },
+      "rate=18": {
+        "label": "18 fps — shutter (10 captures) + 2.0 s (35 captures)",
+        "shutter": "xxSxSxSxxx",
+        "steady": "P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P P",
+        "counts": "2.0 s: 35 P from 35 | shutter: 3 S from 3, 7 x",
+        "captureMs": 56.365
       }
     }
   },

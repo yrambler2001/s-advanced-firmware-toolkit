@@ -537,7 +537,7 @@ export function Patch({ model }: ConsoleProps) {
         <small>{t("patch:detail")}</small>
         <dialog ref={compare} id="patch-compare-dialog" className={cards ? "cards" : undefined} aria-labelledby="patch-compare-title">
             <h2 id="patch-compare-title">{t("patch:compare.title", { version: firmware.version })}</h2>
-            <div className="compare-scroll"><table className={compareScale.lines.length > 1 ? "compare wrapped" : "compare"}>
+            <div className="compare-scroll"><table key={firmware.version} className={compareScale.lines.length > 1 ? "compare wrapped" : "compare"}>
                 <thead><tr>
                     <th className="c-lead" />
                     {firmware.options.map(option => <th key={option.key} className="c-opt" scope="col">{coreText(optionName(option))}</th>)}

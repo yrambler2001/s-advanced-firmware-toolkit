@@ -134,6 +134,9 @@ describe('the compare table\'s numbers', () => {
   it('shows the pictures sent a second, net of temperature frames: with Lost/s, the rate between them; stock from its letters', async () => {
     await show(null, false);
     const expected = {
+      // No temperature frames: no Lost/s or offset column; stock sends every 4th / 2nd capture as a picture.
+      '3.8.1.24': { fps: ['32.2'], stock: ['Stock', '8 fps', '8.0'] },
+      '3.9.2.0': { fps: ['17.7'], stock: ['Stock', '9 fps', '8.9'] },
       '3.10.1.25': { fps: ['11.9', '12.9', '15.7', '16.7'], stock: ['Stock', '7 fps', '0.6 s', '7.0', '—', '—'] },
       '14.12.1.24': {
         fps: ['22.2', '23.8', '23.7', '24.6', '28.2', '30.2', '30.1', '31.2'],
@@ -150,7 +153,7 @@ describe('the compare table\'s numbers', () => {
         const variant = firmware.variants.find((item) => item.key === row.dataset.variant)!;
         const [fps, lost] = cells(row, '.c-num').map((text) => Math.round(Number(text) * 10));
         const rate = /\((\d+\.\d) a second\)/.exec(descriptionText(firmware, variant))![1];
-        expect((fps + lost) / 10).toBe(Number(rate));
+        expect((fps + (lost ?? 0)) / 10).toBe(Number(rate));
         // What the variant's letter row sends a second, within the rounding.
         expect(Math.abs(fps / 10 - lettersRate(variant.letters, variant.timing.captureMs)!)).toBeLessThanOrEqual(0.1);
       }
