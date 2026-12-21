@@ -297,8 +297,16 @@ async function checkLanguageLayout(code, htmlLang) {
             problems.push(state + ": the page scrolls sideways: " + document.scrollingElement.scrollWidth + " > " + width);
         }
         const modal = document.querySelector("dialog[open]");
+        // Content of a sideways-scrolling box inside a panel or dialog (e.g. a time-scaled letter row) is meant to
+        // reach past the edge; the box itself is still checked.
+        const scrolled = element => {
+            for (let parent = element.parentElement; parent && !parent.matches(".panel, dialog, body"); parent = parent.parentElement) {
+                if (["auto", "scroll"].includes(getComputedStyle(parent).overflowX)) return true;
+            }
+            return false;
+        };
         const visible = Array.from((modal ?? document.body).querySelectorAll("*")).filter(element => {
-            if (element.closest("svg, #log, .language label") || element.getClientRects().length === 0) return false;
+            if (element.closest("svg, #log, .language label") || element.getClientRects().length === 0 || scrolled(element)) return false;
             const style = getComputedStyle(element);
             return style.visibility !== "hidden" && style.opacity !== "0";
         });
