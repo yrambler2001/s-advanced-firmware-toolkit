@@ -2,8 +2,8 @@ import { openAsBlob, readFileSync } from "node:fs";
 import { Argument, Command, CommanderError, Option } from "commander";
 import {
     App11, Bootloader, buildPlainImages, choiceLabel, createZip, descriptionText, errorMessage, findVariant, firmwareDigest,
-    firmwareTable, flashAddress, identifyDigest, imageTargets, lettersCounts, optionName, optionStock, PATCH_WORDS, previewTransferTest,
-    resolveVariant, runTransferTest, testStatus, timestamp, transferVendorId, variantSummary, vendorId,
+    firmwareTable, flashAddress, identifyDigest, imageTargets, lettersCounts, optionName, optionStock, previewTransferTest,
+    availability, resolveVariant, runTransferTest, timestamp, transferVendorId, variantSummary, vendorId,
     type BinaryFile, type FirmwareOptions, type ImageFormat, type Log, type SettingsVariant,
 } from "../shared/index.ts";
 import { address, allDevices, devices, mode, selectBoard, transport, type DeviceSource, type Mode } from "./devices.ts";
@@ -312,17 +312,16 @@ export async function main(args: string[], source?: DeviceSource, print: Print =
             }
             if (firmware.always?.length) lines.push(`  Always: ${firmware.always.join(", ")}`);
             if (firmware.aliases) lines.push(`  Aliases: ${Object.entries(firmware.aliases).map(([id, key]) => `${id} = ${key}`).join(", ")}`);
-            for (const note of firmware.notes ?? []) lines.push(`  Note: ${PATCH_WORDS.note(note).text}`);
             const variants = firmware.variants.map(variant => {
-                const status = testStatus(variant).text;
                 const description = descriptionText(firmware, variant);
-                lines.push(`  ${variant.key}${variant.stock ? " (stock)" : ""}\t${status}${variant.pending.length ? ` (pending: ${variant.pending.join(", ")})` : ""}`);
+                const unavailable = availability(variant);
+                lines.push(`  ${variant.key}${variant.stock ? " (stock)" : ""}` +
+                    (unavailable ? `\t${unavailable.text} (pending: ${variant.pending.join(", ")})` : ""));
                 lines.push(`      ${description}`);
                 if (letters && variant.letters) lines.push(...letterLines(variant.letters));
                 return {
                     key: variant.key, choices: variant.choices, groups: variant.groups, pending: variant.pending,
-                    available: variant.available, stock: variant.stock, sha256: variant.sha256, tests: variant.tests,
-                    status, description, letters: variant.letters,
+                    available: variant.available, stock: variant.stock, sha256: variant.sha256, description, letters: variant.letters,
                 };
             });
             if (letters && firmware.stockLetters) lines.push("  stock", ...letterLines(firmware.stockLetters));

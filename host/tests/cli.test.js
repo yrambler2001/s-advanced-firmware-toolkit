@@ -304,15 +304,12 @@ test("patch list works offline; an unmatched firmware cannot be modified", async
     assert.deepEqual(byVersion["3.10.1.25"].aliases, {});
     assert.deepEqual(byVersion["3.10.1.25"].options.map(option => [option.key, option.choices.map(choice => choice.label)]),
         [["rate", ["14 fps", "18 fps"]], ["temp-every", ["~0.5 s", "~1 s"]]]);
-    assert.deepEqual(byVersion["3.10.1.25"].variants.map(variant => [variant.key, variant.available, variant.status]), [
-        ["rate=14,temp-every=0.5s", true, "Tested in the emulator, not yet on a camera"],
-        ["rate=14,temp-every=1s", true, "Tested in the emulator, not yet on a camera"],
-        ["rate=18,temp-every=0.5s", true, "Tested in the emulator and on a camera (HT-201)"],
-        ["rate=18,temp-every=1s", true, "Tested in the emulator, not yet on a camera"],
+    assert.deepEqual(byVersion["3.10.1.25"].variants.map(variant => [variant.key, variant.available]), [
+        ["rate=14,temp-every=0.5s", true], ["rate=14,temp-every=1s", true],
+        ["rate=18,temp-every=0.5s", true], ["rate=18,temp-every=1s", true],
     ]);
     assert.equal(byVersion["14.12.1.24"].variants.length, 8);
-    assert.ok(byVersion["14.12.1.24"].variants.every(variant => variant.available &&
-        variant.status === "Tested in the emulator and on a camera (bench board, Seek Scan calibration)"));
+    assert.ok(byVersion["14.12.1.24"].variants.every(variant => variant.available && !("status" in variant) && !("tests" in variant)));
     const d9 = byVersion["3.10.1.25"].variants[2];
     assert.match(d9.description, /^A picture every 56\.4 ms \(17\.7 a second\) between temperature frames\. A temperature frame every 0\.5 s, from 1 of every 9 captures\. It is not shown: about 2\.0 fewer pictures a second\. Temperatures read about 0\.9 °C higher than stock\./);
     assert.match(byVersion["14.12.1.24"].variants[0].description, /every 0\.6 s, from 2 of every 16 captures.*about 3\.2 fewer/);
@@ -320,10 +317,11 @@ test("patch list works offline; an unmatched firmware cannot be modified", async
     await main(["patch", "list"], source, line => text.push(line));
     assert.ok(text.includes("  Frame rate (stock: 7 fps): --rate 14 (14 fps) | --rate 18 (18 fps)"));
     assert.ok(text.includes("  Temperature frame every (stock: ~0.6 s): --temp-every 0.5s (~0.5 s) | --temp-every 1s (~1 s)"));
-    assert.ok(text.includes("  rate=14,temp-every=0.5s\tTested in the emulator, not yet on a camera"));
-    assert.match(byVersion["14.12.1.24"].variants[1].description, /every 1\.3 s, from 2 of every 32 captures.*Shutter calibrations come a little less often/);
-    assert.match(byVersion["14.12.1.24"].variants[4].description, /about 0\.4 °C higher.*about 7 ms instead of about 15 ms/);
-    assert.ok(text.some(line => line.startsWith("  Note: On a real HT-18 the SDK takes every temperature")));
+    assert.ok(text.includes("  rate=14,temp-every=0.5s"));
+    assert.match(byVersion["14.12.1.24"].variants[1].description, /every 1\.3 s, from 2 of every 32 captures\. It is not shown: about 1\.6 fewer pictures a second\.$/);
+    assert.match(byVersion["14.12.1.24"].variants[4].description, /about 4\.0 fewer pictures a second\. Temperatures read about 0\.4 °C higher than stock\.$/);
+    assert.match(byVersion["3.10.1.25"].variants[0].description, /about 2\.0 fewer pictures a second\.$/);
+    assert.ok(!text.some(line => /Tested|tested|Note:|Measured|Stock capture timing|Shutter calibrations|about 7 ms/.test(line)));
     assert.ok(!text.some(line => line.includes("[xxsssScsssSSSxx]")));
     const letters = [];
     await main(["patch", "list", "--letters"], source, line => letters.push(line));

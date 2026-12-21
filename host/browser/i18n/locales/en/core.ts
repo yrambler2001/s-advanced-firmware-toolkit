@@ -190,31 +190,16 @@ export default {
   /** `{seconds}`: the interval; `{captures}` (1 or 2) of every `{loop}` captures make the temperature frame; `{lost}`: pictures a second, one decimal. */
   'patchEffect.temperature':
     'A temperature frame every {seconds} s, from {captures} of every {loop} captures. It is not shown: about {lost} fewer pictures a second.',
-  'patchEffect.stockTiming': 'Stock capture timing: no temperature offset.',
   /** HT-201 is a camera model: keep it. "Self-temperature reading": the camera's reading of its own temperature. */
   'patchEffect.offset3101':
-    "Temperatures read about 0.9 °C higher than stock. Measured on one HT-201: with a shorter pause before each capture, the camera's self-temperature reading comes out lower. Which reading is correct is not known.",
+    'Temperatures read about 0.9 °C higher than stock.',
   /** Seek Scan and HT-18 are camera models: keep them. */
   'patchEffect.offset141224':
-    "Temperatures read about 0.4 °C higher than stock. Measured on a test board with a Seek Scan's calibration; not measured on an HT-18.",
-  /** "Shutter calibrations": the camera closes its shutter to recalibrate; keep the numbers as they are. */
-  'patchEffect.shutterLess':
-    'Shutter calibrations come a little less often (after 49/113/177/273 captures instead of 33/97/161/257; e.g. every 4.45 s instead of 3.82 s at 25 fps in the first minutes).',
-  /** "The app": the program on the phone or computer that shows the picture. "The bench Mac": the computer of the test bench. */
-  'patchEffect.fetchWindow':
-    'The app has less time to fetch each frame (about 7 ms instead of about 15 ms), so a busy phone or computer loses a few more frames (on the bench Mac, 5-9 in 800).',
+    'Temperatures read about 0.4 °C higher than stock.',
   'patchEffect.oneCapture':
     'One more picture per temperature frame; slightly noisier temperatures (stock already uses a single capture for most pixels).',
-  /** SDK: the camera maker's software library. Keep the hex address. */
-  'patchNote.sdk1412':
-    'On a real HT-18 the SDK takes every temperature from the temperature frames (its factory setting at flash 0x14020440 is 5).',
   /** A variant's test status. */
   'patchStatus.unavailable': 'Not available yet',
-  /** `{camera}` names the camera or board (data, in English): keep it. */
-  'patchStatus.both': 'Tested in the emulator and on a camera ({camera})',
-  'patchStatus.emulator': 'Tested in the emulator, not yet on a camera',
-  'patchStatus.camera': 'Tested on a camera ({camera})',
-  'patchStatus.untested': 'Not tested yet',
 
   /* ---- settings ---- */
   'settings.empty': 'The settings block is empty. Variant unchanged.',

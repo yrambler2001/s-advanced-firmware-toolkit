@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'O literă pe captură, la momentul ei. P, T, S: captura care încheie un cadru trimis (imagine, temperatură, obturator); p, t, s: o captură care intră în următorul cadru de acel tip; c: doar reglează senzorul; x: nefolosită. Umbrit, înainte de 0 s: grupul obturatorului.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Imagine: trimisă și afișată.',
+  'letter.pictureNext': 'Intră în imaginea următoare; nu se trimite singură.',
+  'letter.temperature': 'Cadru de temperatură: trimis, neafișat; folosit pentru măsurarea temperaturii.',
+  'letter.temperatureNext': 'Intră în următorul cadru de temperatură; nu se trimite singură.',
+  'letter.shutter': 'Cadru de obturator: trimis cu obturatorul închis; folosit pentru calibrarea imaginii, neafișat.',
+  'letter.shutterNext': 'Intră în următorul cadru de obturator; nu se trimite singură.',
+  'letter.adjust': 'Obturator închis: doar reglează senzorul (corecția fiecărui pixel).',
+  'letter.unused': 'Nefolosit.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Descriere',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} în loc de {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Testat',
   /** The dialog's close button. */
   'compare.close': 'Închide',
 

@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Viena raidė vienam fiksavimui, jo laiku. P, T, S: fiksavimas, užbaigiantis išsiųstą kadrą (vaizdas, temperatūra, užraktas); p, t, s: fiksavimas, patenkantis į kitą tokį kadrą; c: tik nustato jutiklį; x: niekam nenaudojamas. Pažymėta šešėliu, prieš 0 s: užrakto grupė.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Vaizdas: išsiunčiamas ir rodomas.',
+  'letter.pictureNext': 'Patenka į kitą vaizdą; atskirai nesiunčiamas.',
+  'letter.temperature': 'Temperatūros kadras: išsiunčiamas, nerodomas; naudojamas temperatūrai matuoti.',
+  'letter.temperatureNext': 'Patenka į kitą temperatūros kadrą; atskirai nesiunčiamas.',
+  'letter.shutter': 'Užrakto kadras: siunčiamas esant uždarytam užraktui; naudojamas vaizdui kalibruoti, nerodomas.',
+  'letter.shutterNext': 'Patenka į kitą užrakto kadrą; atskirai nesiunčiamas.',
+  'letter.adjust': 'Užraktas uždarytas: tik nustato jutiklį (kiekvieno pikselio korekciją).',
+  'letter.unused': 'Nenaudojama.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Aprašymas',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} vietoj {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Išbandyta',
   /** The dialog's close button. */
   'compare.close': 'Uždaryti',
 

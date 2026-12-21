@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Viens burts katram uzņēmumam, tā laikā. P, T, S: uzņēmums, kas pabeidz nosūtītu kadru (attēls, temperatūra, slēdzis); p, t, s: uzņēmums, kas nonāk nākamajā šādā kadrā; c: tikai iestata sensoru; x: netiek izmantots. Iekrāsots, pirms 0 s: slēdža grupa.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Attēls: nosūtīts un parādīts.',
+  'letter.pictureNext': 'Nonāk nākamajā attēlā; atsevišķi netiek sūtīts.',
+  'letter.temperature': 'Temperatūras kadrs: nosūtīts, netiek rādīts; temperatūras mērīšanai.',
+  'letter.temperatureNext': 'Nonāk nākamajā temperatūras kadrā; atsevišķi netiek sūtīts.',
+  'letter.shutter': 'Slēdža kadrs: nosūtīts, kad slēdzis aizvērts; attēla kalibrēšanai, netiek rādīts.',
+  'letter.shutterNext': 'Nonāk nākamajā slēdža kadrā; atsevišķi netiek sūtīts.',
+  'letter.adjust': 'Slēdzis aizvērts: tikai iestata sensoru (katra pikseļa korekciju).',
+  'letter.unused': 'Netiek izmantots.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Apraksts',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} {other} vietā',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Pārbaudīts',
   /** The dialog's close button. */
   'compare.close': 'Aizvērt',
 

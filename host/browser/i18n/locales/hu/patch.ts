@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Felvételenként egy betű, a saját időpontjában. P, T, S: a felvétel, amely befejez egy elküldött képkockát (kép, hőmérséklet, zár); p, t, s: felvétel, amely a következő ilyen képkockába kerül; c: csak az érzékelőt állítja; x: semmire sem használt. Árnyékolva, 0 s előtt: a zárcsoport.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} mp: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Kép: elküldve és megjelenítve.',
+  'letter.pictureNext': 'A következő képbe kerül; önmagában nem küldik el.',
+  'letter.temperature': 'Hőmérsékleti képkocka: elküldve, nem jelenik meg; a hőmérséklet mérésére szolgál.',
+  'letter.temperatureNext': 'A következő hőmérsékleti képkockába kerül; önmagában nem küldik el.',
+  'letter.shutter': 'Zárkép: zárt zárral küldik el; a kép kalibrálására szolgál, nem jelenik meg.',
+  'letter.shutterNext': 'A következő zárképbe kerül; önmagában nem küldik el.',
+  'letter.adjust': 'Zár zárva: csak az érzékelőt állítja (minden képpont korrekcióját).',
+  'letter.unused': 'Nincs használva.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} mp',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Leírás',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} {other} helyett',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Tesztelve',
   /** The dialog's close button. */
   'compare.close': 'Bezárás',
 

@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Jedno slovo po snimku, u njegovom trenutku. P, T, S: snimak koji završava poslati kadar (slika, temperatura, zatvarač); p, t, s: snimak koji ulazi u sledeći takav kadar; c: samo podešava senzor; x: ne koristi se. Zasenčeno, pre 0 s: grupa zatvarača.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Slika: poslata i prikazana.',
+  'letter.pictureNext': 'Ulazi u sledeću sliku; ne šalje se zasebno.',
+  'letter.temperature': 'Temperaturni kadar: poslat, ne prikazuje se; služi za merenje temperature.',
+  'letter.temperatureNext': 'Ulazi u sledeći temperaturni kadar; ne šalje se zasebno.',
+  'letter.shutter': 'Kadar zatvarača: šalje se dok je zatvarač zatvoren; služi za kalibraciju slike, ne prikazuje se.',
+  'letter.shutterNext': 'Ulazi u sledeći kadar zatvarača; ne šalje se zasebno.',
+  'letter.adjust': 'Zatvarač zatvoren: samo podešava senzor (korekciju svakog piksela).',
+  'letter.unused': 'Ne koristi se.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Opis',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} umesto {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Testirano',
   /** The dialog's close button. */
   'compare.close': 'Zatvori',
 

@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Jedna litera na ujęcie, w jego chwili. P, T, S: ujęcie, które kończy wysłaną klatkę (obraz, temperatura, migawka); p, t, s: ujęcie, które trafia do następnej takiej klatki; c: tylko ustawia czujnik; x: do niczego nieużyte. Zacienione, przed 0 s: grupa migawki.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Obraz: wysłany i wyświetlony.',
+  'letter.pictureNext': 'Trafia do następnego obrazu; nie jest wysyłane osobno.',
+  'letter.temperature': 'Klatka temperatury: wysłana, niewyświetlana; służy do pomiaru temperatury.',
+  'letter.temperatureNext': 'Trafia do następnej klatki temperatury; nie jest wysyłane osobno.',
+  'letter.shutter': 'Klatka migawki: wysyłana przy zamkniętej migawce; służy do kalibracji obrazu, niewyświetlana.',
+  'letter.shutterNext': 'Trafia do następnej klatki migawki; nie jest wysyłane osobno.',
+  'letter.adjust': 'Migawka zamknięta: tylko ustawia czujnik (korekcję każdego piksela).',
+  'letter.unused': 'Nieużywane.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Opis',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} zamiast {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Przetestowano',
   /** The dialog's close button. */
   'compare.close': 'Zamknij',
 

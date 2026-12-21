@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Une lettre par capture, à son instant. P, T, S : la capture qui termine une image envoyée (image, température, obturateur) ; p, t, s : une capture qui entre dans la prochaine image de ce type ; c : règle seulement le capteur ; x : ne sert à rien. En grisé, avant 0 s : le groupe de l’obturateur.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s : {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Image : envoyée et affichée.',
+  'letter.pictureNext': 'Entre dans l’image suivante ; pas envoyée seule.',
+  'letter.temperature': 'Image de température : envoyée, non affichée ; sert à mesurer la température.',
+  'letter.temperatureNext': 'Entre dans l’image de température suivante ; pas envoyée seule.',
+  'letter.shutter': 'Image d’obturateur : envoyée obturateur fermé ; sert à étalonner l’image, non affichée.',
+  'letter.shutterNext': 'Entre dans l’image d’obturateur suivante ; pas envoyée seule.',
+  'letter.adjust': 'Obturateur fermé : règle seulement le capteur (la correction de chaque pixel).',
+  'letter.unused': 'Non utilisée.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Description',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} au lieu de {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Testé',
   /** The dialog's close button. */
   'compare.close': 'Fermer',
 

@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Una lettera per acquisizione, nel suo istante. P, T, S: l’acquisizione che completa un fotogramma inviato (immagine, temperatura, otturatore); p, t, s: un’acquisizione che entra nel prossimo fotogramma di quel tipo; c: regola solo il sensore; x: non usata. In ombra, prima di 0 s: il gruppo dell’otturatore.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Immagine: inviata e mostrata.',
+  'letter.pictureNext': 'Entra nell’immagine successiva; non inviata da sola.',
+  'letter.temperature': 'Fotogramma di temperatura: inviato, non mostrato; serve a misurare la temperatura.',
+  'letter.temperatureNext': 'Entra nel fotogramma di temperatura successivo; non inviato da solo.',
+  'letter.shutter': 'Fotogramma dell’otturatore: inviato a otturatore chiuso; serve a calibrare l’immagine, non mostrato.',
+  'letter.shutterNext': 'Entra nel fotogramma dell’otturatore successivo; non inviato da solo.',
+  'letter.adjust': 'Otturatore chiuso: regola solo il sensore (la correzione di ogni pixel).',
+  'letter.unused': 'Non usata.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Descrizione',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} invece di {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Testato',
   /** The dialog's close button. */
   'compare.close': 'Chiudi',
 

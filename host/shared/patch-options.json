@@ -24,10 +24,7 @@
               "fps",
               8
             ],
-            "stock": true,
-            "effects": [
-              "stockTiming"
-            ]
+            "stock": true
           },
           {
             "key": "32",
@@ -37,9 +34,6 @@
             ],
             "groups": [
               "rate-32"
-            ],
-            "effects": [
-              "stockTiming"
             ]
           }
         ]
@@ -104,10 +98,7 @@
               "fps",
               9
             ],
-            "stock": true,
-            "effects": [
-              "stockTiming"
-            ]
+            "stock": true
           },
           {
             "key": "18",
@@ -117,9 +108,6 @@
             ],
             "groups": [
               "rate-18"
-            ],
-            "effects": [
-              "stockTiming"
             ]
           }
         ]
@@ -177,9 +165,6 @@
             "label": [
               "fps",
               14
-            ],
-            "effects": [
-              "stockTiming"
             ]
           },
           {
@@ -525,9 +510,6 @@
   "14.12.1.24": {
     "length": 40448,
     "stockSha256": "812a37c048135137e7b847a795743b75d51a371e85e965dad913d0a71dac1c0b",
-    "notes": [
-      "sdk1412"
-    ],
     "timing": {
       "captureMs": 39.411,
       "capturesPerPicture": 4,
@@ -551,9 +533,6 @@
             "label": [
               "fps",
               25
-            ],
-            "effects": [
-              "stockTiming"
             ]
           },
           {
@@ -566,8 +545,7 @@
               "rate-32fps"
             ],
             "effects": [
-              "offset141224",
-              "fetchWindow"
+              "offset141224"
             ]
           }
         ]
@@ -625,9 +603,6 @@
             ],
             "groups": [
               "temperature-loop-32"
-            ],
-            "effects": [
-              "shutterLess"
             ]
           }
         ]

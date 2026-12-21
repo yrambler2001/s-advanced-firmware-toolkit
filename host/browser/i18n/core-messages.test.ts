@@ -19,9 +19,9 @@ import {
   ERROR_WORDS,
   PATCH_WORDS,
   PROGRESS_WORDS,
+  availability,
   describeVariant,
   firmwareTable,
-  testStatus,
   variantSummary,
   RESULT_WORDS,
   TARGET_NAMES,
@@ -195,14 +195,12 @@ function samples(): CoreMessage[] {
   }
   /* the firmware options: every option, effect and note the data may name, every real variant's words */
   out.push(...PATCH_WORDS.known.options.map(PATCH_WORDS.option), ...PATCH_WORDS.known.effects.map(PATCH_WORDS.effect));
-  out.push(...PATCH_WORDS.known.notes.map(PATCH_WORDS.note));
   for (const kind of ['fps', 'seconds', 'captures'] as const) out.push(PATCH_WORDS.stock(PATCH_WORDS.choice(kind, '2')));
-  out.push(PATCH_WORDS.choice('captures', '1'), PATCH_WORDS.testedCamera('HT-201'), PATCH_WORDS.untested());
-  out.push(PATCH_WORDS.unavailable(), PATCH_WORDS.testedEmulator(), PATCH_WORDS.testedBoth('HT-201'));
+  out.push(PATCH_WORDS.choice('captures', '1'), PATCH_WORDS.unavailable());
   for (const firmware of Object.values(firmwareTable)) {
     out.push(variantSummary(firmware, 'stock'));
     for (const variant of firmware.variants) {
-      out.push(variantSummary(firmware, variant.key), testStatus(variant));
+      out.push(variantSummary(firmware, variant.key), ...[availability(variant) ?? []].flat());
       out.push(...describeVariant(firmware, variant).map((line) => line.message));
     }
   }

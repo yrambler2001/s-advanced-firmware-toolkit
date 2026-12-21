@@ -168,32 +168,18 @@ export const RESULT_WORDS = {
     plainFailed: () => coreMessage("read.plainFailed", {}, "Plain-LPC4330 images not built. See notes.txt in the ZIP."),
 };
 
-/* Firmware 1's options (host/shared/patches.ts): the names of options and choices, a variant's description and its
-   test status. patch-options.json names an option, an effect and a note by the keys of these three tables. */
+/* Firmware 1's options (host/shared/patches.ts): the names of options and choices, a variant's description and
+   "Not available yet". patch-options.json names an option and an effect by the keys of these two tables. */
 const PATCH_OPTIONS: Readonly<Record<string, () => CoreMessage>> = {
     rate: () => coreMessage("patchOption.rate", {}, "Frame rate"),
     tempEvery: () => coreMessage("patchOption.tempEvery", {}, "Temperature frame every"),
     tempFrom: () => coreMessage("patchOption.tempFrom", {}, "Temperature frame from"),
 };
 const PATCH_EFFECTS: Readonly<Record<string, () => CoreMessage>> = {
-    stockTiming: () => coreMessage("patchEffect.stockTiming", {}, "Stock capture timing: no temperature offset."),
-    offset3101: () => coreMessage("patchEffect.offset3101", {},
-        "Temperatures read about 0.9 °C higher than stock. Measured on one HT-201: with a shorter pause before each capture, " +
-        "the camera's self-temperature reading comes out lower. Which reading is correct is not known."),
-    offset141224: () => coreMessage("patchEffect.offset141224", {},
-        "Temperatures read about 0.4 °C higher than stock. Measured on a test board with a Seek Scan's calibration; not measured on an HT-18."),
-    shutterLess: () => coreMessage("patchEffect.shutterLess", {},
-        "Shutter calibrations come a little less often (after 49/113/177/273 captures instead of 33/97/161/257; " +
-        "e.g. every 4.45 s instead of 3.82 s at 25 fps in the first minutes)."),
-    fetchWindow: () => coreMessage("patchEffect.fetchWindow", {},
-        "The app has less time to fetch each frame (about 7 ms instead of about 15 ms), so a busy phone or computer " +
-        "loses a few more frames (on the bench Mac, 5-9 in 800)."),
+    offset3101: () => coreMessage("patchEffect.offset3101", {}, "Temperatures read about 0.9 °C higher than stock."),
+    offset141224: () => coreMessage("patchEffect.offset141224", {}, "Temperatures read about 0.4 °C higher than stock."),
     oneCapture: () => coreMessage("patchEffect.oneCapture", {},
         "One more picture per temperature frame; slightly noisier temperatures (stock already uses a single capture for most pixels)."),
-};
-const PATCH_NOTES: Readonly<Record<string, () => CoreMessage>> = {
-    sdk1412: () => coreMessage("patchNote.sdk1412", {},
-        "On a real HT-18 the SDK takes every temperature from the temperature frames (its factory setting at flash 0x14020440 is 5)."),
 };
 /** A code patch-options.json names but this file does not know: its key, as it is. */
 const unknownWord = (kind: string, key: string) => coreMessage(`${kind}.${key}`, {}, key);
@@ -201,8 +187,7 @@ const unknownWord = (kind: string, key: string) => coreMessage(`${kind}.${key}`,
 export const PATCH_WORDS = {
     option: (name: string) => PATCH_OPTIONS[name]?.() ?? unknownWord("patchOption", name),
     effect: (name: string) => PATCH_EFFECTS[name]?.() ?? unknownWord("patchEffect", name),
-    note: (name: string) => PATCH_NOTES[name]?.() ?? unknownWord("patchNote", name),
-    known: { options: Object.keys(PATCH_OPTIONS), effects: Object.keys(PATCH_EFFECTS), notes: Object.keys(PATCH_NOTES) },
+    known: { options: Object.keys(PATCH_OPTIONS), effects: Object.keys(PATCH_EFFECTS) },
     /** A choice's label; `value` is already written as the rows show it ("0.5", "18"). */
     choice: (kind: "fps" | "seconds" | "captures", value: string) =>
         kind === "fps" ? coreMessage("patchChoice.fps", { value }, `${value} fps`)
@@ -224,8 +209,4 @@ export const PATCH_WORDS = {
         `A temperature frame every ${seconds} s, from ${captures} of every ${loop} captures. ` +
         `It is not shown: about ${lost} fewer pictures a second.`),
     unavailable: () => coreMessage("patchStatus.unavailable", {}, "Not available yet"),
-    testedBoth: (camera: string) => coreMessage("patchStatus.both", { camera }, `Tested in the emulator and on a camera (${camera})`),
-    testedEmulator: () => coreMessage("patchStatus.emulator", {}, "Tested in the emulator, not yet on a camera"),
-    testedCamera: (camera: string) => coreMessage("patchStatus.camera", { camera }, `Tested on a camera (${camera})`),
-    untested: () => coreMessage("patchStatus.untested", {}, "Not tested yet"),
 };

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     blockSize, choiceLabel, currentChoices, describeVariant, findVariant, firmwareTable, flashBase, flashSize, imageTargets,
-    letterMarks, lettersCounts, optionName, optionStock, PATCH_WORDS, testStatus, variantKey, variantSummary,
+    letterMarks, lettersCounts, optionName, optionStock, PATCH_WORDS, variantKey, variantSummary,
     type FirmwareOptions, type Letters, type Variant,
 } from "../shared/index.ts";
 import type { ConsoleProps } from "./console.ts";
@@ -99,45 +99,100 @@ export function Flash({ model }: ConsoleProps) {
     </div>;
 }
 
-/** Px per second of the letter rows: the same 2.0 s is the same width in every row. */
-const PX_PER_SECOND = 420;
+/** The window of steady captures every row shows, and the px between captures below which a capture is a mark. */
 const WINDOW = 2;
+const LETTER_PX = 7;
 
-/** Where a row's shutter group starts (seconds, negative): the rows of one view share the earliest. */
-function rowStart(firmware: FirmwareOptions, variant: Variant | undefined) {
-    const row = variant ? variant.letters : firmware.stockLetters;
-    if (!row) return 0;
-    const timing = variant?.timing ?? firmware.timing;
-    return Math.min(0, ...letterMarks(row, timing.captureMs).map(mark => mark.time));
+/** What each letter means, in the tooltip. */
+const LETTER_WORDS = {
+    P: "patch:letter.picture", p: "patch:letter.pictureNext", T: "patch:letter.temperature", t: "patch:letter.temperatureNext",
+    S: "patch:letter.shutter", s: "patch:letter.shutterNext", c: "patch:letter.adjust", x: "patch:letter.unused",
+} as const;
+
+/**
+ * The time span the rows of one view share: from the earliest shutter capture to at least 2.0 s. Every row of
+ * the view fills the same width with it, so 2.0 s is the same width in every row.
+ */
+function viewSpan(firmware: FirmwareOptions, variants: Variant[]): [number, number] {
+    let start = 0;
+    let end = WINDOW;
+    const rows = [[firmware.stockLetters, firmware.timing.captureMs] as const,
+        ...variants.map(item => [item.letters, item.timing.captureMs] as const)];
+    for (const [row, captureMs] of rows) {
+        if (!row) continue;
+        const period = (row.captureMs ?? captureMs) / 1000;
+        for (const mark of letterMarks(row, captureMs)) {
+            start = Math.min(start, mark.time);
+            end = Math.max(end, mark.time + period);
+        }
+    }
+    return [start, end];
 }
 
-/** A capture letter row on a true time scale: shutter group shaded before 0, the steady part's passes banded. */
-export function LetterRow({ row, captureMs, start }: { row: Letters; captureMs: number; start: number }) {
+/**
+ * A capture letter row on a true time scale that fits its width: positions are fractions of the view's span, so
+ * the rows of one view share px per second (the row's width over the span). The shutter group is shaded before
+ * 0, the steady part's passes banded. Where captures come closer than LETTER_PX, each is a thin mark instead
+ * of a letter. Pointing at the row (mouse or touch) or the arrow keys after focusing it name the nearest capture.
+ */
+export function LetterRow({ row, captureMs, span }: { row: Letters; captureMs: number; span: [number, number] }) {
     const { t } = useT();
+    const box = useRef<HTMLDivElement>(null);
+    const [width, setWidth] = useState(0);
+    const [active, setActive] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        const element = box.current;
+        if (!element) return;
+        const measure = () => setWidth(element.clientWidth);
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
     const marks = letterMarks(row, captureMs);
     const period = (row.captureMs ?? captureMs) / 1000;
-    const end = Math.max(WINDOW, ...marks.map(mark => mark.time + period));
-    // 10 px before the earliest letter, so a letter centred on its time is not cut off.
-    const x = (time: number) => 10 + Math.round((time - start) * PX_PER_SECOND);
+    const [start, end] = span;
+    const share = (time: number) => (time - start) / (end - start) * 100;
+    const dense = width > 0 && period * width / (end - start) < LETTER_PX;
     const passes = new Map<number, [number, number]>();
     for (const mark of marks) {
-        const span = passes.get(mark.pass) ?? [mark.time, mark.time];
-        passes.set(mark.pass, [Math.min(span[0], mark.time), Math.max(span[1], mark.time + period)]);
+        const range = passes.get(mark.pass) ?? [mark.time, mark.time];
+        passes.set(mark.pass, [Math.min(range[0], mark.time), Math.max(range[1], mark.time + period)]);
     }
     const ticks = [];
     for (let tick = Math.ceil(start * 2) / 2; tick <= end + 1e-9; tick += 0.5) ticks.push(tick);
-    return <div className="letters-scroll">
+    const nearest = (clientX: number) => {
+        const rect = box.current!.getBoundingClientRect();
+        const time = start + (clientX - rect.left) / (rect.width || 1) * (end - start);
+        return marks.reduce((best, mark, index) => Math.abs(mark.time - time) < Math.abs(marks[best].time - time) ? index : best, 0);
+    };
+    const tip = active === null ? null : marks[active];
+    const tipText = tip ? t("patch:letters.at", {
+        seconds: Number(tip.time.toFixed(2)), meaning: t(LETTER_WORDS[tip.letter as keyof typeof LETTER_WORDS] ?? LETTER_WORDS.x),
+    }) : "";
+    return <div className="letters-row">
         {row.label ? <small className="letters-label">{row.label}</small> : null}
-        {/* The letters are drawn for the eye; the counts under them say the same in text. */}
-        <div className="letters" style={{ width: x(end) + 24 }} aria-hidden="true">
+        <div ref={box} className={dense ? "letters dense" : "letters"} tabIndex={0} aria-label={tipText || t("patch:letters.legend")}
+            onPointerMove={event => setActive(nearest(event.clientX))} onPointerDown={event => setActive(nearest(event.clientX))}
+            onPointerLeave={() => setActive(null)} onFocus={() => setActive(index => index ?? 0)} onBlur={() => setActive(null)}
+            onKeyDown={event => {
+                const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                if (event.key === "Escape") setActive(null);
+                if (!step) return;
+                event.preventDefault();
+                setActive(index => Math.min(marks.length - 1, Math.max(0, (index ?? -step) + step)));
+            }}>
             {[...passes].map(([pass, [from, to]]) => <span key={pass} aria-hidden="true"
                 className={pass < 0 ? "letters-band shutter" : pass % 2 ? "letters-band odd" : "letters-band"}
-                style={{ left: x(from), width: x(to) - x(from) }} />)}
-            {ticks.map(tick => <span key={tick} aria-hidden="true" className={tick === 0 ? "letters-tick zero" : "letters-tick"} style={{ left: x(tick) }}>
-                {t("patch:letters.tick", { seconds: Number(tick.toFixed(1)) })}
+                style={{ left: `${share(from)}%`, width: `${share(to) - share(from)}%` }} />)}
+            {ticks.map(tick => <span key={tick} aria-hidden="true" className={tick === 0 ? "letters-tick zero" : "letters-tick"} style={{ left: `${share(tick)}%` }}>
+                <span>{t("patch:letters.tick", { seconds: Number(tick.toFixed(1)) })}</span>
             </span>)}
-            {marks.map((mark, index) => <span key={index} aria-hidden="true" className={`letter letter-${mark.letter.toLowerCase()}${mark.letter === mark.letter.toUpperCase() ? " sent" : ""}`}
-                style={{ left: x(mark.time) }}>{mark.letter}</span>)}
+            {marks.map((mark, index) => <span key={index} aria-hidden="true"
+                className={`letter letter-${mark.letter.toLowerCase()}${mark.letter === mark.letter.toUpperCase() ? " sent" : ""}${index === active ? " active" : ""}`}
+                style={{ left: `${share(mark.time)}%` }}>{dense ? null : mark.letter}</span>)}
+            {tip ? <span className="letters-tip" role="tooltip">{tipText}</span> : null}
         </div>
         <small className="letters-counts">{lettersCounts(row)}</small>
     </div>;
@@ -213,7 +268,8 @@ export function Patch({ model }: ConsoleProps) {
         : match?.version ? t("patch:reason.otherVersion", { version: match.version }) : t("patch:reason.identify", { identify: t("common:identify") });
     const canApply = (item: Variant | undefined) => !locked && !!item?.available && !holds(item);
     const description = (item: Variant) => describeVariant(firmware!, item).map(line => coreText(line.message)).join(" ");
-    const start = firmware ? Math.min(rowStart(firmware, undefined), ...firmware.variants.map(item => rowStart(firmware, item))) : 0;
+    const mainSpan = viewSpan(firmware, variant ? [variant] : []);
+    const compareSpan = viewSpan(firmware, firmware.variants);
     const legend = <small className="letters-legend">{t("patch:letters.legend")}</small>;
 
     return <div id="patch" className="pane" hidden={tab !== "patch"}>
@@ -224,15 +280,12 @@ export function Patch({ model }: ConsoleProps) {
         <button id="identify-firmware" disabled={disabled} onClick={identify}><Icon name="info" />{t("common:identify")}</button>
         <small id="patch-result" role="status">{result}</small>
         <div className="patch-options" data-version={firmware.version}>
-            <div className="patch-option patch-version" role="group" aria-labelledby="patch-version-label">
-                <div><b id="patch-version-label">{t("patch:version.label")}</b></div>
-                <div className="segmented">
-                    {Object.keys(firmwareTable).map(version => <button key={version} data-version-choice={version}
-                        aria-pressed={version === firmware.version} onClick={() => view(version)}>
-                        {version}
-                        {match?.version === version ? <span className="camera-dot" title={t("patch:choice.onCamera")} aria-label={t("patch:choice.onCamera")}>●</span> : null}
-                    </button>)}
-                </div>
+            <div className="patch-option patch-version">
+                <label htmlFor="patch-version">{t("patch:version.label")}</label>
+                <select id="patch-version" value={firmware.version} onChange={event => view(event.target.value)}>
+                    {Object.keys(firmwareTable).map(version => <option key={version} value={version}>
+                        {match?.version === version ? `${version} ● ${t("patch:choice.onCamera")}` : version}</option>)}
+                </select>
             </div>
             {firmware.options.map(option => {
                 const stock = optionStock(option);
@@ -244,7 +297,7 @@ export function Patch({ model }: ConsoleProps) {
                             const other = findVariant(firmware, variantKey(firmware.options, next))!;
                             const effects = describeVariant(firmware, other).filter(line => line.options.includes(option.key))
                                 .map(line => coreText(line.message));
-                            if (!other.available) effects.push(coreText(testStatus(other)));
+                            if (!other.available) effects.push(coreText(PATCH_WORDS.unavailable()));
                             const current = here && currentChoices(firmware, match.variant!)?.[option.key] === choice.key;
                             return <button key={choice.key} data-choice={`${option.key}=${choice.key}`} aria-pressed={chosen[option.key] === choice.key}
                                 className={[other.available ? "" : "unavailable", current ? "on-camera" : ""].join(" ").trim() || undefined}
@@ -259,11 +312,10 @@ export function Patch({ model }: ConsoleProps) {
             })}
             {variant ? <div id="patch-description" className="patch-description">
                 <p>{description(variant)}</p>
-                {(firmware.notes ?? []).map(note => <p key={note}>{coreText(PATCH_WORDS.note(note))}</p>)}
-                <small className={variant.available ? "patch-status" : "patch-status unavailable"}>{coreText(testStatus(variant))}</small>
+                {variant.available ? null : <small className="patch-status unavailable">{coreText(PATCH_WORDS.unavailable())}</small>}
                 {variant.letters ? <>
-                    {firmware.stockLetters ? <LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} start={start} /> : null}
-                    <LetterRow row={variant.letters} captureMs={variant.timing.captureMs} start={start} />
+                    {firmware.stockLetters ? <LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} span={mainSpan} /> : null}
+                    <LetterRow row={variant.letters} captureMs={variant.timing.captureMs} span={mainSpan} />
                     {legend}
                 </> : null}
             </div> : null}
@@ -287,17 +339,20 @@ export function Patch({ model }: ConsoleProps) {
                         {firmware.options.map(option => <th key={option.key}>{t("patch:compare.change", {
                             choice: coreText(choiceLabel(option.choices[1].label)), other: coreText(choiceLabel(option.choices[0].label)),
                         })}</th>)}
-                        <th>{t("patch:compare.status")}</th><th />
+                        <th />
                     </tr></thead>
                     <tbody>{firmware.variants.map(item => <tr key={item.key} data-variant={item.key} className={holds(item) ? "current" : undefined}>
                         <td>
                             {holds(item) ? <b className="compare-current">{t("patch:choice.onCamera")}</b> : null}
                             <span>{description(item)}</span>
-                            {item.letters ? <LetterRow row={item.letters} captureMs={item.timing.captureMs} start={start} /> : null}
+                            {item.letters ? <LetterRow row={item.letters} captureMs={item.timing.captureMs} span={compareSpan} /> : null}
                         </td>
-                        {firmware.options.map(option => <td key={option.key} className="check">
-                            {item.choices[option.key] === option.choices[1].key ? "✓" : ""}</td>)}
-                        <td>{coreText(testStatus(item))}</td>
+                        {firmware.options.map(option => {
+                            const ticked = item.choices[option.key] === option.choices[1].key;
+                            return <td key={option.key} className={ticked ? "check ticked" : "check"}>{ticked ? <>✓<span className="check-name">{t("patch:compare.change", {
+                                choice: coreText(choiceLabel(option.choices[1].label)), other: coreText(choiceLabel(option.choices[0].label)),
+                            })}</span></> : ""}</td>;
+                        })}
                         <td><button data-action="apply" disabled={!canApply(item)} onClick={() => {
                             compare.current?.close();
                             setPicked({ key: pickKey, choices: { ...item.choices } });
@@ -305,7 +360,8 @@ export function Patch({ model }: ConsoleProps) {
                         }}>{t("patch:apply.button")}</button></td>
                     </tr>)}</tbody>
                 </table></div>
-                {firmware.stockLetters ? <><LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} start={start} />{legend}</> : null}
+                {firmware.stockLetters ? <LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} span={compareSpan} /> : null}
+                {legend}
             </> : null}
             <form method="dialog"><button className="primary">{t("patch:compare.close")}</button></form>
         </dialog>

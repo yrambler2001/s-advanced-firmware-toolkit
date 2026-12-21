@@ -279,7 +279,6 @@ test("every group's edits are in bounds, real changes and commented; a variant's
                 }
             }
         }
-        for (const note of entry.notes ?? []) assert.ok(PATCH_WORDS.known.notes.includes(note), note);
         for (const [name, group] of Object.entries(entry.groups)) {
             if (!group.edits) {
                 assert.match(group.pending ?? "", /\w/, `${version} ${name}: a pending group says what it waits for`);

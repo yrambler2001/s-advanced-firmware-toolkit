@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Одна літера на захоплення, у його момент. P, T, S: захоплення, що завершує надісланий кадр (зображення, температура, затвор); p, t, s: захоплення, що увійде в наступний такий кадр; c: лише налаштовує сенсор; x: ні для чого не використовується. Затінено, до 0 с: група затвора.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} с: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Зображення: надсилається й показується.',
+  'letter.pictureNext': 'Увійде в наступне зображення; окремо не надсилається.',
+  'letter.temperature': 'Температурний кадр: надсилається, не показується; для вимірювання температури.',
+  'letter.temperatureNext': 'Увійде в наступний температурний кадр; окремо не надсилається.',
+  'letter.shutter': 'Кадр затвора: надсилається за закритого затвора; для калібрування зображення, не показується.',
+  'letter.shutterNext': 'Увійде в наступний кадр затвора; окремо не надсилається.',
+  'letter.adjust': 'Затвор закрито: лише налаштовує сенсор (підстроювання кожного пікселя).',
+  'letter.unused': 'Не використовується.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} с',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Опис',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} замість {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Перевірено',
   /** The dialog's close button. */
   'compare.close': 'Закрити',
 

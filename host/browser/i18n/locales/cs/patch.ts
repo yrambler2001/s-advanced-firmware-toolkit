@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'Jedno písmeno na zachycení, v jeho čase. P, T, S: zachycení, které dokončí odeslaný snímek (obraz, teplota, závěrka); p, t, s: zachycení, které jde do dalšího takového snímku; c: jen nastavuje senzor; x: k ničemu se nepoužije. Stínované, před 0 s: skupina závěrky.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Obraz: odeslán a zobrazen.',
+  'letter.pictureNext': 'Jde do dalšího obrazu; sám se neodesílá.',
+  'letter.temperature': 'Teplotní snímek: odeslán, nezobrazen; slouží k měření teploty.',
+  'letter.temperatureNext': 'Jde do dalšího teplotního snímku; sám se neodesílá.',
+  'letter.shutter': 'Snímek závěrky: odeslán při zavřené závěrce; slouží ke kalibraci obrazu, nezobrazuje se.',
+  'letter.shutterNext': 'Jde do dalšího snímku závěrky; sám se neodesílá.',
+  'letter.adjust': 'Závěrka zavřená: jen nastavuje senzor (korekci každého pixelu).',
+  'letter.unused': 'Nepoužito.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Popis',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} místo {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Testováno',
   /** The dialog's close button. */
   'compare.close': 'Zavřít',
 

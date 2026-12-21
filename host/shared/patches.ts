@@ -66,8 +66,6 @@ export type VersionData = {
     letters?: Record<string, Letters>;
     /** Old patch ids kept as CLI names: id -> variant key. */
     aliases?: Record<string, string>;
-    /** Message codes (PATCH_WORDS.note) shown once with this version's options. */
-    notes?: string[];
 };
 export type OptionsData = Record<string, VersionData>;
 export type LockEntry = { sha256: string; edits: string; plain?: string };
@@ -306,14 +304,8 @@ export function describeVariant(firmware: FirmwareOptions, variant: Variant) {
 export const descriptionText = (firmware: FirmwareOptions, variant: Variant) =>
     describeVariant(firmware, variant).map(line => line.message.text).join(" ");
 
-export function testStatus(variant: Variant): CoreMessage {
-    if (!variant.available) return PATCH_WORDS.unavailable();
-    if (variant.stock) return PATCH_WORDS.stockFirmware();
-    const { emulator, camera } = variant.tests;
-    if (emulator && camera) return PATCH_WORDS.testedBoth(camera);
-    if (camera) return PATCH_WORDS.testedCamera(camera);
-    return emulator ? PATCH_WORDS.testedEmulator() : PATCH_WORDS.untested();
-}
+/** "Not available yet" for a variant that is not built and locked, else null. (How it was tested is data only.) */
+export const availability = (variant: Variant): CoreMessage | null => variant.available ? null : PATCH_WORDS.unavailable();
 
 /** "8 P from 28, 4 T from 8, 1 c, 4 x": P, T and S sent (upper case) from all their captures, then c and x. */
 export function letterCounts(letters: string) {

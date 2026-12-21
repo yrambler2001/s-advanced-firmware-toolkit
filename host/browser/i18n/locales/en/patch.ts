@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     'One letter per capture, at its time. P, T, S: the capture that completes a sent frame (picture, temperature, shutter); p, t, s: a capture that goes into the next such frame; c: only adjusts the sensor; x: used for nothing. Shaded, before 0 s: the shutter group.',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} s: {meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': 'Picture: sent and shown.',
+  'letter.pictureNext': 'Goes into the next picture; not sent on its own.',
+  'letter.temperature': 'Temperature frame: sent, not shown; used to measure temperature.',
+  'letter.temperatureNext': 'Goes into the next temperature frame; not sent on its own.',
+  'letter.shutter': 'Shutter frame: sent while the shutter is closed; used to calibrate the picture, not shown.',
+  'letter.shutterNext': 'Goes into the next shutter frame; not sent on its own.',
+  'letter.adjust': 'Shutter closed: only adjusts the sensor (each pixel\'s trim).',
+  'letter.unused': 'Not used.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': 'Description',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice} instead of {other}',
-  /** A column heading: how the variant was tested. */
-  'compare.status': 'Tested',
   /** The dialog's close button. */
   'compare.close': 'Close',
 

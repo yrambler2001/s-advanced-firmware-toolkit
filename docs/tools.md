@@ -189,9 +189,9 @@ and processed files separately.
   for this device and destination: structural checks cannot authenticate the
   ciphertext or distinguish a firmware update from a short flash image.
 - **Patch** shows the [firmware options](#firmware-options) of one version
-  at a time, with or without a camera: a version selector (3.8.1.24,
+  at a time, with or without a camera: a version list (3.8.1.24,
   3.9.2.0, 3.10.1.25, 14.12.1.24; the last one viewed, else 3.10.1.25), the
-  option controls, the description, test status and letter rows, and
+  option controls, the description and letter rows, and
   **Compare all variants**. **Apply** and **Restore stock** stay off until
   Identify finds a camera running the version on view; the line under them
   says why ("Connect a camera and click Identify to apply", or "The camera
@@ -203,7 +203,7 @@ and processed files separately.
   the image on the device and compares it with the raw slot, so a fallback
   image cannot enable a write. For a known version the tab shows one
   two-button control per option, with a dot on the choice the camera holds,
-  the chosen variant's description and test status, and its capture letter
+  the chosen variant's description and its capture letter
   row. **Apply** writes the chosen variant and **Restore stock** the stock
   firmware; **Compare all variants** opens a table of every variant with an
   **Apply** per row. A variant that is not built yet is shown as "Not
@@ -292,7 +292,9 @@ app to measure temperature and are not shown.
 Only 3.10.1.25's four schedule groups share bytes, and a variant uses one of
 them; no two 14.12.1.24 groups share a byte.
 
-The effects each choice adds to the description:
+The Patch tab and `patch list` show only each choice's short effect (for
+example "Temperatures read about 0.9 °C higher than stock.") and nothing
+about testing; the background:
 
 - **3.10.1.25, 18 fps:** temperatures read about 0.9 °C higher than stock.
   Measured on one HT-201: with a shorter pause before each capture, the
@@ -354,10 +356,16 @@ and takes no time), an optional `label`, optional `counts` (else computed),
 an optional `captureMs` (else the variant's capture period) and optional
 `times` (seconds from the end of the shutter group, for captures that are not
 evenly spaced). The Patch tab draws the chosen variant's row under the stock
-row, and the compare table one row per variant, on a true time scale: every
-row is aligned at the end of the shutter group (0 s), the shutter group is
-shaded to the left of it, the steady passes are banded, and the same 2.0 s
-is the same width in every row. `app patch list --letters` prints the rows
+row, and the compare table one row per variant (with the legend once), on a
+true time scale that fits the width, with no scrolling: every row of a view
+spans the same time (from the earliest shutter capture to at least 2.0 s), so
+its px per second is the row's width over that span and 2.0 s is the same
+width in every row. The rows are aligned at the end of the shutter group
+(0 s), the shutter group is shaded to the left of it and the steady passes are
+banded. Where captures come closer than 7 px, each is drawn as a thin coloured
+mark (taller for a sent frame) instead of its letter. Pointing at a row (mouse
+or touch), or the arrow keys after focusing it, names the nearest capture
+and its time, for example "0.47 s: Picture: sent and shown." `app patch list --letters` prints the rows
 as text. The rows are FW-V1's (`docs/patch_options.json`): the shutter group,
 then 2.0 s of steady captures, evenly spaced. 3.10.1.25's shutter group is
 `xxSSSxx` (each shutter frame is one capture).

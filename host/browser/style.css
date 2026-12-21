@@ -109,7 +109,8 @@ small { display: block; font-size: 13px; margin-top: 8px; color: var(--muted); }
 .segmented button.unavailable { border-style: dashed; }
 .segmented button.unavailable[aria-pressed=true] { background: #5c6d73; border-color: #5c6d73; }
 .camera-dot { font-size: 9px; color: #e08a00; }
-.patch-version .segmented { flex-wrap: wrap; }
+.patch-version label { margin: 0; }
+.patch-version select { width: auto; min-width: 150px; margin: 0; }
 #patch-reason { margin-top: 6px; }
 .patch-description { padding: 12px 0 4px; }
 .patch-description p { margin: 0 0 8px; font-size: 14px; }
@@ -119,31 +120,48 @@ small { display: block; font-size: 13px; margin-top: 8px; color: var(--muted); }
 @container (max-width: 360px) {
   .patch-option { grid-template-columns: 1fr; }
 }
-.letters-scroll { overflow-x: auto; margin-top: 10px; padding-bottom: 2px; }
+/* A letter row fills its width: positions are shares of the view's time span (the same px per second in every row
+   of a view). 22 px each side hold the centred letters and tick labels at the ends. */
+.letters-row { margin-top: 10px; }
 .letters-label, .letters-counts, .letters-legend { font-size: 12px; margin-top: 4px; }
-.letters { position: relative; height: 40px; font: 12px/1 var(--mono); }
+.letters { position: relative; height: 40px; margin: 0 22px; font: 12px/1 var(--mono); outline-offset: 3px; touch-action: pan-y; }
 .letters-band { position: absolute; top: 0; height: 22px; background: #0077600f; border-bottom: 2px solid #00776040; }
 .letters-band.odd { background: #00776005; border-bottom-color: #00776026; }
 .letters-band.shutter { background: #5c6d7324; border-bottom: 2px dashed #5c6d7380; }
-.letter { position: absolute; top: 5px; width: 0; display: flex; justify-content: center; }
+.letter { position: absolute; top: 5px; transform: translateX(-50%); }
 .letter:not(.sent) { opacity: .55; }
+.letters.dense .letter { top: 5px; width: 2px; height: 12px; background: currentColor; border-radius: 1px; }
+.letters.dense .letter:not(.sent) { height: 7px; top: 10px; }
+.letter.active { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
 .letter-p { color: #007760; }
 .letter-t { color: #c2410c; }
 .letter-s { color: #7c3aed; }
 .letter-c { color: #2563eb; }
 .letter-x { color: #8a989d; }
 .letter.sent { font-weight: 700; }
-.letters-tick { position: absolute; top: 24px; height: 16px; padding-left: 3px; border-left: 1px solid #5c6d7359; font: 10px/16px var(--mono); color: var(--muted); white-space: nowrap; }
+.letters-tick { position: absolute; top: 24px; height: 16px; border-left: 1px solid #5c6d7359; }
 .letters-tick.zero { border-left: 1px solid #5c6d73; }
+.letters-tick span { position: absolute; top: 2px; left: 0; transform: translateX(-50%); font: 10px/14px var(--mono); color: var(--muted); white-space: nowrap; }
+.letters-tip { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; margin-top: 2px; padding: 6px 8px; border-radius: 6px;
+  background: #172b30; color: white; font: 12px/1.35 system-ui, sans-serif; white-space: normal; }
 #patch-compare-dialog { width: min(1180px, 96%); max-height: 92vh; }
 .compare-scroll { overflow: auto; margin-top: 12px; }
 table.compare { border-collapse: collapse; font-size: 13px; width: 100%; }
 .compare th, .compare td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .compare th { font-weight: 600; color: var(--muted); }
-.compare td:first-child { width: 560px; min-width: 320px; }
+.compare td:first-child { width: 560px; }
 .compare th:not(:first-child) { min-width: 96px; }
-/* A letter row scrolls inside its cell instead of widening the table. */
-.compare .letters-scroll { max-width: 560px; }
+.check-name { display: none; }
+/* Narrow: one block per variant, the ticked changes named under its description. */
+@media (max-width: 720px) {
+  .compare thead { display: none; }
+  .compare tr, .compare td { display: block; width: auto; }
+  .compare td { border-bottom: 0; padding: 4px 0; }
+  .compare tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  .compare td.check:not(.ticked) { display: none; }
+  .compare td.check { text-align: left; }
+  .check-name { display: inline; margin-left: 6px; font-weight: 600; }
+}
 .compare td.check { text-align: center; font-weight: 700; color: var(--teal); }
 .compare tr.current { background: #f1faf7; }
 .compare-current { display: block; color: #a35200; margin-bottom: 4px; }

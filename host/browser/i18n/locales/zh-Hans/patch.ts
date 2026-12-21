@@ -53,6 +53,17 @@ export default {
   /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
   'letters.legend':
     '每次采集一个字母，位于其时间点。P、T、S：完成一个已发送帧（画面、温度、快门）的采集；p、t、s：计入下一个同类帧的采集；c：仅调整传感器；x：未使用。阴影部分（0 秒之前）：快门组。',
+  /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
+  'letters.at': '{seconds} 秒：{meaning}',
+  /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
+  'letter.picture': '画面：发送并显示。',
+  'letter.pictureNext': '计入下一幅画面；不单独发送。',
+  'letter.temperature': '温度帧：发送但不显示；用于测量温度。',
+  'letter.temperatureNext': '计入下一个温度帧；不单独发送。',
+  'letter.shutter': '快门帧：在快门关闭时发送；用于校准画面，不显示。',
+  'letter.shutterNext': '计入下一个快门帧；不单独发送。',
+  'letter.adjust': '快门关闭：仅调整传感器（每个像素的微调）。',
+  'letter.unused': '未使用。',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} 秒',
 
@@ -63,8 +74,6 @@ export default {
   'compare.description': '说明',
   /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
   'compare.change': '{choice}（而非 {other}）',
-  /** A column heading: how the variant was tested. */
-  'compare.status': '测试情况',
   /** The dialog's close button. */
   'compare.close': '关闭',
 

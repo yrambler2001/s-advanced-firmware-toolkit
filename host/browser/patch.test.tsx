@@ -28,6 +28,13 @@ async function show(match: Match | null, device = true) {
 const $ = <T extends Element = HTMLElement>(selector: string) => host.querySelector<T>(selector);
 const $$ = (selector: string) => [...host.querySelectorAll<HTMLButtonElement>(selector)];
 const viewed = () => $('.patch-options')?.getAttribute('data-version');
+async function pick(version: string) {
+  const select = $<HTMLSelectElement>('#patch-version')!;
+  await act(async () => {
+    select.value = version;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 
 beforeEach(() => {
   localStorage.clear();
@@ -43,9 +50,11 @@ afterEach(async () => {
 describe('the Patch tab without a camera', () => {
   it('shows 3.10.1.25 by default: the version buttons, its options, description, letters and compare table', async () => {
     await show(null, false);
-    expect($$('[data-version-choice]').map((button) => button.dataset.versionChoice)).toEqual([
+    expect([...$<HTMLSelectElement>('#patch-version')!.options].map((option) => option.value)).toEqual([
       '3.8.1.24', '3.9.2.0', '3.10.1.25', '14.12.1.24',
     ]);
+    expect(host.textContent).not.toMatch(/[Tt]ested|Measured|SDK|Stock capture timing/);
+    expect($$('.letters-scroll')).toEqual([]);
     expect(viewed()).toBe('3.10.1.25');
     expect($$('[data-choice]').map((button) => button.dataset.choice)).toEqual([
       'rate=14', 'rate=18', 'temp-every=0.5s', 'temp-every=1s',
@@ -61,7 +70,7 @@ describe('the Patch tab without a camera', () => {
 
   it('browses another version, choices included, and remembers it', async () => {
     await show(null, false);
-    await act(async () => $$('[data-version-choice="14.12.1.24"]')[0].click());
+    await pick('14.12.1.24');
     expect(viewed()).toBe('14.12.1.24');
     expect($$('#patch-compare-dialog tbody tr').length).toBe(8);
     await act(async () => $$('[data-choice="rate=32"]')[0].click());
@@ -84,9 +93,9 @@ describe('the Patch tab with a camera', () => {
     expect($('#patch-reason')).toBeNull();
     expect($('#patch-apply')?.hasAttribute('disabled')).toBe(false);
     expect($('#patch-restore')?.hasAttribute('disabled')).toBe(true);
-    expect($$('[data-version-choice="14.12.1.24"] .camera-dot').length).toBe(1);
+    expect($<HTMLSelectElement>('#patch-version')!.selectedOptions[0].textContent).toBe('14.12.1.24 ● On the camera');
     expect($$('#patch-compare-dialog [data-action="apply"]:enabled').length).toBe(8);
-    await act(async () => $$('[data-version-choice="3.10.1.25"]')[0].click());
+    await pick('3.10.1.25');
     expect(viewed()).toBe('3.10.1.25');
     expect($$('#patch [data-action]:enabled')).toEqual([]);
     expect($('#patch-reason')?.textContent).toBe('The camera runs 14.12.1.24; switch to 14.12.1.24 to apply.');
@@ -99,6 +108,17 @@ describe('the Patch tab with a camera', () => {
     expect($('#patch-restore')?.hasAttribute('disabled')).toBe(false);
     await act(async () => $$('[data-choice="rate=14"]')[0].click());
     expect($('#patch-apply')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('names the capture under the pointer, with its time, and shows the legend in the compare table', async () => {
+    await show(null, false);
+    const row = $$('.letters')[1];
+    row.getBoundingClientRect = () => ({ left: 0, width: 100, right: 100, top: 0, bottom: 40, height: 40, x: 0, y: 0, toJSON() {} });
+    await act(async () => row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 99 })));
+    expect($('.letters-tip')?.textContent).toMatch(/^\d+(\.\d+)? s: (Picture: sent and shown\.|Temperature frame: sent, not shown; used to measure temperature\.)$/);
+    await act(async () => row.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })));
+    expect($('.letters-tip')).toBeNull();
+    expect($$('#patch-compare-dialog .letters-legend').length).toBe(1);
   });
 
   it('keeps the options browsable on unknown firmware, with Apply off and no extra line', async () => {
