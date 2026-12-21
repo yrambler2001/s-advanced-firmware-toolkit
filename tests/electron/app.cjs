@@ -319,9 +319,21 @@ async function checkLanguageLayout(code, htmlLang) {
             }
         }
         const controls = visible.filter(element => element.matches("button, select, input"));
+        // What shows of a control in a list that scrolls up and down (the compare table): the part inside the list.
+        const shown = element => {
+            const box = element.getBoundingClientRect();
+            let top = box.top, bottom = box.bottom;
+            for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+                if (!/auto|scroll/.test(getComputedStyle(parent).overflowY)) continue;
+                const edge = parent.getBoundingClientRect();
+                top = Math.max(top, edge.top);
+                bottom = Math.min(bottom, edge.bottom);
+            }
+            return { left: box.left, right: box.right, top, bottom };
+        };
         controls.forEach((first, index) => controls.slice(index + 1).forEach(second => {
             if (first.contains(second) || second.contains(first)) return;
-            const [a, b] = [first.getBoundingClientRect(), second.getBoundingClientRect()];
+            const [a, b] = [shown(first), shown(second)];
             if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
                 add("controls overlap", first, " / " + JSON.stringify(text(second)));
             }
@@ -337,6 +349,12 @@ async function checkLanguageLayout(code, htmlLang) {
         }
     };
     await eachTab("no device");
+    // The Patch tab's compare dialog: a card per variant.
+    tabs()[4].click();
+    document.getElementById("patch-compare").click();
+    await sleep(60);
+    check("compare dialog");
+    document.getElementById("patch-compare-dialog").close();
     const guide = document.getElementById("instructions");
     document.getElementById("guide").click();
     if (guide.scrollTop !== 0) problems.push("connection guide: did not open at the top");
@@ -363,6 +381,114 @@ async function checkLanguageLayout(code, htmlLang) {
         check("confirm dialog");
         document.getElementById("confirm").querySelector('[value="cancel"]').click();
         await sleep(30);
+    }
+    return problems;
+}
+
+/*
+ * The Patch tab as it renders, at the window's size, run in the page: every view's timelines (the main view's two
+ * rows, the compare table's rows) share one time scale and one display mode, letters or marks; no axis label is
+ * crossed by its tick or touches another; each interval button says the interval its own description states; the
+ * compare table is sized to its content. Returns every problem as "where: what".
+ */
+async function checkPatchViews() {
+    const problems = [];
+    const settle = () => new Promise(resolve => setTimeout(resolve, 120));
+    const shown = element => element.getClientRects().length > 0;
+    const middle = element => { const box = element.getBoundingClientRect(); return box.left + box.width / 2; };
+    const contentWidth = element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().width;
+    };
+    const wide = innerWidth >= 1200;
+    function checkView(where, root) {
+        const rows = Array.from(root.querySelectorAll(".letters")).filter(shown);
+        if (!rows.length) problems.push(where + ": no timeline");
+        const dense = rows.filter(row => row.classList.contains("dense")).length;
+        if (dense && dense !== rows.length) problems.push(where + ": " + dense + " of " + rows.length + " rows show marks, the others letters");
+        for (const seconds of ["0", "1", "2"]) {
+            const xs = Array.from(root.querySelectorAll('.letters [data-seconds="' + seconds + '"], .time-axis [data-seconds="' + seconds + '"]'))
+                .filter(shown).map(middle);
+            if (xs.length < rows.length) problems.push(where + ": the " + seconds + " s tick is missing from a row");
+            if (Math.max(...xs) - Math.min(...xs) > 1) problems.push(where + ": the " + seconds + " s tick is at x " + xs.map(Math.round).join(", "));
+        }
+        for (const axis of Array.from(root.querySelectorAll(".time-axis")).filter(shown)) {
+            const edge = axis.getBoundingClientRect();
+            let previous = null;
+            for (const tick of axis.querySelectorAll(".axis-tick")) {
+                const label = tick.querySelector(".axis-label");
+                if (!label) continue;
+                const line = tick.getBoundingClientRect().left + 0.5;
+                const box = label.getBoundingClientRect();
+                const text = JSON.stringify(label.textContent);
+                if (box.left <= line && box.right >= line) problems.push(where + ": the tick line crosses its label " + text);
+                if (box.left < edge.left - 1 || box.right > edge.right + 1) problems.push(where + ": the label " + text + " leaves the axis");
+                if (previous && box.left < previous.right + 2) problems.push(where + ": the label " + text + " touches the one before it");
+                previous = box;
+            }
+        }
+        return rows;
+    }
+    document.querySelector('nav [aria-controls="patch"]').click();
+    await settle();
+    const select = byId("patch-version");
+    for (const version of ["3.10.1.25", "14.12.1.24"]) {
+        select.value = version;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await settle();
+        // Every combination of the other options: each interval button names the interval its description states.
+        const others = Array.from(byId("patch").querySelectorAll(".patch-option[role=group]"))
+            .filter(group => !group.querySelector('[data-choice^="temp-every="]'))
+            .map(group => Array.from(group.querySelectorAll("[data-choice]"), button => button.dataset.choice));
+        const combinations = others.reduce((all, choices) => all.flatMap(picked => choices.map(choice => [...picked, choice])), [[]]);
+        for (const combination of combinations) {
+            for (const choice of combination) document.querySelector('[data-choice="' + choice + '"]').click();
+            await settle();
+            for (const button of document.querySelectorAll('[data-choice^="temp-every="]')) {
+                const stated = /every ([\d.]+) s\b/.exec(button.title)?.[1];
+                if (button.textContent.trim() !== stated + " s") {
+                    problems.push(version + " " + combination.join(" ") + ": the button " + JSON.stringify(button.textContent) + " says another interval than its description: " + stated);
+                }
+            }
+            const pressed = document.querySelector('[data-choice^="temp-every="][aria-pressed=true]');
+            const described = /every ([\d.]+) s\b/.exec(byId("patch-description").querySelector("p").textContent)?.[1];
+            if (pressed.textContent.trim() !== described + " s") problems.push(version + " " + combination.join(" ") + ": the description says " + described + " s");
+            const main = checkView(version + " " + combination.join(" ") + ", main view", byId("patch-description"));
+            if (main.length !== 2) problems.push(version + ": the main view has " + main.length + " rows, not stock and the chosen one");
+        }
+        // The narrow panel's timeline gets letters where they fit: 25 fps (or 14 fps) at a desktop size.
+        document.querySelector("#patch .patch-option[role=group] [data-choice]").click();
+        await settle();
+        if (wide && byId("patch-description").querySelector(".letters.dense")) problems.push(version + ": the main view shows marks at " + innerWidth + " px");
+        byId("patch-compare").click();
+        await settle();
+        const dialog = byId("patch-compare-dialog");
+        const where = version + " compare";
+        const rows = checkView(where, dialog);
+        const first = dialog.querySelector("tbody tr");
+        if (first?.dataset.variant !== "stock" || !first.querySelector(".letters")) problems.push(where + ": stock is not the table's first row with its timeline");
+        if (rows.length !== dialog.querySelectorAll("tbody tr[data-variant]").length) problems.push(where + ": a row has no timeline");
+        if (wide && rows.some(row => row.classList.contains("dense"))) problems.push(where + ": the table shows marks at " + innerWidth + " px");
+        if (dialog.scrollWidth > dialog.clientWidth + 1) problems.push(where + ": the dialog scrolls sideways");
+        const table = dialog.querySelector("table.compare");
+        const tableBox = table.getBoundingClientRect();
+        if (tableBox.width > dialog.clientWidth) problems.push(where + ": the table is wider than the dialog");
+        const head = Array.from(table.querySelectorAll("thead th")).filter(shown);
+        const cells = Array.from(table.querySelectorAll("tbody tr:not(.compare-detail) > *"));
+        for (const th of head) {
+            const box = th.getBoundingClientRect();
+            if (th.classList.contains("c-time")) {
+                if (box.width < tableBox.width * 0.35) problems.push(where + ": the timeline column is only " + Math.round(box.width) + " of " + Math.round(tableBox.width) + " px");
+                continue;
+            }
+            const inside = cells.filter(cell => { const b = cell.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1; });
+            const need = Math.max(contentWidth(th), ...inside.map(contentWidth));
+            if (box.width - 18 > need + 24) problems.push(where + ": the column " + JSON.stringify(th.textContent) + " is " + Math.round(box.width) + " px for " + Math.round(need) + " px of content");
+            if (!th.classList.contains("c-act") && inside.every(cell => !cell.textContent.trim())) problems.push(where + ": the column " + JSON.stringify(th.textContent) + " is empty");
+        }
+        dialog.close();
+        await settle();
     }
     return problems;
 }
@@ -540,6 +666,12 @@ async function main() {
         assert.equal(repicked.opened, false);
         assert.equal(repicked.disabled, false);
         console.log("PASS: USB test re-pick button reconnects after every reset");
+        for (const [width, height] of [[1440, 900], [1920, 1080], [375, 812]]) {
+            win.setContentSize(width, height);
+            const problems = await run(checkPatchViews);
+            assert.deepEqual(problems, [], "Patch tab at " + width + " px:\n" + problems.join("\n"));
+        }
+        console.log("PASS: Patch tab timelines, axis labels, display modes, interval labels and the compare table at 1440, 1920 and 375 px");
         win.setContentSize(360, 800);
         assert.equal(await run(checkMobileTabs), 6);
         console.log("PASS: all six tabs fit a narrow window");
