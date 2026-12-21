@@ -194,21 +194,30 @@ function useScale(rows: TimelineRow[]): Scale {
     return { view, lines: linesOf(view, measured.length ? Math.min(...measured) : 0), report };
 }
 
-/** An element's content width, kept up to date. */
+/**
+ * An element's content width, kept up to date: read again on every render (so a layout never waits for a
+ * ResizeObserver callback: a window that makes no frames, a hidden one under Xvfb, may deliver none) and on every
+ * resize the observer reports between renders. 0 once the element is gone.
+ */
 function useWidth(box: RefObject<HTMLElement | null>, onWidth: (width: number) => void) {
+    const last = useRef(-1);
+    const measure = useCallback(() => {
+        const width = box.current?.clientWidth ?? 0;
+        if (width === last.current) return;
+        last.current = width;
+        onWidth(width);
+    }, [box, onWidth]);
+    useLayoutEffect(measure);
     useLayoutEffect(() => {
         const element = box.current;
-        if (!element) return;
-        const measure = () => onWidth(element.clientWidth);
-        measure();
-        if (typeof ResizeObserver === "undefined") return () => onWidth(0);
-        const observer = new ResizeObserver(measure);
-        observer.observe(element);
+        const observer = element && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+        if (element) observer?.observe(element);
         return () => {
-            observer.disconnect();
+            observer?.disconnect();
+            last.current = -1;
             onWidth(0);
         };
-    }, [box, onWidth]);
+    }, [box, measure, onWidth]);
 }
 
 /**
@@ -427,6 +436,13 @@ export function Patch({ model }: ConsoleProps) {
     const description = (item: Variant) => describeVariant(firmware!, item).map(line => coreText(line.message)).join(" ");
     const [narrowAt, setNarrowAt] = useState<{ version: string; width: number } | null>(null);
     const [viewport, setViewport] = useState(() => typeof innerWidth === "number" ? innerWidth : 1440);
+    /** Counts the dialog's openings: each one renders it again, so its rows read their widths now that it shows. */
+    const [opened, setOpened] = useState(0);
+    function openCompare() {
+        setViewport(innerWidth);
+        setOpened(count => count + 1);
+        compare.current?.showModal();
+    }
     const cards = viewport <= CARDS_PX || (narrowAt?.version === firmware.version && viewport <= narrowAt.width);
     // The table did not fit (it scrolls sideways): cards, until the window is wider than it was then.
     useLayoutEffect(() => {
@@ -446,7 +462,7 @@ export function Patch({ model }: ConsoleProps) {
             observer.disconnect();
             removeEventListener("resize", fit);
         };
-    }, [cards, firmware.version]);
+    }, [cards, firmware.version, opened]);
     const compareScale = useScale([...stockRow(firmware), ...firmware.variants.flatMap(variantRow)]);
     const timelines = firmware.variants.some(item => item.letters);
     const facts = new Map(firmware.variants.map(item => [item.key, variantFacts(firmware, item)]));
@@ -505,7 +521,7 @@ export function Patch({ model }: ConsoleProps) {
                 {variant.available ? null : <small className="patch-status unavailable">{coreText(PATCH_WORDS.unavailable())}</small>}
             </div> : null}
             <div className="patch-compare">
-                <button id="patch-compare" onClick={() => compare.current?.showModal()}><Icon name="clock" />{t("patch:compare.button")}</button>
+                <button id="patch-compare" onClick={openCompare}><Icon name="clock" />{t("patch:compare.button")}</button>
                 <small id="patch-compare-hint">{t("patch:compare.hint", { compare: t("patch:compare.button") })}</small>
             </div>
             <div className="row patch-actions">

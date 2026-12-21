@@ -392,9 +392,26 @@ async function checkLanguageLayout(code, htmlLang) {
  * the same x; one line a row at desktop sizes, a card per variant on a phone; no axis label is crossed by its tick
  * or crowds another; the table is sized to its content; the last row's tooltip stays inside the viewport and the
  * dialog and scrolls nothing. Returns every problem as "where: what".
+ *
+ * With `window.noResizeObserver`, every timeline mounts afresh with a ResizeObserver that never calls back, as in
+ * a window that makes no frames (a hidden one under Xvfb, where CI found rows drawn as one unwrapped line): the
+ * layout must not wait for one.
  */
 async function checkPatchViews() {
     const problems = [];
+    const observer = window.ResizeObserver;
+    if (window.noResizeObserver) window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    // Until the dialog's lines and axes, and its mode, stay the same for three polls.
+    const steady = async root => {
+        let last = "";
+        for (let same = 0, tries = 0; same < 3 && tries < 80; tries++) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+            const now = root.className + Array.from(root.querySelectorAll(".letters, .time-axis"),
+                element => (element.dataset.line ?? "") + ":" + element.getBoundingClientRect().width.toFixed(1)).join(",");
+            same = now === last ? same + 1 : 0;
+            last = now;
+        }
+    };
     const settle = () => new Promise(resolve => setTimeout(resolve, 120));
     const shown = element => element.getClientRects().length > 0;
     const middle = element => { const box = element.getBoundingClientRect(); return box.left + box.width / 2; };
@@ -452,6 +469,12 @@ async function checkPatchViews() {
     document.querySelector('nav [aria-controls="patch"]').click();
     await settle();
     const select = byId("patch-version");
+    if (window.noResizeObserver) {
+        // 3.8.1.24 has no timelines: every one unmounts, to mount again with the observer that never calls back.
+        select.value = "3.8.1.24";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await settle();
+    }
     for (const version of ["3.10.1.25", "14.12.1.24"]) {
         select.value = version;
         select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -477,8 +500,8 @@ async function checkPatchViews() {
             if (pressed.textContent.trim() !== described + " s") problems.push(version + " " + combination.join(" ") + ": the description says " + described + " s");
         }
         byId("patch-compare").click();
-        await settle();
         const dialog = byId("patch-compare-dialog");
+        await steady(dialog);
         const where = version + " compare";
         const cards = dialog.classList.contains("cards");
         if (cards === wide) problems.push(where + ": " + (cards ? "cards" : "a table") + " at " + innerWidth + " px");
@@ -535,6 +558,8 @@ async function checkPatchViews() {
         dialog.close();
         await settle();
     }
+    window.ResizeObserver = observer;
+    window.noResizeObserver = false;
     return problems;
 }
 
@@ -639,6 +664,15 @@ async function main() {
         deadline.refresh();
         return contents.executeJavaScript("(" + operation + ")()", true);
     };
+    // A window resize lands later than setContentSize returns (under Xvfb): wait until the page has the new width.
+    const resize = async (width, height) => {
+        win.setContentSize(width, height);
+        const end = Date.now() + 10000;
+        while (await contents.executeJavaScript("innerWidth") !== width) {
+            if (Date.now() > end) throw new Error("The page did not become " + width + " px wide");
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    };
     // The page follows the machine's language; the checks below read English.
     await win.loadFile(join(__dirname, "../../dist/app.html"), { query: { lang: "en" } });
     assert.equal(await run(() => document.querySelectorAll("script[src],link[rel=stylesheet]").length), 0);
@@ -711,13 +745,15 @@ async function main() {
         assert.equal(repicked.opened, false);
         assert.equal(repicked.disabled, false);
         console.log("PASS: USB test re-pick button reconnects after every reset");
-        for (const [width, height] of [[1440, 900], [1920, 1080], [375, 812]]) {
-            win.setContentSize(width, height);
+        // The last pass: as in a window that makes no frames, no ResizeObserver callback.
+        for (const [width, height, observer] of [[1440, 900, true], [1920, 1080, true], [375, 812, true], [375, 812, false]]) {
+            await resize(width, height);
+            if (!observer) await run(() => { window.noResizeObserver = true; });
             const problems = await run(checkPatchViews);
-            assert.deepEqual(problems, [], "Patch tab at " + width + " px:\n" + problems.join("\n"));
+            assert.deepEqual(problems, [], "Patch tab at " + width + " px" + (observer ? "" : " without ResizeObserver") + ":\n" + problems.join("\n"));
         }
-        console.log("PASS: Patch tab: no main-view timeline, interval labels, the compare dialog's letters, scale, lines, axis labels, table and tooltip at 1440, 1920 and 375 px");
-        win.setContentSize(360, 800);
+        console.log("PASS: Patch tab: no main-view timeline, interval labels, the compare dialog's letters, scale, lines, axis labels, table and tooltip at 1440, 1920 and 375 px, and at 375 px without ResizeObserver");
+        await resize(360, 800);
         assert.equal(await run(checkMobileTabs), 6);
         console.log("PASS: all six tabs fit a narrow window");
         // Every language the switcher offers (read from it, so a registered language is covered at once).
