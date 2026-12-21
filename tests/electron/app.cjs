@@ -475,6 +475,23 @@ async function checkPatchViews() {
         select.dispatchEvent(new Event("change", { bubbles: true }));
         await settle();
     }
+    // An option's buttons: the outer corners of its group are rounded, the inner ones square; a lone button is rounded all round.
+    for (const version of Array.from(select.options, item => item.value)) {
+        select.value = version;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await settle();
+        for (const group of byId("patch").querySelectorAll(".segmented")) {
+            const buttons = Array.from(group.querySelectorAll("button"));
+            buttons.forEach((button, index) => {
+                const style = getComputedStyle(button);
+                const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(parseFloat);
+                const want = [index === 0, index === buttons.length - 1, index === buttons.length - 1, index === 0];
+                if (corners.some((radius, corner) => (radius > 0) !== want[corner])) {
+                    problems.push(version + ": the button " + JSON.stringify(button.textContent.trim()) + " has corners " + corners.join("/"));
+                }
+            });
+        }
+    }
     for (const version of ["3.10.1.25", "14.12.1.24"]) {
         select.value = version;
         select.dispatchEvent(new Event("change", { bubbles: true }));

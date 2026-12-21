@@ -105,6 +105,7 @@ small { display: block; font-size: 13px; margin-top: 8px; color: var(--muted); }
 .segmented button { border-radius: 0; height: 38px; padding: 0 14px; gap: 6px; font-variant-numeric: tabular-nums; }
 .segmented button:first-child { border-radius: 8px 0 0 8px; }
 .segmented button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.segmented button:only-child { border-radius: 8px; margin-left: 0; }
 .segmented button[aria-pressed=true] { background: var(--teal); border-color: var(--teal); color: white; position: relative; }
 .segmented button.unavailable { border-style: dashed; }
 .segmented button.unavailable[aria-pressed=true] { background: #5c6d73; border-color: #5c6d73; }
