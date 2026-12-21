@@ -45,7 +45,7 @@ describe('the English of the sentences the page builds', () => {
     );
     expect(t('patch:result.variant', { version: 'V', variant: 'X' })).toBe('V · Modified firmware verified: X.');
     expect(t('patch:result.stock', { version: 'V' })).toBe('V · Stock firmware verified.');
-    expect(t('patch:compare.change', { choice: '32 fps', other: '25 fps' })).toBe('32 fps instead of 25 fps');
+    expect(t('patch:letters.count', { pictures: 43, temperature: 4 })).toBe('In 2 s: 43 pictures, 4 temperature frames');
     expect(t('patch:title', { target: 'Firmware 1' })).toBe('Firmware 1 · <address/>');
   });
 

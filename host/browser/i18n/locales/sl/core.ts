@@ -198,6 +198,8 @@ export default {
   'patchOption.tempFrom': 'Temperaturna sličica iz',
   'patchChoice.fps': '{value} sl./s',
   'patchChoice.seconds': '~{value} s',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} s',
   'patchChoice.oneCapture': '1 zajema',
   'patchChoice.captures': '{value} zajemov',
   'patchChoice.stock': 'izvirno: {choice}',

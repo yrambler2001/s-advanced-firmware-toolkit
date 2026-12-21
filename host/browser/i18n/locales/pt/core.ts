@@ -195,6 +195,8 @@ export default {
   'patchOption.tempFrom': 'Quadro de temperatura a partir de',
   'patchChoice.fps': '{value} fps',
   'patchChoice.seconds': '~{value} s',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} s',
   'patchChoice.oneCapture': '1 captura',
   'patchChoice.captures': '{value} capturas',
   'patchChoice.stock': 'original: {choice}',

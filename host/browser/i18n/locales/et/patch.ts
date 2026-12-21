@@ -50,9 +50,6 @@ export default {
     'Muudatuse lubab ainult täpne SHA-256 vaste. Rakendus kodeerib muudetud püsivara automaatselt. Salvestage algne plokk enne kirjutamise kinnitamist.',
 
   /* ---- the capture letter rows ---- */
-  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
-  'letters.legend':
-    'Üks täht jäädvustuse kohta, selle ajahetkel. P, T, S: jäädvustus, mis lõpetab saadetud kaadri (pilt, temperatuur, katik); p, t, s: jäädvustus, mis läheb järgmisse samasugusesse kaadrisse; c: ainult seadistab andurit; x: ei kasutata millekski. Varjutatud, enne 0 s: katiku rühm.',
   /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
   'letters.at': '{seconds} s: {meaning}',
   /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
@@ -66,14 +63,36 @@ export default {
   'letter.unused': 'Ei kasutata.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
+  /** A timeline row's label: the original firmware. Short. */
+  'row.stock': 'Algne',
+  /** A timeline row's label: the variant the options above choose. Short. */
+  'row.chosen': 'Nende valikutega',
+  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
+  'letters.count': '2 s jooksul – pildid: {pictures}, temperatuurikaadrid: {temperature}',
+  /** The same, for firmware without temperature frames. */
+  'letters.countPictures': '2 s jooksul – pildid: {pictures}',
+  /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
+  'legend.picture': 'pilt',
+  'legend.temperature': 'temperatuurikaader',
+  'legend.shutter': 'katiku kaader',
+  /** After a lower-case letter (p) or a short bar: a capture that goes into the next frame of its kind. */
+  'legend.next': 'läheb järgmisse',
+  'legend.adjust': 'anduri seadistus',
+  'legend.unused': 'kasutamata',
+  /** After a shaded swatch: the shaded part of a row, before 0 s, while the shutter is closed. */
+  'legend.shaded': 'katik suletud',
 
   /* ---- the compare table (a dialog) ---- */
   /** The dialog's heading: `{version}` is the firmware version. */
   'compare.title': 'Kõik {version} variandid',
-  /** A column heading: what the variant does. */
-  'compare.description': 'Kirjeldus',
-  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
-  'compare.change': '{choice} {other} asemel',
+  /** Column headings, short: pictures a second; pictures a second lost to temperature frames; how much higher than stock temperatures read. */
+  'compare.fps': 'Pilte/s',
+  'compare.lost': 'Kadu/s',
+  'compare.offset': 'Nihe',
+  /** A temperature offset: `{value}` is a number (0.4). */
+  'compare.offsetValue': '+{value} °C',
+  /** The button that shows or hides a variant's full description (its accessible name and tooltip). */
+  'compare.details': 'Üksikasjad',
   /** The dialog's close button. */
   'compare.close': 'Sulge',
 

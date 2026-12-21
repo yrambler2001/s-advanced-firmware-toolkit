@@ -50,9 +50,6 @@ export default {
     'Csak a pontos SHA-256-egyezés engedélyez módosítást. Az alkalmazás automatikusan kódolja a módosított firmware-t. Az írás megerősítése előtt mentse az eredeti blokkot.',
 
   /* ---- the capture letter rows ---- */
-  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
-  'letters.legend':
-    'Felvételenként egy betű, a saját időpontjában. P, T, S: a felvétel, amely befejez egy elküldött képkockát (kép, hőmérséklet, zár); p, t, s: felvétel, amely a következő ilyen képkockába kerül; c: csak az érzékelőt állítja; x: semmire sem használt. Árnyékolva, 0 s előtt: a zárcsoport.',
   /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
   'letters.at': '{seconds} mp: {meaning}',
   /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
@@ -66,14 +63,36 @@ export default {
   'letter.unused': 'Nincs használva.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} mp',
+  /** A timeline row's label: the original firmware. Short. */
+  'row.stock': 'Eredeti',
+  /** A timeline row's label: the variant the options above choose. Short. */
+  'row.chosen': 'Ezekkel a beállításokkal',
+  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
+  'letters.count': '2 mp alatt: {pictures} kép, {temperature} hőmérsékleti képkocka',
+  /** The same, for firmware without temperature frames. */
+  'letters.countPictures': '2 mp alatt: {pictures} kép',
+  /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
+  'legend.picture': 'kép',
+  'legend.temperature': 'hőmérsékleti képkocka',
+  'legend.shutter': 'zárkép',
+  /** After a lower-case letter (p) or a short bar: a capture that goes into the next frame of its kind. */
+  'legend.next': 'a következőbe kerül',
+  'legend.adjust': 'érzékelő-beállítás',
+  'legend.unused': 'nem használt',
+  /** After a shaded swatch: the shaded part of a row, before 0 s, while the shutter is closed. */
+  'legend.shaded': 'zár zárva',
 
   /* ---- the compare table (a dialog) ---- */
   /** The dialog's heading: `{version}` is the firmware version. */
   'compare.title': 'A(z) {version} összes változata',
-  /** A column heading: what the variant does. */
-  'compare.description': 'Leírás',
-  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
-  'compare.change': '{choice} {other} helyett',
+  /** Column headings, short: pictures a second; pictures a second lost to temperature frames; how much higher than stock temperatures read. */
+  'compare.fps': 'Kép/mp',
+  'compare.lost': 'Veszteség/mp',
+  'compare.offset': 'Eltolás',
+  /** A temperature offset: `{value}` is a number (0.4). */
+  'compare.offsetValue': '+{value} °C',
+  /** The button that shows or hides a variant's full description (its accessible name and tooltip). */
+  'compare.details': 'Részletek',
   /** The dialog's close button. */
   'compare.close': 'Bezárás',
 

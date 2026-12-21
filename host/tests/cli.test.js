@@ -316,7 +316,7 @@ test("patch list works offline; an unmatched firmware cannot be modified", async
     const text = [];
     await main(["patch", "list"], source, line => text.push(line));
     assert.ok(text.includes("  Frame rate (stock: 7 fps): --rate 14 (14 fps) | --rate 18 (18 fps)"));
-    assert.ok(text.includes("  Temperature frame every (stock: ~0.6 s): --temp-every 0.5s (~0.5 s) | --temp-every 1s (~1 s)"));
+    assert.ok(text.includes("  Temperature frame every (stock: 0.6 s): --temp-every 0.5s (~0.5 s) | --temp-every 1s (~1 s)"));
     assert.ok(text.includes("  rate=14,temp-every=0.5s"));
     assert.match(byVersion["14.12.1.24"].variants[1].description, /every 1\.3 s, from 2 of every 32 captures\. It is not shown: about 1\.6 fewer pictures a second\.$/);
     assert.match(byVersion["14.12.1.24"].variants[4].description, /about 4\.0 fewer pictures a second\. Temperatures read about 0\.4 °C higher than stock\.$/);

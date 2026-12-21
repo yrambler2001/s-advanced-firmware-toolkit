@@ -36,7 +36,8 @@ export type Timing = { captureMs: number; capturesPerPicture: number; picturesPe
 /** A choice's label: "18 fps", "~0.5 s", "2 captures". */
 export type LabelSpec = ["fps" | "seconds" | "captures", number];
 export type GroupRef = string | { group: string; when: Record<string, string> };
-export type ChoiceData = { key: string; label: LabelSpec; stock?: boolean; groups?: GroupRef[]; effects?: string[] };
+/** `offset`: how many °C higher than stock temperatures read with this choice (the effect sentence says it in words). */
+export type ChoiceData = { key: string; label: LabelSpec; stock?: boolean; groups?: GroupRef[]; effects?: string[]; offset?: number };
 export type OptionData = { key: string; name: string; stock?: LabelSpec; choices: ChoiceData[] };
 export type GroupData = { timing?: Partial<Timing>; edits?: PatchEdit[]; pending?: string };
 /** How a variant was tested: in FW-V1's emulator, and on which camera. */
@@ -263,18 +264,54 @@ export function intervalText(seconds: number, nominal?: number) {
     return String(Number(seconds.toFixed(1)));
 }
 
+/** A choice's nominal label, as `patch list` names the choices: "18 fps", "~0.5 s", "2 captures". */
 export const choiceLabel = ([kind, value]: LabelSpec) => PATCH_WORDS.choice(kind, kind === "seconds" ? intervalText(value) : short(value));
 export const optionName = (option: OptionData) => PATCH_WORDS.option(option.name);
-export const optionStock = (option: OptionData) => option.stock ? PATCH_WORDS.stock(choiceLabel(option.stock)) : null;
+/** "stock: 6 fps", "stock: 0.6 s": what the original firmware does; an interval as it is, like `choiceText`. */
+export const optionStock = (option: OptionData) => !option.stock ? null
+    : PATCH_WORDS.stock(option.stock[0] === "seconds" ? PATCH_WORDS.interval(intervalText(option.stock[1])) : choiceLabel(option.stock));
 const choiceOf = (firmware: FirmwareOptions, option: string, key: string) =>
     firmware.options.find(item => item.key === option)?.choices.find(choice => choice.key === key);
 
-/** "Frame rate: 18 fps, Temperature frame every: ~1 s", or "Stock firmware". */
+/** A variant's temperature-frame interval as every page and line shows it ("0.6 s" -> "0.6"), or null without temperature frames. */
+export function variantInterval(firmware: FirmwareOptions, variant: Variant) {
+    const numbers = timingNumbers(variant.timing);
+    if (!("loop" in numbers)) return null;
+    const nominal = firmware.options.map(option => choiceOf(firmware, option.key, variant.choices[option.key])?.label)
+        .find(label => label?.[0] === "seconds")?.[1];
+    return intervalText(numbers.seconds, nominal);
+}
+
+/**
+ * A variant's choice of `option` as the page shows it: an interval choice as the variant gives it at its rate
+ * ("1.3 s" at 25 fps, "1 s" at 32 fps), any other choice by its label ("32 fps", "1 capture").
+ */
+export function choiceText(firmware: FirmwareOptions, variant: Variant, option: OptionData): CoreMessage {
+    const choice = choiceOf(firmware, option.key, variant.choices[option.key])!;
+    const interval = choice.label[0] === "seconds" ? variantInterval(firmware, variant) : null;
+    return interval ? PATCH_WORDS.interval(interval) : choiceLabel(choice.label);
+}
+
+/** "Frame rate: 18 fps, Temperature frame every: 1 s", or "Stock firmware". */
 export function variantSummary(firmware: FirmwareOptions, variant: string): CoreMessage {
     const found = variant === "stock" ? undefined : findVariant(firmware, variant);
     if (!found) return PATCH_WORDS.stockFirmware();
-    return PATCH_WORDS.summary(firmware.options.map(option =>
-        PATCH_WORDS.pick(optionName(option), choiceLabel(choiceOf(firmware, option.key, found.choices[option.key])!.label))));
+    return PATCH_WORDS.summary(firmware.options.map(option => PATCH_WORDS.pick(optionName(option), choiceText(firmware, found, option))));
+}
+
+/**
+ * The compare table's numbers, with one decimal: pictures a second (between temperature frames, as the
+ * description says), the pictures a second the temperature frames cost, and how many °C higher than stock
+ * temperatures read. Without `variant`, the stock firmware's (its loss is not known: null).
+ */
+export function variantFacts(firmware: FirmwareOptions, variant?: Variant) {
+    const numbers = timingNumbers(variant?.timing ?? firmware.timing);
+    const offset = variant ? firmware.options.reduce((sum, option) => sum + (choiceOf(firmware, option.key, variant.choices[option.key])?.offset ?? 0), 0) : 0;
+    return {
+        fps: fixed(numbers.fps, 1),
+        lost: variant && "lost" in numbers ? fixed(numbers.lost, 1) : null,
+        offset: offset ? short(offset) : null,
+    };
 }
 
 /** The variant's description, sentence by sentence; `options` says which options' choices each sentence is about. */
@@ -285,11 +322,9 @@ export function describeVariant(firmware: FirmwareOptions, variant: Variant) {
     const temperature = "loop" in numbers;
     lines.push({ options: rateOption ? [rateOption] : [], message: PATCH_WORDS.rate(fixed(numbers.pictureMs, 1), fixed(numbers.fps, 1), temperature) });
     if ("loop" in numbers) {
-        const nominal = firmware.options.map(option => choiceOf(firmware, option.key, variant.choices[option.key])?.label)
-            .find(label => label?.[0] === "seconds")?.[1];
         lines.push({
             options: firmware.options.filter(option => option.key.startsWith("temp-")).map(option => option.key),
-            message: PATCH_WORDS.temperature(intervalText(numbers.seconds, nominal), variant.timing.temperatureCaptures!, numbers.loop, fixed(numbers.lost, 1)),
+            message: PATCH_WORDS.temperature(variantInterval(firmware, variant)!, variant.timing.temperatureCaptures!, numbers.loop, fixed(numbers.lost, 1)),
         });
     }
     for (const option of firmware.options) {
@@ -334,6 +369,12 @@ export function letterMarks(row: Letters, captureMs: number): LetterMark[] {
     });
     if (row.times && row.times.length === marks.length) marks.forEach((mark, at) => { mark.time = row.times![at]; });
     return marks;
+}
+
+/** The pictures (P) and temperature frames (T) a row sends in the first `seconds` of its steady part. */
+export function sentIn(row: Letters, captureMs: number, seconds = 2) {
+    const marks = letterMarks(row, captureMs).filter(mark => mark.part === "steady" && mark.time < seconds - 1e-9);
+    return { pictures: marks.filter(mark => mark.letter === "P").length, temperature: marks.filter(mark => mark.letter === "T").length };
 }
 
 /** A letter row's counts: as the data gives them, or computed for the shutter group and the steady part. */

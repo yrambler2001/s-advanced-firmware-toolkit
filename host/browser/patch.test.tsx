@@ -61,7 +61,9 @@ describe('the Patch tab without a camera', () => {
     ]);
     expect($('#patch-description')?.textContent).toMatch(/A picture every .* ms .* A temperature frame every/);
     expect($$('.letters').length).toBeGreaterThan(0);
-    expect($$('#patch-compare-dialog tbody tr').length).toBe(4);
+    expect($$('#patch-compare-dialog tbody tr').map((row) => row.dataset.variant)).toEqual([
+      'stock', 'rate=14,temp-every=0.5s', 'rate=14,temp-every=1s', 'rate=18,temp-every=0.5s', 'rate=18,temp-every=1s',
+    ]);
     expect($$('#patch [data-action]').length).toBeGreaterThan(0);
     expect($$('#patch [data-action]:enabled')).toEqual([]);
     expect($('#patch-reason')?.textContent).toBe('Connect a camera and click Identify to apply.');
@@ -72,7 +74,7 @@ describe('the Patch tab without a camera', () => {
     await show(null, false);
     await pick('14.12.1.24');
     expect(viewed()).toBe('14.12.1.24');
-    expect($$('#patch-compare-dialog tbody tr').length).toBe(8);
+    expect($$('#patch-compare-dialog tbody tr').length).toBe(9);
     await act(async () => $$('[data-choice="rate=32"]')[0].click());
     expect($$('[data-choice="rate=32"]')[0].getAttribute('aria-pressed')).toBe('true');
     expect($('#patch-description')?.textContent).toMatch(/about 0\.4 °C higher/);
@@ -81,6 +83,48 @@ describe('the Patch tab without a camera', () => {
     root = createRoot(host);
     await show(null, false);
     expect(viewed()).toBe('14.12.1.24');
+  });
+});
+
+describe('the Patch tab\'s words', () => {
+  const intervals = () => $$('[data-choice^="temp-every="]').map((button) => button.textContent);
+  it('names each interval button by the interval it gives at the chosen rate, as its description says', async () => {
+    await show(null, false);
+    expect(intervals()).toEqual(['0.5 s', '1 s']);
+    await pick('14.12.1.24');
+    expect(intervals()).toEqual(['0.6 s', '1.3 s']);
+    expect($$('.patch-option small').map((small) => small.textContent)).toContain('stock: 0.6 s');
+    await act(async () => $$('[data-choice="rate=32"]')[0].click());
+    expect(intervals()).toEqual(['0.5 s', '1 s']);
+    await act(async () => $$('[data-choice="rate=25"]')[0].click());
+    await act(async () => $$('[data-choice="temp-from=1"]')[0].click());
+    expect(intervals()).toEqual(['0.6 s', '1.2 s']);
+    for (const button of $$('[data-choice^="temp-every="]')) {
+      expect(button.title).toContain(`A temperature frame every ${button.textContent}`);
+    }
+  });
+
+  it('labels the rows plainly, counts in words, and keeps the engineering notes out', async () => {
+    await show(null, false);
+    await pick('14.12.1.24');
+    expect($$('#patch-description .timeline-name').map((name) => name.textContent)).toEqual(['Stock', 'With these options']);
+    expect($$('#patch-description .timeline-count').map((count) => count.textContent)).toEqual([
+      'In 2 s: 12 pictures, 4 temperature frames', 'In 2 s: 43 pictures, 4 temperature frames',
+    ]);
+    expect($('#patch-description .letters-legend')?.textContent).toBe(
+      'PpictureTtemperature frameSshutter framepgoes into the next onecsensor adjustxunusedshutter closed',
+    );
+    expect(host.textContent).not.toMatch(/capture loop|captures a picture|\d P from|shutter:|One letter per capture/);
+    const stock = $('#patch-compare-dialog tr[data-variant="stock"]')!;
+    expect(stock.querySelector('th')?.textContent).toBe('Stock');
+    expect(stock.querySelectorAll('.letters').length).toBe(1);
+    const row = $('#patch-compare-dialog tr[data-variant="rate=32,temp-from=1,temp-every=1s"]')!;
+    expect([...row.querySelectorAll('.c-opt, .c-num')].map((cell) => cell.textContent)).toEqual([
+      '32 fps', '1 capture', '1 s', '32.2', '1.0', '+0.4 °C',
+    ]);
+    expect($$('#patch-compare-dialog p').length).toBe(0);
+    await act(async () => row.querySelector<HTMLButtonElement>('.compare-more')!.click());
+    expect($('#patch-compare-dialog .compare-detail')?.textContent).toMatch(/^A picture every 31\.1 ms .* about 0\.4 °C higher than stock\. One more picture/);
   });
 });
 

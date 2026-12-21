@@ -50,9 +50,6 @@ export default {
     'Seule une correspondance SHA-256 exacte autorise une modification. L’application encode automatiquement le firmware modifié. Enregistrez le bloc d’origine avant de confirmer l’écriture.',
 
   /* ---- the capture letter rows ---- */
-  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
-  'letters.legend':
-    'Une lettre par capture, à son instant. P, T, S : la capture qui termine une image envoyée (image, température, obturateur) ; p, t, s : une capture qui entre dans la prochaine image de ce type ; c : règle seulement le capteur ; x : ne sert à rien. En grisé, avant 0 s : le groupe de l’obturateur.',
   /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
   'letters.at': '{seconds} s : {meaning}',
   /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
@@ -66,14 +63,36 @@ export default {
   'letter.unused': 'Non utilisée.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
+  /** A timeline row's label: the original firmware. Short. */
+  'row.stock': 'Origine',
+  /** A timeline row's label: the variant the options above choose. Short. */
+  'row.chosen': 'Avec ces options',
+  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
+  'letters.count': 'En 2 s : {pictures} images, {temperature} images de température',
+  /** The same, for firmware without temperature frames. */
+  'letters.countPictures': 'En 2 s : {pictures} images',
+  /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
+  'legend.picture': 'image',
+  'legend.temperature': 'image de température',
+  'legend.shutter': 'image d’obturateur',
+  /** After a lower-case letter (p) or a short bar: a capture that goes into the next frame of its kind. */
+  'legend.next': 'entre dans la suivante',
+  'legend.adjust': 'réglage du capteur',
+  'legend.unused': 'inutilisée',
+  /** After a shaded swatch: the shaded part of a row, before 0 s, while the shutter is closed. */
+  'legend.shaded': 'obturateur fermé',
 
   /* ---- the compare table (a dialog) ---- */
   /** The dialog's heading: `{version}` is the firmware version. */
   'compare.title': 'Toutes les variantes de {version}',
-  /** A column heading: what the variant does. */
-  'compare.description': 'Description',
-  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
-  'compare.change': '{choice} au lieu de {other}',
+  /** Column headings, short: pictures a second; pictures a second lost to temperature frames; how much higher than stock temperatures read. */
+  'compare.fps': 'Images/s',
+  'compare.lost': 'Perte/s',
+  'compare.offset': 'Décalage',
+  /** A temperature offset: `{value}` is a number (0.4). */
+  'compare.offsetValue': '+{value} °C',
+  /** The button that shows or hides a variant's full description (its accessible name and tooltip). */
+  'compare.details': 'Détails',
   /** The dialog's close button. */
   'compare.close': 'Fermer',
 

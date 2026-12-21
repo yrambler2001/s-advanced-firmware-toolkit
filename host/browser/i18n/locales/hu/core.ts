@@ -192,6 +192,8 @@ export default {
   'patchOption.tempFrom': 'Hőmérsékleti képkocka forrása',
   'patchChoice.fps': '{value} fps',
   'patchChoice.seconds': '~{value} mp',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} mp',
   'patchChoice.oneCapture': '1 felvétel',
   'patchChoice.captures': '{value} felvétel',
   'patchChoice.stock': 'eredeti: {choice}',

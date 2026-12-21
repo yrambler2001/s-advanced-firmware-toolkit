@@ -50,9 +50,6 @@ export default {
     'Doar o potrivire exactă SHA-256 permite o modificare. Aplicația codifică automat firmware-ul modificat. Salvați blocul original înainte de a confirma scrierea.',
 
   /* ---- the capture letter rows ---- */
-  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
-  'letters.legend':
-    'O literă pe captură, la momentul ei. P, T, S: captura care încheie un cadru trimis (imagine, temperatură, obturator); p, t, s: o captură care intră în următorul cadru de acel tip; c: doar reglează senzorul; x: nefolosită. Umbrit, înainte de 0 s: grupul obturatorului.',
   /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
   'letters.at': '{seconds} s: {meaning}',
   /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
@@ -66,14 +63,36 @@ export default {
   'letter.unused': 'Nefolosit.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
+  /** A timeline row's label: the original firmware. Short. */
+  'row.stock': 'Original',
+  /** A timeline row's label: the variant the options above choose. Short. */
+  'row.chosen': 'Cu aceste opțiuni',
+  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
+  'letters.count': 'În 2 s: imagini – {pictures}, cadre de temperatură – {temperature}',
+  /** The same, for firmware without temperature frames. */
+  'letters.countPictures': 'În 2 s: imagini – {pictures}',
+  /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
+  'legend.picture': 'imagine',
+  'legend.temperature': 'cadru de temperatură',
+  'legend.shutter': 'cadru de obturator',
+  /** After a lower-case letter (p) or a short bar: a capture that goes into the next frame of its kind. */
+  'legend.next': 'intră în următorul',
+  'legend.adjust': 'reglarea senzorului',
+  'legend.unused': 'nefolosit',
+  /** After a shaded swatch: the shaded part of a row, before 0 s, while the shutter is closed. */
+  'legend.shaded': 'obturator închis',
 
   /* ---- the compare table (a dialog) ---- */
   /** The dialog's heading: `{version}` is the firmware version. */
   'compare.title': 'Toate variantele {version}',
-  /** A column heading: what the variant does. */
-  'compare.description': 'Descriere',
-  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
-  'compare.change': '{choice} în loc de {other}',
+  /** Column headings, short: pictures a second; pictures a second lost to temperature frames; how much higher than stock temperatures read. */
+  'compare.fps': 'Imagini/s',
+  'compare.lost': 'Pierdute/s',
+  'compare.offset': 'Decalaj',
+  /** A temperature offset: `{value}` is a number (0.4). */
+  'compare.offsetValue': '+{value} °C',
+  /** The button that shows or hides a variant's full description (its accessible name and tooltip). */
+  'compare.details': 'Detalii',
   /** The dialog's close button. */
   'compare.close': 'Închide',
 

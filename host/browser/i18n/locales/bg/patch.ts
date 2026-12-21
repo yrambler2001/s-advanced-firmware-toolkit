@@ -50,9 +50,6 @@ export default {
     'Само точно съвпадение на SHA-256 разрешава промяна. Приложението кодира автоматично променения фърмуер. Запазете оригиналния блок, преди да потвърдите записа.',
 
   /* ---- the capture letter rows ---- */
-  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
-  'letters.legend':
-    'Една буква на заснемане, в неговия момент. P, T, S: заснемането, което завършва изпратен кадър (картина, температура, затвор); p, t, s: заснемане, което влиза в следващия такъв кадър; c: само настройва сензора; x: не се използва. Засенчено, преди 0 s: групата на затвора.',
   /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
   'letters.at': '{seconds} с: {meaning}',
   /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
@@ -66,14 +63,36 @@ export default {
   'letter.unused': 'Не се използва.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} с',
+  /** A timeline row's label: the original firmware. Short. */
+  'row.stock': 'Оригинал',
+  /** A timeline row's label: the variant the options above choose. Short. */
+  'row.chosen': 'С тези опции',
+  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
+  'letters.count': 'За 2 с: картини – {pictures}, температурни кадри – {temperature}',
+  /** The same, for firmware without temperature frames. */
+  'letters.countPictures': 'За 2 с: картини – {pictures}',
+  /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
+  'legend.picture': 'картина',
+  'legend.temperature': 'температурен кадър',
+  'legend.shutter': 'кадър на затвора',
+  /** After a lower-case letter (p) or a short bar: a capture that goes into the next frame of its kind. */
+  'legend.next': 'влиза в следващия',
+  'legend.adjust': 'настройка на сензора',
+  'legend.unused': 'не се използва',
+  /** After a shaded swatch: the shaded part of a row, before 0 s, while the shutter is closed. */
+  'legend.shaded': 'затворът е затворен',
 
   /* ---- the compare table (a dialog) ---- */
   /** The dialog's heading: `{version}` is the firmware version. */
   'compare.title': 'Всички варианти на {version}',
-  /** A column heading: what the variant does. */
-  'compare.description': 'Описание',
-  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
-  'compare.change': '{choice} вместо {other}',
+  /** Column headings, short: pictures a second; pictures a second lost to temperature frames; how much higher than stock temperatures read. */
+  'compare.fps': 'Картини/с',
+  'compare.lost': 'Загуба/с',
+  'compare.offset': 'Отместване',
+  /** A temperature offset: `{value}` is a number (0.4). */
+  'compare.offsetValue': '+{value} °C',
+  /** The button that shows or hides a variant's full description (its accessible name and tooltip). */
+  'compare.details': 'Подробности',
   /** The dialog's close button. */
   'compare.close': 'Затвори',
 

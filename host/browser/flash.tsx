@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
-    blockSize, choiceLabel, currentChoices, describeVariant, findVariant, firmwareTable, flashBase, flashSize, imageTargets,
-    letterMarks, lettersCounts, optionName, optionStock, PATCH_WORDS, variantKey, variantSummary,
+    blockSize, choiceText, currentChoices, describeVariant, findVariant, firmwareTable, flashBase, flashSize, imageTargets,
+    letterMarks, optionName, optionStock, PATCH_WORDS, sentIn, variantFacts, variantKey, variantSummary,
     type FirmwareOptions, type Letters, type Variant,
 } from "../shared/index.ts";
 import type { ConsoleProps } from "./console.ts";
@@ -99,9 +99,12 @@ export function Flash({ model }: ConsoleProps) {
     </div>;
 }
 
-/** The window of steady captures every row shows, and the px between captures below which a capture is a mark. */
+/**
+ * The steady window every row shows, and the px one capture needs to show its letter (an 11 px monospace
+ * letter is about 6.6 px wide); closer captures are thin marks instead.
+ */
 const WINDOW = 2;
-const LETTER_PX = 7;
+const LETTER_PX = 6.5;
 
 /** What each letter means, in the tooltip. */
 const LETTER_WORDS = {
@@ -109,93 +112,194 @@ const LETTER_WORDS = {
     S: "patch:letter.shutter", s: "patch:letter.shutterNext", c: "patch:letter.adjust", x: "patch:letter.unused",
 } as const;
 
-/**
- * The time span the rows of one view share: from the earliest shutter capture to at least 2.0 s. Every row of
- * the view fills the same width with it, so 2.0 s is the same width in every row.
- */
-function viewSpan(firmware: FirmwareOptions, variants: Variant[]): [number, number] {
-    let start = 0;
-    let end = WINDOW;
-    const rows = [[firmware.stockLetters, firmware.timing.captureMs] as const,
-        ...variants.map(item => [item.letters, item.timing.captureMs] as const)];
-    for (const [row, captureMs] of rows) {
-        if (!row) continue;
-        const period = (row.captureMs ?? captureMs) / 1000;
-        for (const mark of letterMarks(row, captureMs)) {
-            start = Math.min(start, mark.time);
-            end = Math.max(end, mark.time + period);
-        }
-    }
-    return [start, end];
-}
+type TimelineRow = { row: Letters; captureMs: number };
+/** The time span the rows of one view share, and their shortest capture period (s). */
+type View = { start: number; end: number; period: number };
+/** A view and its one display mode, letters or marks, with the callback each row reports its width to. */
+type Scale = { view: View; dense: boolean; report: (key: string, width: number) => void };
 
 /**
- * A capture letter row on a true time scale that fits its width: positions are fractions of the view's span, so
- * the rows of one view share px per second (the row's width over the span). The shutter group is shaded before
- * 0, the steady part's passes banded. Where captures come closer than LETTER_PX, each is a thin mark instead
- * of a letter. Pointing at the row (mouse or touch) or the arrow keys after focusing it name the nearest capture.
+ * The view of a set of rows: from the earliest shutter capture to at least 2.0 s. Every row of the view fills the
+ * same width with it, so 2.0 s is the same width in every row.
  */
-export function LetterRow({ row, captureMs, span }: { row: Letters; captureMs: number; span: [number, number] }) {
-    const { t } = useT();
-    const box = useRef<HTMLDivElement>(null);
-    const [width, setWidth] = useState(0);
-    const [active, setActive] = useState<number | null>(null);
+function timelineView(rows: TimelineRow[]): View {
+    let start = 0;
+    let end = WINDOW;
+    let period = Infinity;
+    for (const { row, captureMs } of rows) {
+        const each = (row.captureMs ?? captureMs) / 1000;
+        period = Math.min(period, each);
+        for (const mark of letterMarks(row, captureMs)) {
+            start = Math.min(start, mark.time);
+            end = Math.max(end, mark.time + each);
+        }
+    }
+    return { start, end, period: Number.isFinite(period) ? period : 1 };
+}
+
+/** The width (px) at which every capture of a view has room for its letter. */
+/** The compare table's horizontal cell padding (style.css), added to the timeline column's width. */
+const CELL_PADDING = 18;
+/** The narrowest the compare table's timeline column asks for: room for every axis label. */
+const MIN_TIMELINE = 340;
+const lettersWidth = (view: View) => Math.ceil((view.end - view.start) / view.period * LETTER_PX);
+const share = (view: View, time: number) => (time - view.start) / (view.end - view.start) * 100;
+/** The axis ticks: every 0.5 s inside the view. */
+function ticksOf(view: View) {
+    const ticks = [];
+    for (let tick = Math.ceil(view.start * 2) / 2; tick <= view.end + 1e-9; tick += 0.5) ticks.push(Number(tick.toFixed(1)));
+    return ticks;
+}
+/** Seconds as the axis and tooltips write them, with a real minus sign. */
+const secondsText = (value: number) => String(Number(value.toFixed(2))).replace("-", "\u2212");
+
+/**
+ * One display mode for a whole view: every row reports its width, and the view shows letters only if the
+ * narrowest row has room for a letter per capture of its fastest row, else marks in every row.
+ */
+function useScale(rows: TimelineRow[]): Scale {
+    const view = timelineView(rows);
+    const [widths, setWidths] = useState<Record<string, number>>({});
+    const report = useCallback((key: string, width: number) =>
+        setWidths(previous => previous[key] === width ? previous : { ...previous, [key]: width }), []);
+    const measured = Object.values(widths).filter(width => width > 0);
+    const dense = measured.length > 0 && view.period * Math.min(...measured) / (view.end - view.start) < LETTER_PX;
+    return { view, dense, report };
+}
+
+/** An element's content width, kept up to date. */
+function useWidth(box: RefObject<HTMLElement | null>, onWidth: (width: number) => void) {
     useLayoutEffect(() => {
         const element = box.current;
         if (!element) return;
-        const measure = () => setWidth(element.clientWidth);
+        const measure = () => onWidth(element.clientWidth);
         measure();
-        if (typeof ResizeObserver === "undefined") return;
+        if (typeof ResizeObserver === "undefined") return () => onWidth(0);
         const observer = new ResizeObserver(measure);
         observer.observe(element);
-        return () => observer.disconnect();
-    }, []);
+        return () => {
+            observer.disconnect();
+            onWidth(0);
+        };
+    }, [box, onWidth]);
+}
+
+/**
+ * A capture row on a true time scale that fits its width: positions are shares of the view's span, so the rows of
+ * one view share px per second. Each capture fills its own slot (a letter, or a bar when the view is dense: tall
+ * for a capture that completes a sent frame, short for one that goes into the next). The shutter group is
+ * hatched before 0, the steady part's passes banded, the axis's ticks drawn through. Pointing at the row (mouse
+ * or touch), or the arrow keys after focusing it, name the nearest capture in a tooltip.
+ */
+export function LetterRow({ row, captureMs, scale, id, label }: TimelineRow & { scale: Scale; id: string; label: string }) {
+    const { t } = useT();
+    const box = useRef<HTMLDivElement>(null);
+    const [active, setActive] = useState<number | null>(null);
+    const { view, dense, report } = scale;
+    useWidth(box, useCallback((width: number) => report(id, width), [report, id]));
     const marks = letterMarks(row, captureMs);
     const period = (row.captureMs ?? captureMs) / 1000;
-    const [start, end] = span;
-    const share = (time: number) => (time - start) / (end - start) * 100;
-    const dense = width > 0 && period * width / (end - start) < LETTER_PX;
+    const at = (time: number) => share(view, time);
     const passes = new Map<number, [number, number]>();
     for (const mark of marks) {
         const range = passes.get(mark.pass) ?? [mark.time, mark.time];
         passes.set(mark.pass, [Math.min(range[0], mark.time), Math.max(range[1], mark.time + period)]);
     }
-    const ticks = [];
-    for (let tick = Math.ceil(start * 2) / 2; tick <= end + 1e-9; tick += 0.5) ticks.push(tick);
     const nearest = (clientX: number) => {
         const rect = box.current!.getBoundingClientRect();
-        const time = start + (clientX - rect.left) / (rect.width || 1) * (end - start);
+        const time = view.start + (clientX - rect.left) / (rect.width || 1) * (view.end - view.start) - period / 2;
         return marks.reduce((best, mark, index) => Math.abs(mark.time - time) < Math.abs(marks[best].time - time) ? index : best, 0);
     };
     const tip = active === null ? null : marks[active];
     const tipText = tip ? t("patch:letters.at", {
-        seconds: Number(tip.time.toFixed(2)), meaning: t(LETTER_WORDS[tip.letter as keyof typeof LETTER_WORDS] ?? LETTER_WORDS.x),
+        seconds: secondsText(tip.time), meaning: t(LETTER_WORDS[tip.letter as keyof typeof LETTER_WORDS] ?? LETTER_WORDS.x),
     }) : "";
-    return <div className="letters-row">
-        {row.label ? <small className="letters-label">{row.label}</small> : null}
-        <div ref={box} className={dense ? "letters dense" : "letters"} tabIndex={0} aria-label={tipText || t("patch:letters.legend")}
-            onPointerMove={event => setActive(nearest(event.clientX))} onPointerDown={event => setActive(nearest(event.clientX))}
-            onPointerLeave={() => setActive(null)} onFocus={() => setActive(index => index ?? 0)} onBlur={() => setActive(null)}
-            onKeyDown={event => {
-                const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-                if (event.key === "Escape") setActive(null);
-                if (!step) return;
-                event.preventDefault();
-                setActive(index => Math.min(marks.length - 1, Math.max(0, (index ?? -step) + step)));
-            }}>
-            {[...passes].map(([pass, [from, to]]) => <span key={pass} aria-hidden="true"
-                className={pass < 0 ? "letters-band shutter" : pass % 2 ? "letters-band odd" : "letters-band"}
-                style={{ left: `${share(from)}%`, width: `${share(to) - share(from)}%` }} />)}
-            {ticks.map(tick => <span key={tick} aria-hidden="true" className={tick === 0 ? "letters-tick zero" : "letters-tick"} style={{ left: `${share(tick)}%` }}>
-                <span>{t("patch:letters.tick", { seconds: Number(tick.toFixed(1)) })}</span>
-            </span>)}
-            {marks.map((mark, index) => <span key={index} aria-hidden="true"
-                className={`letter letter-${mark.letter.toLowerCase()}${mark.letter === mark.letter.toUpperCase() ? " sent" : ""}${index === active ? " active" : ""}`}
-                style={{ left: `${share(mark.time)}%` }}>{dense ? null : mark.letter}</span>)}
-            {tip ? <span className="letters-tip" role="tooltip">{tipText}</span> : null}
-        </div>
-        <small className="letters-counts">{lettersCounts(row)}</small>
+    const tipAt = tip ? at(tip.time + period / 2) : 0;
+    // The tooltip starts just before its capture and stays inside the row (measured once it is drawn).
+    const tipBox = useRef<HTMLSpanElement>(null);
+    useLayoutEffect(() => {
+        const element = tipBox.current;
+        const width = box.current?.clientWidth ?? 0;
+        if (!element || !width) return;
+        element.style.left = `${Math.max(0, Math.min(tipAt / 100 * width - 12, width - element.offsetWidth))}px`;
+    });
+    return <div ref={box} className={dense ? "letters dense" : "letters"} tabIndex={0} aria-label={tipText || label}
+        onPointerMove={event => setActive(nearest(event.clientX))} onPointerDown={event => setActive(nearest(event.clientX))}
+        onPointerLeave={() => setActive(null)} onFocus={() => setActive(index => index ?? 0)} onBlur={() => setActive(null)}
+        onKeyDown={event => {
+            const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            if (event.key === "Escape") setActive(null);
+            if (!step) return;
+            event.preventDefault();
+            setActive(index => Math.min(marks.length - 1, Math.max(0, (index ?? -step) + step)));
+        }}>
+        {[...passes].map(([pass, [from, to]]) => <span key={pass} aria-hidden="true"
+            className={pass < 0 ? "letters-band shutter" : pass % 2 ? "letters-band odd" : "letters-band"}
+            style={{ left: `${at(from)}%`, width: `${at(to) - at(from)}%` }} />)}
+        {ticksOf(view).map(tick => <span key={tick} aria-hidden="true" data-seconds={tick}
+            className={tick === 0 ? "letters-tick zero" : "letters-tick"} style={{ left: `${at(tick)}%` }} />)}
+        {marks.map((mark, index) => <span key={index} aria-hidden="true"
+            className={`letter letter-${mark.letter.toLowerCase()}${mark.letter === mark.letter.toUpperCase() ? " sent" : ""}${index === active ? " active" : ""}`}
+            style={{ left: `${at(mark.time + period / 2)}%` }}>{dense ? null : mark.letter}</span>)}
+        {tip ? <span ref={tipBox} className="letters-tip" role="tooltip" style={{ left: `${tipAt}%` }}>{tipText}</span> : null}
     </div>;
+}
+
+/**
+ * The time axis under a view's rows: a short tick every 0.5 s, each label beside its tick (the last one before
+ * it), so no line crosses a label. Where the row is too narrow for every label, a label that would touch its
+ * neighbour is left out (its tick stays); the last one always shows.
+ */
+function TimeAxis({ view, className }: { view: View; className?: string }) {
+    const { t } = useT();
+    const box = useRef<HTMLDivElement>(null);
+    const [width, setWidth] = useState(0);
+    useWidth(box, setWidth);
+    const ticks = ticksOf(view).map((tick, index, all) => {
+        const at = share(view, tick);
+        const text = t("patch:letters.tick", { seconds: secondsText(tick) });
+        const end = index === all.length - 1 && at > 85;
+        const x = at / 100 * width;
+        const size = text.length * 6.2 + 2;
+        return { tick, at, text, end, from: end ? x - 4 - size : x + 4, to: end ? x - 4 : x + 4 + size, label: true };
+    });
+    if (width > 0) {
+        const last = ticks[ticks.length - 1];
+        let edge = -Infinity;
+        for (const item of ticks) {
+            item.label = item === last || (item.from >= edge + 6 && item.to <= last.from - 6);
+            if (item.label) edge = item.to;
+        }
+    }
+    return <div ref={box} className={className ? `time-axis ${className}` : "time-axis"} aria-hidden="true">
+        {ticks.map(item => <span key={item.tick} data-seconds={item.tick} style={{ left: `${item.at}%` }}
+            className={["axis-tick", item.tick === 0 ? "zero" : "", item.end ? "end" : ""].join(" ").trim()}>
+            {item.label ? <span className="axis-label">{item.text}</span> : null}
+        </span>)}
+    </div>;
+}
+
+const LEGEND = [
+    ["P", "patch:legend.picture"], ["T", "patch:legend.temperature"], ["S", "patch:legend.shutter"], ["p", "patch:legend.next"],
+    ["c", "patch:legend.adjust"], ["x", "patch:legend.unused"],
+] as const;
+
+/** The legend: a coloured swatch per kind of capture, as the rows draw them (letters or marks). */
+function Legend({ dense }: { dense: boolean }) {
+    const { t } = useT();
+    return <div className={dense ? "letters-legend dense" : "letters-legend"}>
+        {LEGEND.map(([letter, key]) => <span className="legend-item" key={letter}>
+            <i className={`swatch letter-${letter.toLowerCase()}${letter === "p" ? " next" : ""}`} aria-hidden="true">{letter}</i>{t(key)}</span>)}
+        <span className="legend-item"><i className="swatch shaded" aria-hidden="true" />{t("patch:legend.shaded")}</span>
+    </div>;
+}
+
+/** "In 2 s: 43 pictures, 4 temperature frames". */
+function SentCount({ row, captureMs }: TimelineRow) {
+    const { t } = useT();
+    const { pictures, temperature } = sentIn(row, captureMs, WINDOW);
+    return <span className="timeline-count">{temperature ? t("patch:letters.count", { pictures, temperature })
+        : t("patch:letters.countPictures", { pictures })}</span>;
 }
 
 /** The choices to show: what the user picked, else what the camera holds, else the first available variant's. */
@@ -214,6 +318,10 @@ function lastViewed() {
     return DEFAULT_VERSION;
 }
 
+const stockRow = (firmware: FirmwareOptions): TimelineRow[] =>
+    firmware.stockLetters ? [{ row: firmware.stockLetters, captureMs: firmware.timing.captureMs }] : [];
+const variantRow = (item: Variant | undefined): TimelineRow[] => item?.letters ? [{ row: item.letters, captureMs: item.timing.captureMs }] : [];
+
 export function Patch({ model }: ConsoleProps) {
     const { tab, disabled, activity, device, match, showMatch, keepMatch, run, ask, backup } = model;
     const { t, rich } = useT();
@@ -230,6 +338,7 @@ export function Patch({ model }: ConsoleProps) {
     const here = !!match?.version && match.version === firmware.version;
     const pickKey = `${firmware.version}|${here ? match.digest : ""}`;
     const [picked, setPicked] = useState<{ key: string; choices: Record<string, string> } | null>(null);
+    const [details, setDetails] = useState<string | null>(null);
     const compare = useRef<HTMLDialogElement>(null);
     const chosen = picked?.key === pickKey ? picked.choices : startChoices(firmware, here ? match.variant! : "");
     const variant = findVariant(firmware, variantKey(firmware.options, chosen));
@@ -268,9 +377,21 @@ export function Patch({ model }: ConsoleProps) {
         : match?.version ? t("patch:reason.otherVersion", { version: match.version }) : t("patch:reason.identify", { identify: t("common:identify") });
     const canApply = (item: Variant | undefined) => !locked && !!item?.available && !holds(item);
     const description = (item: Variant) => describeVariant(firmware!, item).map(line => coreText(line.message)).join(" ");
-    const mainSpan = viewSpan(firmware, variant ? [variant] : []);
-    const compareSpan = viewSpan(firmware, firmware.variants);
-    const legend = <small className="letters-legend">{t("patch:letters.legend")}</small>;
+    const mainScale = useScale([...stockRow(firmware), ...variantRow(variant)]);
+    const compareScale = useScale([...stockRow(firmware), ...firmware.variants.flatMap(variantRow)]);
+    const timelines = firmware.variants.some(item => item.letters);
+    const facts = new Map(firmware.variants.map(item => [item.key, variantFacts(firmware, item)]));
+    const stockFacts = variantFacts(firmware);
+    const showLost = [...facts.values()].some(item => item.lost);
+    const showOffset = [...facts.values()].some(item => item.offset);
+    const columns = firmware.options.length + 2 + Number(showLost) + Number(showOffset) + Number(timelines);
+    const numbers = (item: ReturnType<typeof variantFacts>) => <>
+        <td className="c-num" data-label={t("patch:compare.fps")}>{item.fps}</td>
+        {showLost ? <td className="c-num" data-label={t("patch:compare.lost")}>{item.lost ?? "—"}</td> : null}
+        {showOffset ? <td className="c-num" data-label={t("patch:compare.offset")}>
+            {item.offset ? t("patch:compare.offsetValue", { value: item.offset }) : "—"}</td> : null}
+    </>;
+    const cameraDot = <span className="camera-dot" title={t("patch:choice.onCamera")} aria-label={t("patch:choice.onCamera")}>●</span>;
 
     return <div id="patch" className="pane" hidden={tab !== "patch"}>
         <h2>{rich("patch:title", {
@@ -303,8 +424,8 @@ export function Patch({ model }: ConsoleProps) {
                                 className={[other.available ? "" : "unavailable", current ? "on-camera" : ""].join(" ").trim() || undefined}
                                 title={effects.join(" ")} disabled={disabled}
                                 onClick={() => setPicked({ key: pickKey, choices: next })}>
-                                {coreText(choiceLabel(choice.label))}
-                                {current ? <span className="camera-dot" title={t("patch:choice.onCamera")} aria-label={t("patch:choice.onCamera")}>●</span> : null}
+                                {coreText(choiceText(firmware, other, option))}
+                                {current ? cameraDot : null}
                             </button>;
                         })}
                     </div>
@@ -313,11 +434,19 @@ export function Patch({ model }: ConsoleProps) {
             {variant ? <div id="patch-description" className="patch-description">
                 <p>{description(variant)}</p>
                 {variant.available ? null : <small className="patch-status unavailable">{coreText(PATCH_WORDS.unavailable())}</small>}
-                {variant.letters ? <>
-                    {firmware.stockLetters ? <LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} span={mainSpan} /> : null}
-                    <LetterRow row={variant.letters} captureMs={variant.timing.captureMs} span={mainSpan} />
-                    {legend}
-                </> : null}
+                {variant.letters ? <figure className="timeline">
+                    {stockRow(firmware).map(({ row, captureMs }) => <div className="timeline-row" key="stock" data-row="stock">
+                        <div className="timeline-head"><b className="timeline-name">{t("patch:row.stock")}</b><SentCount row={row} captureMs={captureMs} /></div>
+                        <LetterRow row={row} captureMs={captureMs} scale={mainScale} id="stock" label={t("patch:row.stock")} />
+                    </div>)}
+                    <div className="timeline-row" data-row="chosen">
+                        <div className="timeline-head"><b className="timeline-name">{t("patch:row.chosen")}</b>
+                            <SentCount row={variant.letters} captureMs={variant.timing.captureMs} /></div>
+                        <LetterRow row={variant.letters} captureMs={variant.timing.captureMs} scale={mainScale} id="chosen" label={t("patch:row.chosen")} />
+                    </div>
+                    <TimeAxis view={mainScale.view} />
+                    <Legend dense={mainScale.dense} />
+                </figure> : null}
             </div> : null}
             <div className="row patch-actions">
                 <button id="patch-apply" data-action="apply" className="primary" disabled={!canApply(variant)} onClick={() => variant && change(variant.key)}>
@@ -331,39 +460,63 @@ export function Patch({ model }: ConsoleProps) {
         </div>
         <small>{t("patch:detail")}</small>
         <dialog ref={compare} id="patch-compare-dialog" aria-labelledby="patch-compare-title">
-            {firmware ? <>
-                <h2 id="patch-compare-title">{t("patch:compare.title", { version: firmware.version })}</h2>
-                <div className="compare-scroll"><table className="compare">
-                    <thead><tr>
-                        <th>{t("patch:compare.description")}</th>
-                        {firmware.options.map(option => <th key={option.key}>{t("patch:compare.change", {
-                            choice: coreText(choiceLabel(option.choices[1].label)), other: coreText(choiceLabel(option.choices[0].label)),
-                        })}</th>)}
-                        <th />
-                    </tr></thead>
-                    <tbody>{firmware.variants.map(item => <tr key={item.key} data-variant={item.key} className={holds(item) ? "current" : undefined}>
-                        <td>
-                            {holds(item) ? <b className="compare-current">{t("patch:choice.onCamera")}</b> : null}
-                            <span>{description(item)}</span>
-                            {item.letters ? <LetterRow row={item.letters} captureMs={item.timing.captureMs} span={compareSpan} /> : null}
-                        </td>
-                        {firmware.options.map(option => {
-                            const ticked = item.choices[option.key] === option.choices[1].key;
-                            return <td key={option.key} className={ticked ? "check ticked" : "check"}>{ticked ? <>✓<span className="check-name">{t("patch:compare.change", {
-                                choice: coreText(choiceLabel(option.choices[1].label)), other: coreText(choiceLabel(option.choices[0].label)),
-                            })}</span></> : ""}</td>;
-                        })}
-                        <td><button data-action="apply" disabled={!canApply(item)} onClick={() => {
-                            compare.current?.close();
-                            setPicked({ key: pickKey, choices: { ...item.choices } });
-                            change(item.key);
-                        }}>{t("patch:apply.button")}</button></td>
-                    </tr>)}</tbody>
-                </table></div>
-                {firmware.stockLetters ? <LetterRow row={firmware.stockLetters} captureMs={firmware.timing.captureMs} span={compareSpan} /> : null}
-                {legend}
-            </> : null}
-            <form method="dialog"><button className="primary">{t("patch:compare.close")}</button></form>
+            <h2 id="patch-compare-title">{t("patch:compare.title", { version: firmware.version })}</h2>
+            <div className="compare-scroll"><table className="compare">
+                <thead><tr>
+                    {firmware.options.map(option => <th key={option.key} className="c-opt" scope="col">{coreText(optionName(option))}</th>)}
+                    <th className="c-num" scope="col">{t("patch:compare.fps")}</th>
+                    {showLost ? <th className="c-num" scope="col">{t("patch:compare.lost")}</th> : null}
+                    {showOffset ? <th className="c-num" scope="col">{t("patch:compare.offset")}</th> : null}
+                    {timelines ? <th className="c-time" style={{ width: Math.max(MIN_TIMELINE, lettersWidth(compareScale.view)) + CELL_PADDING }}><TimeAxis view={compareScale.view} /></th> : null}
+                    <th className="c-act" />
+                </tr></thead>
+                <tbody>
+                    <tr data-variant="stock" className={onCamera === "stock" ? "stock current" : "stock"}>
+                        <th scope="row" className="c-opt c-name" colSpan={firmware.options.length}>
+                            {t("patch:row.stock")}{onCamera === "stock" ? cameraDot : null}</th>
+                        {numbers(stockFacts)}
+                        {timelines ? <td className="c-time">{stockRow(firmware).map(({ row, captureMs }) => <Fragment key="stock">
+                            <LetterRow row={row} captureMs={captureMs} scale={compareScale} id="stock" label={t("patch:row.stock")} />
+                            <TimeAxis view={compareScale.view} className="phone-only" />
+                        </Fragment>)}</td> : null}
+                        <td className="c-act" />
+                    </tr>
+                    {firmware.variants.map(item => {
+                        const open = details === `${firmware.version}|${item.key}`;
+                        const name = summary(item.key);
+                        return <Fragment key={item.key}>
+                            <tr data-variant={item.key} className={holds(item) ? "current" : undefined}>
+                                {firmware.options.map((option, index) => {
+                                    const value = <span className={item.choices[option.key] === option.choices[0].key ? undefined : "changed"}>
+                                        {coreText(choiceText(firmware, item, option))}</span>;
+                                    return index ? <td key={option.key} className="c-opt">{value}</td>
+                                        : <th key={option.key} scope="row" className="c-opt">
+                                            <button className="compare-more" aria-expanded={open} aria-label={t("patch:compare.details")} title={t("patch:compare.details")}
+                                                onClick={() => setDetails(open ? null : `${firmware.version}|${item.key}`)}><Icon name="chevron-down" /></button>
+                                            {value}{holds(item) ? cameraDot : null}
+                                        </th>;
+                                })}
+                                {numbers(facts.get(item.key)!)}
+                                {timelines ? <td className="c-time">{variantRow(item).map(({ row, captureMs }) => <Fragment key={item.key}>
+                                    <LetterRow row={row} captureMs={captureMs} scale={compareScale} id={item.key} label={name} />
+                                    <TimeAxis view={compareScale.view} className="phone-only" />
+                                </Fragment>)}</td> : null}
+                                <td className="c-act"><button data-action="apply" disabled={!canApply(item)} onClick={() => {
+                                    compare.current?.close();
+                                    setPicked({ key: pickKey, choices: { ...item.choices } });
+                                    change(item.key);
+                                }}>{t("patch:apply.button")}</button></td>
+                            </tr>
+                            {open ? <tr className="compare-detail"><td colSpan={columns}><div className="compare-detail-text"><span>
+                                {description(item)}{item.available ? "" : " " + coreText(PATCH_WORDS.unavailable()) + "."}</span></div></td></tr> : null}
+                        </Fragment>;
+                    })}
+                </tbody>
+            </table></div>
+            <div className="compare-footer">
+                {timelines ? <Legend dense={compareScale.dense} /> : <span />}
+                <form method="dialog"><button className="primary">{t("patch:compare.close")}</button></form>
+            </div>
         </dialog>
     </div>;
 }

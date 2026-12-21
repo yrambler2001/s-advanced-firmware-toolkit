@@ -196,6 +196,8 @@ export default {
   'patchOption.tempFrom': 'Cadru de temperatură din',
   'patchChoice.fps': '{value} fps',
   'patchChoice.seconds': '~{value} s',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} s',
   'patchChoice.oneCapture': '1 captură',
   'patchChoice.captures': '{value} capturi',
   'patchChoice.stock': 'original: {choice}',

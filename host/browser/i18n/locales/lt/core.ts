@@ -195,6 +195,8 @@ export default {
   'patchOption.tempFrom': 'Temperatūros kadras iš',
   'patchChoice.fps': '{value} kadr./s',
   'patchChoice.seconds': '~{value} s',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} s',
   'patchChoice.oneCapture': '1 fiksavimo',
   'patchChoice.captures': '{value} fiksavimų',
   'patchChoice.stock': 'originalas: {choice}',

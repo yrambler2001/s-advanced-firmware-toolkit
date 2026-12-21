@@ -193,6 +193,8 @@ export default {
   'patchOption.tempFrom': 'Температурен кадър от',
   'patchChoice.fps': '{value} кадъра/с',
   'patchChoice.seconds': '~{value} с',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} с',
   'patchChoice.oneCapture': '1 заснемане',
   'patchChoice.captures': '{value} заснемания',
   'patchChoice.stock': 'оригинал: {choice}',

@@ -129,12 +129,10 @@ const ENGLISH_WORD = /[A-Za-z]{2,}/;
  * - `.identity`: "WebUSB bulk VID PID", the identity line of the board, a technical term kept as it is;
  * - `.brand strong`: the app's own name, `app`;
  * - `.language-name`: the switcher's pill shows the language's own name;
- * - `.letters-label`, `.letters-counts`: a capture letter row's label and counts, data from the firmware work
- *   (host/shared patch-options.json `letters`), in English like the docs and `app patch list --letters`;
  * - script, style: not text.
  */
 const SKIPPED =
-  '[role="log"], .identity, .brand strong, .platform-notes pre, .letters-label, .letters-counts, script, style';
+  '[role="log"], .identity, .brand strong, .platform-notes pre, script, style';
 const ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'] as const;
 
 /** Every text a reader meets in `root` that still has English in it, with where it was. */

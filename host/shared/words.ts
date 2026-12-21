@@ -194,6 +194,8 @@ export const PATCH_WORDS = {
             : kind === "seconds" ? coreMessage("patchChoice.seconds", { value }, `~${value} s`)
                 : value === "1" ? coreMessage("patchChoice.oneCapture", {}, "1 capture")
                     : coreMessage("patchChoice.captures", { value }, `${value} captures`),
+    /** A variant's temperature-frame interval as it is ("0.6 s", "1 s"), where a choice's label would be nominal ("~0.5 s"). */
+    interval: (value: string) => coreMessage("patchChoice.interval", { value }, `${value} s`),
     stock: (choice: CoreMessage) => coreMessage("patchChoice.stock", { choice }, `stock: ${choice.text}`),
     pick: (option: CoreMessage, choice: CoreMessage) => coreMessage("patchVariant.pick", { option, choice },
         `${option.text}: ${choice.text}`),

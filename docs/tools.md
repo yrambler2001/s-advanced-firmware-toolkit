@@ -191,8 +191,23 @@ and processed files separately.
 - **Patch** shows the [firmware options](#firmware-options) of one version
   at a time, with or without a camera: a version list (3.8.1.24,
   3.9.2.0, 3.10.1.25, 14.12.1.24; the last one viewed, else 3.10.1.25), the
-  option controls, the description and letter rows, and
-  **Compare all variants**. **Apply** and **Restore stock** stay off until
+  option controls, the description, the capture timeline, and
+  **Compare all variants**. An interval button names the interval it gives at
+  the chosen rate, as the description and "stock: …" write it (within 10 % of
+  0.5 s or 1 s the nominal value, else one decimal): "0.6 s" / "1.3 s" at
+  25 fps on 14.12.1.24, "0.5 s" / "1 s" at 32 fps and on 3.10.1.25. The
+  timeline has two rows, **Stock** and **With these options**, each with
+  "In 2 s: 43 pictures, 4 temperature frames", one time axis under both and a
+  legend with a coloured swatch per kind of capture; it reaches to 8 px from
+  the panel's edges so letters show wherever they fit. **Compare all
+  variants** is a table sized to its content: stock first, then one row per
+  variant with each option's value (the second choice in bold), pictures a
+  second, pictures lost a second to temperature frames, the temperature
+  offset ("+0.4 °C" or "—"), the timeline (the widest column, its axis in the
+  header) and **Apply**; the chevron before a row shows its full
+  description, and the legend sits beside **Close**. On a phone each variant
+  is a card: its values and **Apply**, its numbers, its timeline with its own
+  axis. **Apply** and **Restore stock** stay off until
   Identify finds a camera running the version on view; the line under them
   says why ("Connect a camera and click Identify to apply", or "The camera
   runs X; switch to X to apply").
@@ -203,8 +218,8 @@ and processed files separately.
   the image on the device and compares it with the raw slot, so a fallback
   image cannot enable a write. For a known version the tab shows one
   two-button control per option, with a dot on the choice the camera holds,
-  the chosen variant's description and its capture letter
-  row. **Apply** writes the chosen variant and **Restore stock** the stock
+  the chosen variant's description and its capture
+  timeline. **Apply** writes the chosen variant and **Restore stock** the stock
   firmware; **Compare all variants** opens a table of every variant with an
   **Apply** per row. A variant that is not built yet is shown as "Not
   available yet" and cannot be applied. Unknown firmware gets no controls.
@@ -245,7 +260,9 @@ stock) to any other is one write. The data is
 - `options`: each option's choices. A choice adds named **edit groups**,
   some only when another option has a given choice
   (`{ "group": "D9", "when": { "rate": "18" } }`); `always` lists the
-  groups every variant carries.
+  groups every variant carries. A choice's `effects` name its sentences in
+  the description, and `offset` how many °C higher than stock temperatures
+  read with it (the compare table's "+0.4 °C").
 - `groups`: each group's edits (offset, before, after, a one-line comment;
   the 3.10.1.25 and 14.12.1.24 groups, names included, are FW-V1's
   `docs/patch_options.json`, commit `ccfc01323`) and what it does to the timing (`captureMs`, `capturesPerPicture`,
@@ -355,18 +372,25 @@ frame; `c` only adjusts the sensor; `x` is used for nothing. The row has a
 and takes no time), an optional `label`, optional `counts` (else computed),
 an optional `captureMs` (else the variant's capture period) and optional
 `times` (seconds from the end of the shutter group, for captures that are not
-evenly spaced). The Patch tab draws the chosen variant's row under the stock
-row, and the compare table one row per variant (with the legend once), on a
+evenly spaced). The Patch tab draws the stock row and the chosen variant's
+row, and the compare table one row per variant under the stock row, on a
 true time scale that fits the width, with no scrolling: every row of a view
 spans the same time (from the earliest shutter capture to at least 2.0 s), so
-its px per second is the row's width over that span and 2.0 s is the same
-width in every row. The rows are aligned at the end of the shutter group
-(0 s), the shutter group is shaded to the left of it and the steady passes are
-banded. Where captures come closer than 7 px, each is drawn as a thin coloured
-mark (taller for a sent frame) instead of its letter. Pointing at a row (mouse
-or touch), or the arrow keys after focusing it, names the nearest capture
-and its time, for example "0.47 s: Picture: sent and shown." `app patch list --letters` prints the rows
-as text. The rows are FW-V1's (`docs/patch_options.json`): the shutter group,
+its px per second is the row's width over that span and 0 s, 1 s and 2.0 s
+sit at the same x in every row. Each capture is centred in its own slot; the
+shutter group is hatched to the left of 0 s, the steady passes are banded,
+and the axis's 0.5 s ticks run through the rows. The axis labels sit beside
+their ticks (the last one before it), never crossed by a line; where a row is
+too narrow for every label, one that would touch its neighbour is left out.
+A view has one display mode: letters (11 px monospace) when every row has
+6.5 px a capture, else a thin coloured mark per capture in every row (tall for
+a capture that completes a sent frame, short for one that goes into the
+next). The compare table asks for the width its letters need. Pointing at a
+row (mouse or touch), or the arrow keys after focusing it, names the nearest
+capture and its time, for example "0.47 s: Picture: sent and shown.", in a
+tooltip that stays inside the row. The rows' `label` and `counts` are for
+`app patch list --letters`, which prints the rows as text; the page writes
+only "In 2 s: … pictures, … temperature frames". The rows are FW-V1's (`docs/patch_options.json`): the shutter group,
 then 2.0 s of steady captures, evenly spaced. 3.10.1.25's shutter group is
 `xxSSSxx` (each shutter frame is one capture).
 

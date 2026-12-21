@@ -191,6 +191,8 @@ export default {
   'patchOption.tempFrom': 'Teplotná snímka zo',
   'patchChoice.fps': '{value} fps',
   'patchChoice.seconds': '~{value} s',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} s',
   'patchChoice.oneCapture': '1 zachytenia',
   'patchChoice.captures': '{value} zachytení',
   'patchChoice.stock': 'pôvodne: {choice}',

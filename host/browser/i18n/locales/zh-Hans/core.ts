@@ -183,6 +183,8 @@ export default {
   'patchOption.tempFrom': '温度帧来源',
   'patchChoice.fps': '{value} fps',
   'patchChoice.seconds': '约 {value} 秒',
+  /** A variant's temperature-frame interval as it is: `{value}` is a number (0.6, 1). */
+  'patchChoice.interval': '{value} 秒',
   'patchChoice.oneCapture': '1 次采集',
   'patchChoice.captures': '{value} 次采集',
   'patchChoice.stock': '原厂：{choice}',

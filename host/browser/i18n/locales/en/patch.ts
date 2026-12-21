@@ -50,9 +50,6 @@ export default {
     'Only an exact SHA-256 match enables a change. The app encodes the modified firmware automatically. Save the original block before confirming the write.',
 
   /* ---- the capture letter rows ---- */
-  /** Under the letter rows: what the letters mean. Keep the letters P, T, S, p, t, s, c and x as they are. */
-  'letters.legend':
-    'One letter per capture, at its time. P, T, S: the capture that completes a sent frame (picture, temperature, shutter); p, t, s: a capture that goes into the next such frame; c: only adjusts the sensor; x: used for nothing. Shaded, before 0 s: the shutter group.',
   /** The tooltip on a capture of a letter row: `{seconds}` is its time (0.47, -0.2), `{meaning}` one of the `letter.*` sentences, already in your language. */
   'letters.at': '{seconds} s: {meaning}',
   /** The tooltips of the letter rows' captures: what each letter (P, p, T, t, S, s, c, x) means. */
@@ -66,14 +63,36 @@ export default {
   'letter.unused': 'Not used.',
   /** A tick on the rows' time axis: `{seconds}` is a number (0, 0.5, 1). */
   'letters.tick': '{seconds} s',
+  /** A timeline row's label: the original firmware. Short. */
+  'row.stock': 'Stock',
+  /** A timeline row's label: the variant the options above choose. Short. */
+  'row.chosen': 'With these options',
+  /** Beside a timeline row: what it sends in its first 2 s. `{pictures}` and `{temperature}` are counts (2 or more); a form that fits every count ("pictures: 43") is fine. */
+  'letters.count': 'In 2 s: {pictures} pictures, {temperature} temperature frames',
+  /** The same, for firmware without temperature frames. */
+  'letters.countPictures': 'In 2 s: {pictures} pictures',
+  /** The legend under the timelines: one short item each, after a coloured swatch and its letter (P, T, S, c, x). Lower case unless your language capitalises nouns. */
+  'legend.picture': 'picture',
+  'legend.temperature': 'temperature frame',
+  'legend.shutter': 'shutter frame',
+  /** After a lower-case letter (p) or a short bar: a capture that goes into the next frame of its kind. */
+  'legend.next': 'goes into the next one',
+  'legend.adjust': 'sensor adjust',
+  'legend.unused': 'unused',
+  /** After a shaded swatch: the shaded part of a row, before 0 s, while the shutter is closed. */
+  'legend.shaded': 'shutter closed',
 
   /* ---- the compare table (a dialog) ---- */
   /** The dialog's heading: `{version}` is the firmware version. */
   'compare.title': 'All variants of {version}',
-  /** A column heading: what the variant does. */
-  'compare.description': 'Description',
-  /** A column heading, one per option, ticked where the variant takes the option's second choice: `{choice}` and `{other}` are choice labels ("32 fps", "25 fps"), already in your language. */
-  'compare.change': '{choice} instead of {other}',
+  /** Column headings, short: pictures a second; pictures a second lost to temperature frames; how much higher than stock temperatures read. */
+  'compare.fps': 'Pictures/s',
+  'compare.lost': 'Lost/s',
+  'compare.offset': 'Offset',
+  /** A temperature offset: `{value}` is a number (0.4). */
+  'compare.offsetValue': '+{value} °C',
+  /** The button that shows or hides a variant's full description (its accessible name and tooltip). */
+  'compare.details': 'Details',
   /** The dialog's close button. */
   'compare.close': 'Close',
 
