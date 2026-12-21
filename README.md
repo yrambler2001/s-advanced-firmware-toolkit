@@ -164,7 +164,7 @@ Stock, 28 captures (2.0 s)             PxPxPxPT PxPxPxPT PxPxPxPT PxPx          
 18 fps, 1 in 18, 36 captures (2.0 s)   PPPPPPPPPPPPPPPPPT PPPPPPPPPPPPPPPPPT     34 P, 2 T
 ```
 
-The table's 7 → 18 fps describes the usual rate between pictures. The 14 fps choice keeps the stock capture timing and sends every capture (not available yet). The Patch tab shows each variant's own row.
+The table's 7 → 18 fps describes the usual rate between pictures. The 14 fps choice keeps the stock capture timing and sends every capture. The Patch tab shows each variant's own row.
 
 A Mosaic core whose sensor PCB has a gray epoxy bump and connects to the CPU PCB through a flex cable does not use AES: its firmware decrypts, but it gets no frame-rate patch. Its frame rate is limited on the sensor side by a crystal oscillator under epoxy (the gray bump in the photo), and the sensor is calibrated for that lower frequency, so raising the frequency is not straightforward.
 
