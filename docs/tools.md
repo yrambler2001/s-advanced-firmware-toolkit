@@ -304,13 +304,18 @@ app to measure temperature and are not shown.
 
 | Version | Option | Choices | Always |
 | --- | --- | --- | --- |
-| 3.8.1.24 (Scan, Mosaic) | Frame rate | 8 fps (stock) / 32 fps (old patch 1) | — |
-| 3.9.2.0 (HT-A2) | Frame rate | 9 fps (stock) / 18 fps (old patch 5) | — |
+| 3.8.1.24 (Scan, Mosaic) | Frame rate | 32 fps (old patch 1; stock is 8 fps) | — |
+| 3.9.2.0 (HT-A2) | Frame rate | 18 fps (old patch 5; stock is 9 fps) | — |
 | 3.10.1.25 (HT-201) | Frame rate | 14 fps (stock capture timing, 71.737 ms) / 18 fps (`blank-rows-4`: +0x865E `4c → 04`, 56.365 ms) | `usb-transfer-fix` (5 edits) |
 | | Temperature frame every | ~0.5 s (14 fps: `temperature-every-7`, 0.50 s; 18 fps: `temperature-every-9`, 0.51 s) / ~1 s (14 fps: `temperature-every-14`, 1.00 s; 18 fps: `temperature-every-18`, 1.01 s) | |
 | 14.12.1.24 (HT-18) | Frame rate | 25 fps (43 empty rows, 39.411 ms) / 32 fps (`rate-32fps`: 0 rows and SCT 80, 31.063 ms) | `publish-every-capture` and `dma-no-skip` (patch 4) |
 | | Temperature frame from | 2 captures, as stock / 1 capture (`temperature-from-1-capture`) | |
 | | Temperature frame every | 16-capture loop (~0.5 s) / 32-capture loop (`temperature-loop-32`, ~1 s) | |
+
+No option offers the stock firmware as a choice: **Restore stock** (CLI
+`patch restore`) puts it back. So 3.8.1.24 and 3.9.2.0 have one choice
+each, and their Patch tab shows that single choice with the stock rate as
+its hint.
 
 Only 3.10.1.25's four schedule groups share bytes, and a variant uses one of
 them; no two 14.12.1.24 groups share a byte.
@@ -333,7 +338,7 @@ about testing; the background:
   33/97/161/257; e.g. every 4.45 s instead of 3.82 s at 25 fps in the first
   minutes).
 - **14 fps and 25 fps** keep stock capture timing and have no temperature
-  offset; so do both choices of 3.8.1.24 and 3.9.2.0, which send no
+  offset; so do 3.8.1.24's 32 fps and 3.9.2.0's 18 fps, which send no
   temperature frame in their steady stream.
 - **14.12.1.24, temperature frame from 1 capture:** one more picture per
   temperature frame; slightly noisier temperatures (stock already uses a

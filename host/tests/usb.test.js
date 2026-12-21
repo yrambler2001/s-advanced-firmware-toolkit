@@ -249,8 +249,8 @@ test("every available variant identifies, switches to every other and to stock i
     }
 }, 30000);
 
-test("a variant that is the stock image, or the variant already on the camera, writes nothing", async () => {
-    for (const [version, key] of [["3.8.1.24", "rate=8"], ["3.10.1.25", "rate=18,temp-every=1s"]]) {
+test("the variant already on the camera writes nothing", async () => {
+    for (const [version, key] of [["3.8.1.24", "rate=32"], ["3.10.1.25", "rate=18,temp-every=1s"]]) {
         const { table, firmware, image } = synthetic(version);
         const held = firmware.variants.find(item => item.key === key).stock ? "stock" : key;
         const { device, writes } = await session(...image(held).read);
@@ -268,7 +268,9 @@ test("every group's edits are in bounds, real changes and commented; a variant's
         const firmware = firmwareTable[version];
         assert.equal(entry.stockSha256.length, 64);
         for (const option of entry.options) {
-            assert.equal(option.choices.length, 2, `${version} ${option.key}: two choices`);
+            assert.ok(option.choices.length >= 1 && option.choices.length <= 2, `${version} ${option.key}: one or two choices`);
+            // Stock is Restore stock, never a choice: no version offers its own stock frame rate as an option.
+            assert.ok(!option.choices.some(choice => choice.stock), `${version} ${option.key}: no stock choice`);
             assert.ok(PATCH_WORDS.known.options.includes(option.name), `${version} ${option.name}`);
             for (const choice of option.choices) {
                 for (const effect of choice.effects ?? []) assert.ok(PATCH_WORDS.known.effects.includes(effect), effect);

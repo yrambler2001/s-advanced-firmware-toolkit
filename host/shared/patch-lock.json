@@ -5,11 +5,6 @@
       "edits": "00000000",
       "plain": "f7ad7532c9db84019d25cc47b03dfea53401f764bc809e614fa24c99595877b3"
     },
-    "rate=8": {
-      "sha256": "7f08ed0f31e066af7f738b8322679b211900b77a43d68f3da9e9550c7f47dcee",
-      "edits": "00000000",
-      "plain": "f7ad7532c9db84019d25cc47b03dfea53401f764bc809e614fa24c99595877b3"
-    },
     "rate=32": {
       "sha256": "1533c610b9d98fd0669607fa5f351c38fa936848b5f217dfd213aff7ca0af337",
       "edits": "16bf3864",
@@ -18,11 +13,6 @@
   },
   "3.9.2.0": {
     "stock": {
-      "sha256": "deba63af232919ba55020580020281a2e330fed6bf48568ed1334e84283b047d",
-      "edits": "00000000",
-      "plain": "b86c607c46db17d2becc18256c8683971b7b8362818ad8deebf091c0b9dce43a"
-    },
-    "rate=9": {
       "sha256": "deba63af232919ba55020580020281a2e330fed6bf48568ed1334e84283b047d",
       "edits": "00000000",
       "plain": "b86c607c46db17d2becc18256c8683971b7b8362818ad8deebf091c0b9dce43a"

@@ -19,14 +19,6 @@
         ],
         "choices": [
           {
-            "key": "8",
-            "label": [
-              "fps",
-              8
-            ],
-            "stock": true
-          },
-          {
             "key": "32",
             "label": [
               "fps",
@@ -92,14 +84,6 @@
           9
         ],
         "choices": [
-          {
-            "key": "9",
-            "label": [
-              "fps",
-              9
-            ],
-            "stock": true
-          },
           {
             "key": "18",
             "label": [
