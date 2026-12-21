@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     blockSize, choiceLabel, currentChoices, describeVariant, findVariant, firmwareTable, flashBase, flashSize, imageTargets,
     letterMarks, lettersCounts, optionName, optionStock, PATCH_WORDS, testStatus, variantKey, variantSummary,
@@ -148,17 +148,38 @@ function startChoices(firmware: FirmwareOptions, variant: string) {
     return currentChoices(firmware, variant) ?? { ...(firmware.variants.find(item => item.available) ?? firmware.variants[0]).choices };
 }
 
+/** The version the options show with no camera: the last one viewed, else 3.10.1.25. */
+const VIEW_KEY = "patch.version";
+const DEFAULT_VERSION = "3.10.1.25";
+function lastViewed() {
+    try {
+        const saved = localStorage.getItem(VIEW_KEY);
+        if (saved && Object.hasOwn(firmwareTable, saved)) return saved;
+    } catch { /* no storage: the default */ }
+    return DEFAULT_VERSION;
+}
+
 export function Patch({ model }: ConsoleProps) {
     const { tab, disabled, activity, device, match, showMatch, keepMatch, run, ask, backup } = model;
     const { t, rich } = useT();
     const firmwareName = targetNameRef("firmware");
-    const firmware = match?.version ? firmwareTable[match.version] : undefined;
-    const [picked, setPicked] = useState<{ digest: string; choices: Record<string, string> } | null>(null);
+    const [viewed, setViewed] = useState(lastViewed);
+    function view(version: string) {
+        setViewed(version);
+        try { localStorage.setItem(VIEW_KEY, version); } catch { /* the view still changes */ }
+    }
+    // Identify switches the view to the camera's version.
+    useEffect(() => { if (match?.version) view(match.version); }, [match?.version, match?.digest]);
+    const firmware = firmwareTable[viewed] ?? firmwareTable[DEFAULT_VERSION];
+    /** A camera is identified and runs the version on view: only then can a variant be written. */
+    const here = !!match?.version && match.version === firmware.version;
+    const pickKey = `${firmware.version}|${here ? match.digest : ""}`;
+    const [picked, setPicked] = useState<{ key: string; choices: Record<string, string> } | null>(null);
     const compare = useRef<HTMLDialogElement>(null);
-    const chosen = firmware && match ? picked?.digest === match.digest ? picked.choices : startChoices(firmware, match.variant!) : null;
-    const variant = firmware && chosen ? findVariant(firmware, variantKey(firmware.options, chosen)) : undefined;
+    const chosen = picked?.key === pickKey ? picked.choices : startChoices(firmware, here ? match.variant! : "");
+    const variant = findVariant(firmware, variantKey(firmware.options, chosen));
     /** What the camera holds, as a variant key ("stock" when it is the stock image). */
-    const onCamera = match?.variant;
+    const onCamera = here ? match.variant : undefined;
     const holds = (item: Variant) => item.key === onCamera || (item.stock && onCamera === "stock");
     const summary = (key: string) => coreText(variantSummary(firmware!, key));
     const result = activity === "Checking firmware" ? t("patch:result.checking", { target: firmwareName })
@@ -172,8 +193,8 @@ export function Patch({ model }: ConsoleProps) {
     }
 
     function change(target: string) {
-        if (!device || !firmware || !match?.version) return;
-        const version = match.version;
+        if (!device || !here) return;
+        const version = firmware.version;
         const before = match;
         run("Checking firmware", async active => {
             const result = await active.changeFirmwareVariant(firmwareTable, version, target, ({ addr, crc }) =>
@@ -186,7 +207,10 @@ export function Patch({ model }: ConsoleProps) {
         });
     }
 
-    const locked = disabled || !device || !firmware;
+    const locked = disabled || !device || !here;
+    // Why Apply is off: no camera identified, or one that runs another version (unknown firmware: the result line says it).
+    const reason = here || (match && !match.version) ? null
+        : match?.version ? t("patch:reason.otherVersion", { version: match.version }) : t("patch:reason.identify", { identify: t("common:identify") });
     const canApply = (item: Variant | undefined) => !locked && !!item?.available && !holds(item);
     const description = (item: Variant) => describeVariant(firmware!, item).map(line => coreText(line.message)).join(" ");
     const start = firmware ? Math.min(rowStart(firmware, undefined), ...firmware.variants.map(item => rowStart(firmware, item))) : 0;
@@ -199,7 +223,17 @@ export function Patch({ model }: ConsoleProps) {
         })}</h2>
         <button id="identify-firmware" disabled={disabled} onClick={identify}><Icon name="info" />{t("common:identify")}</button>
         <small id="patch-result" role="status">{result}</small>
-        {firmware && chosen ? <div className="patch-options" data-version={firmware.version}>
+        <div className="patch-options" data-version={firmware.version}>
+            <div className="patch-option patch-version" role="group" aria-labelledby="patch-version-label">
+                <div><b id="patch-version-label">{t("patch:version.label")}</b></div>
+                <div className="segmented">
+                    {Object.keys(firmwareTable).map(version => <button key={version} data-version-choice={version}
+                        aria-pressed={version === firmware.version} onClick={() => view(version)}>
+                        {version}
+                        {match?.version === version ? <span className="camera-dot" title={t("patch:choice.onCamera")} aria-label={t("patch:choice.onCamera")}>●</span> : null}
+                    </button>)}
+                </div>
+            </div>
             {firmware.options.map(option => {
                 const stock = optionStock(option);
                 return <div className="patch-option" key={option.key} role="group" aria-labelledby={"patch-option-" + option.key}>
@@ -211,11 +245,11 @@ export function Patch({ model }: ConsoleProps) {
                             const effects = describeVariant(firmware, other).filter(line => line.options.includes(option.key))
                                 .map(line => coreText(line.message));
                             if (!other.available) effects.push(coreText(testStatus(other)));
-                            const current = !!match && currentChoices(firmware, match.variant!)?.[option.key] === choice.key;
+                            const current = here && currentChoices(firmware, match.variant!)?.[option.key] === choice.key;
                             return <button key={choice.key} data-choice={`${option.key}=${choice.key}`} aria-pressed={chosen[option.key] === choice.key}
                                 className={[other.available ? "" : "unavailable", current ? "on-camera" : ""].join(" ").trim() || undefined}
                                 title={effects.join(" ")} disabled={disabled}
-                                onClick={() => setPicked({ digest: match!.digest, choices: next })}>
+                                onClick={() => setPicked({ key: pickKey, choices: next })}>
                                 {coreText(choiceLabel(choice.label))}
                                 {current ? <span className="camera-dot" title={t("patch:choice.onCamera")} aria-label={t("patch:choice.onCamera")}>●</span> : null}
                             </button>;
@@ -241,7 +275,8 @@ export function Patch({ model }: ConsoleProps) {
                 <button id="patch-compare" className="plain" onClick={() => compare.current?.showModal()}>
                     {t("patch:compare.button")}</button>
             </div>
-        </div> : null}
+            {reason ? <small id="patch-reason">{reason}</small> : null}
+        </div>
         <small>{t("patch:detail")}</small>
         <dialog ref={compare} id="patch-compare-dialog" aria-labelledby="patch-compare-title">
             {firmware ? <>
@@ -265,7 +300,7 @@ export function Patch({ model }: ConsoleProps) {
                         <td>{coreText(testStatus(item))}</td>
                         <td><button data-action="apply" disabled={!canApply(item)} onClick={() => {
                             compare.current?.close();
-                            setPicked({ digest: match!.digest, choices: { ...item.choices } });
+                            setPicked({ key: pickKey, choices: { ...item.choices } });
                             change(item.key);
                         }}>{t("patch:apply.button")}</button></td>
                     </tr>)}</tbody>

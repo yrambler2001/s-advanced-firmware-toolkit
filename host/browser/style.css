@@ -109,6 +109,8 @@ small { display: block; font-size: 13px; margin-top: 8px; color: var(--muted); }
 .segmented button.unavailable { border-style: dashed; }
 .segmented button.unavailable[aria-pressed=true] { background: #5c6d73; border-color: #5c6d73; }
 .camera-dot { font-size: 9px; color: #e08a00; }
+.patch-version .segmented { flex-wrap: wrap; }
+#patch-reason { margin-top: 6px; }
 .patch-description { padding: 12px 0 4px; }
 .patch-description p { margin: 0 0 8px; font-size: 14px; }
 .patch-status.unavailable { color: #a35200; font-weight: 600; }

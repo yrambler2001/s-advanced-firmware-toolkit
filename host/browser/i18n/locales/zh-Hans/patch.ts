@@ -22,7 +22,7 @@ export default {
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
   'result.checking': '正在检查{target}…',
   /** The result line before Identify was pressed. */
-  'result.identify': '识别已安装的固件以查看其选项。',
+  'result.identify': '识别已安装的固件，以与这些选项对照。',
   /** The result line: `{version}` is the firmware version ("3.10.1.25"): keep it. "Stock" = the original firmware. */
   'result.stock': '{version} · 已验证为原厂固件。',
   /** The result line: `{variant}` lists the options and choices on the camera ("Frame rate: 18 fps, Temperature frame every: ~1 s"), already in your language. */
@@ -31,6 +31,12 @@ export default {
   'result.unknown': '未知固件。这里没有它的选项。',
   /** A small mark on the choice the camera holds now (a tooltip and the compare table's row label). */
   'choice.onCamera': '相机当前',
+  /** The label of the firmware version buttons (3.8.1.24, 3.10.1.25, …), shown with or without a camera. */
+  'version.label': '固件版本',
+  /** Under the buttons, when no camera is identified: why Apply is off. `{identify}` is the Identify button's label, already in your language. */
+  'reason.identify': '连接相机并点击{identify}后即可应用。',
+  /** Under the buttons, when the camera runs another version than the one on view: `{version}` is the camera's version (keep it). */
+  'reason.otherVersion': '相机运行的是 {version}；切换到 {version} 后即可应用。',
   /** Button: writes the chosen variant. A verb. Length-sensitive. */
   'apply.button': '应用',
   /** Button: writes the original firmware. Length-sensitive. */

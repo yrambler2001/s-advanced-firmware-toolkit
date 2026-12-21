@@ -188,8 +188,17 @@ and processed files separately.
   must have the matching trailer and are written unchanged. Use only images
   for this device and destination: structural checks cannot authenticate the
   ciphertext or distinguish a firmware update from a short flash image.
+- **Patch** shows the [firmware options](#firmware-options) of one version
+  at a time, with or without a camera: a version selector (3.8.1.24,
+  3.9.2.0, 3.10.1.25, 14.12.1.24; the last one viewed, else 3.10.1.25), the
+  option controls, the description, test status and letter rows, and
+  **Compare all variants**. **Apply** and **Restore stock** stay off until
+  Identify finds a camera running the version on view; the line under them
+  says why ("Connect a camera and click Identify to apply", or "The camera
+  runs X; switch to X to apply").
 - **Patch → Identify** checks Firmware 1 at `0x14030000` against the
-  [firmware options](#firmware-options). The decoded length and SHA-256 must
+  [firmware options](#firmware-options) and switches the view to the
+  camera's version. The decoded length and SHA-256 must
   match stock or a hash-locked variant exactly. The browser also re-encodes
   the image on the device and compares it with the raw slot, so a fallback
   image cannot enable a write. For a known version the tab shows one

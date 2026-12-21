@@ -22,7 +22,7 @@ export default {
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
   'result.checking': 'Проверка {target:gen}…',
   /** The result line before Identify was pressed. */
-  'result.identify': 'Определите установленную прошивку, чтобы увидеть её параметры.',
+  'result.identify': 'Определите установленную прошивку, чтобы сверить её с этими параметрами.',
   /** The result line: `{version}` is the firmware version ("3.10.1.25"): keep it. "Stock" = the original firmware. */
   'result.stock': '{version} · Заводская прошивка проверена.',
   /** The result line: `{variant}` lists the options and choices on the camera ("Frame rate: 18 fps, Temperature frame every: ~1 s"), already in your language. */
@@ -31,6 +31,12 @@ export default {
   'result.unknown': 'Неизвестная прошивка. Здесь для неё нет параметров.',
   /** A small mark on the choice the camera holds now (a tooltip and the compare table's row label). */
   'choice.onCamera': 'В камере',
+  /** The label of the firmware version buttons (3.8.1.24, 3.10.1.25, …), shown with or without a camera. */
+  'version.label': 'Версия прошивки',
+  /** Under the buttons, when no camera is identified: why Apply is off. `{identify}` is the Identify button's label, already in your language. */
+  'reason.identify': 'Чтобы применить, подключите камеру и нажмите {identify}.',
+  /** Under the buttons, when the camera runs another version than the one on view: `{version}` is the camera's version (keep it). */
+  'reason.otherVersion': 'В камере {version}; чтобы применить, переключитесь на {version}.',
   /** Button: writes the chosen variant. A verb. Length-sensitive. */
   'apply.button': 'Применить',
   /** Button: writes the original firmware. Length-sensitive. */

@@ -22,7 +22,7 @@ export default {
   /** The result line while the firmware is being checked. `{target}` is the firmware's name ("Firmware 1"), already in your language: it may be declined. */
   'result.checking': 'A verificar {target:acc}…',
   /** The result line before Identify was pressed. */
-  'result.identify': 'Identifique o firmware instalado para ver as suas opções.',
+  'result.identify': 'Identifique o firmware instalado para compará-lo com estas opções.',
   /** The result line: `{version}` is the firmware version ("3.10.1.25"): keep it. "Stock" = the original firmware. */
   'result.stock': '{version} · Firmware original verificado.',
   /** The result line: `{variant}` lists the options and choices on the camera ("Frame rate: 18 fps, Temperature frame every: ~1 s"), already in your language. */
@@ -31,6 +31,12 @@ export default {
   'result.unknown': 'Firmware desconhecido. Não há opções para ele aqui.',
   /** A small mark on the choice the camera holds now (a tooltip and the compare table's row label). */
   'choice.onCamera': 'Na câmera',
+  /** The label of the firmware version buttons (3.8.1.24, 3.10.1.25, …), shown with or without a camera. */
+  'version.label': 'Versão do firmware',
+  /** Under the buttons, when no camera is identified: why Apply is off. `{identify}` is the Identify button's label, already in your language. */
+  'reason.identify': 'Conecte uma câmera e clique em {identify} para aplicar.',
+  /** Under the buttons, when the camera runs another version than the one on view: `{version}` is the camera's version (keep it). */
+  'reason.otherVersion': 'A câmera tem {version}; mude para {version} para aplicar.',
   /** Button: writes the chosen variant. A verb. Length-sensitive. */
   'apply.button': 'Aplicar',
   /** Button: writes the original firmware. Length-sensitive. */
