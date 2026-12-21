@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
     blockSize, choiceText, currentChoices, describeVariant, findVariant, firmwareTable, flashBase, flashSize, imageTargets,
-    letterMarks, optionName, optionStock, PATCH_WORDS, sentIn, variantFacts, variantKey, variantSummary,
+    letterMarks, optionName, optionStock, PATCH_WORDS, sentIn, stockChoice, variantFacts, variantKey, variantSummary,
     type FirmwareOptions, type Letters, type Variant,
 } from "../shared/index.ts";
 import type { ConsoleProps } from "./console.ts";
@@ -141,7 +141,7 @@ function timelineView(rows: TimelineRow[]): View {
 /** The compare table's horizontal cell padding (style.css), added to the timeline column's width. */
 const CELL_PADDING = 18;
 /** The narrowest the compare table's timeline column asks for: room for every axis label. */
-const MIN_TIMELINE = 340;
+const MIN_TIMELINE = 400;
 const lettersWidth = (view: View) => Math.ceil((view.end - view.start) / view.period * LETTER_PX);
 const share = (view: View, time: number) => (time - view.start) / (view.end - view.start) * 100;
 /** The axis ticks: every 0.5 s inside the view. */
@@ -250,6 +250,9 @@ export function LetterRow({ row, captureMs, scale, id, label }: TimelineRow & { 
  * it), so no line crosses a label. Where the row is too narrow for every label, a label that would touch its
  * neighbour is left out (its tick stays); the last one always shows.
  */
+/** The least room between two axis labels (px). */
+const LABEL_GAP = 12;
+
 function TimeAxis({ view, className }: { view: View; className?: string }) {
     const { t } = useT();
     const box = useRef<HTMLDivElement>(null);
@@ -267,7 +270,7 @@ function TimeAxis({ view, className }: { view: View; className?: string }) {
         const last = ticks[ticks.length - 1];
         let edge = -Infinity;
         for (const item of ticks) {
-            item.label = item === last || (item.from >= edge + 6 && item.to <= last.from - 6);
+            item.label = item === last || (item.from >= edge + LABEL_GAP && item.to <= last.from - LABEL_GAP);
             if (item.label) edge = item.to;
         }
     }
@@ -384,7 +387,7 @@ export function Patch({ model }: ConsoleProps) {
     const stockFacts = variantFacts(firmware);
     const showLost = [...facts.values()].some(item => item.lost);
     const showOffset = [...facts.values()].some(item => item.offset);
-    const columns = firmware.options.length + 2 + Number(showLost) + Number(showOffset) + Number(timelines);
+    const columns = firmware.options.length + 3 + Number(showLost) + Number(showOffset) + Number(timelines);
     const numbers = (item: ReturnType<typeof variantFacts>) => <>
         <td className="c-num" data-label={t("patch:compare.fps")}>{item.fps}</td>
         {showLost ? <td className="c-num" data-label={t("patch:compare.lost")}>{item.lost ?? "—"}</td> : null}
@@ -463,6 +466,7 @@ export function Patch({ model }: ConsoleProps) {
             <h2 id="patch-compare-title">{t("patch:compare.title", { version: firmware.version })}</h2>
             <div className="compare-scroll"><table className="compare">
                 <thead><tr>
+                    <th className="c-lead" />
                     {firmware.options.map(option => <th key={option.key} className="c-opt" scope="col">{coreText(optionName(option))}</th>)}
                     <th className="c-num" scope="col">{t("patch:compare.fps")}</th>
                     {showLost ? <th className="c-num" scope="col">{t("patch:compare.lost")}</th> : null}
@@ -472,8 +476,11 @@ export function Patch({ model }: ConsoleProps) {
                 </tr></thead>
                 <tbody>
                     <tr data-variant="stock" className={onCamera === "stock" ? "stock current" : "stock"}>
-                        <th scope="row" className="c-opt c-name" colSpan={firmware.options.length}>
-                            {t("patch:row.stock")}{onCamera === "stock" ? cameraDot : null}</th>
+                        <th scope="row" className="c-lead">{t("patch:row.stock")}{onCamera === "stock" ? cameraDot : null}</th>
+                        {firmware.options.map(option => {
+                            const value = stockChoice(option);
+                            return <td key={option.key} className="c-opt">{value ? coreText(value) : "—"}</td>;
+                        })}
                         {numbers(stockFacts)}
                         {timelines ? <td className="c-time">{stockRow(firmware).map(({ row, captureMs }) => <Fragment key="stock">
                             <LetterRow row={row} captureMs={captureMs} scale={compareScale} id="stock" label={t("patch:row.stock")} />
@@ -486,15 +493,14 @@ export function Patch({ model }: ConsoleProps) {
                         const name = summary(item.key);
                         return <Fragment key={item.key}>
                             <tr data-variant={item.key} className={holds(item) ? "current" : undefined}>
+                                <td className="c-lead"><button className="compare-more" aria-expanded={open} aria-label={t("patch:compare.details")}
+                                    title={t("patch:compare.details")} onClick={() => setDetails(open ? null : `${firmware.version}|${item.key}`)}>
+                                    <Icon name="chevron-down" /></button></td>
                                 {firmware.options.map((option, index) => {
                                     const value = <span className={item.choices[option.key] === option.choices[0].key ? undefined : "changed"}>
                                         {coreText(choiceText(firmware, item, option))}</span>;
                                     return index ? <td key={option.key} className="c-opt">{value}</td>
-                                        : <th key={option.key} scope="row" className="c-opt">
-                                            <button className="compare-more" aria-expanded={open} aria-label={t("patch:compare.details")} title={t("patch:compare.details")}
-                                                onClick={() => setDetails(open ? null : `${firmware.version}|${item.key}`)}><Icon name="chevron-down" /></button>
-                                            {value}{holds(item) ? cameraDot : null}
-                                        </th>;
+                                        : <th key={option.key} scope="row" className="c-opt">{value}{holds(item) ? cameraDot : null}</th>;
                                 })}
                                 {numbers(facts.get(item.key)!)}
                                 {timelines ? <td className="c-time">{variantRow(item).map(({ row, captureMs }) => <Fragment key={item.key}>

@@ -200,11 +200,16 @@ and processed files separately.
   "In 2 s: 43 pictures, 4 temperature frames", one time axis under both and a
   legend with a coloured swatch per kind of capture; it reaches to 8 px from
   the panel's edges so letters show wherever they fit. **Compare all
-  variants** is a table sized to its content: stock first, then one row per
-  variant with each option's value (the second choice in bold), pictures a
-  second, pictures lost a second to temperature frames, the temperature
-  offset ("+0.4 °C" or "—"), the timeline (the widest column, its axis in the
-  header) and **Apply**; the chevron before a row shows its full
+  variants** is a table sized to its content: stock first (its own values,
+  muted), then one row per variant with each option's value (the second
+  choice in bold), **Pictures/s** (the pictures sent a second, net of
+  temperature frames), **Lost/s** (what the temperature frames cost, as the
+  description says), the temperature offset ("+0.4 °C" or "—"), the timeline
+  (the widest column, its axis in the header) and **Apply**. Pictures/s and
+  Lost/s, each rounded to 0.1, add up to the description's rate between
+  temperature frames (22.2 + 3.2 = 25.4 at 25 fps); stock's Pictures/s is what
+  its letter row sends (6.3 on 14.12.1.24, 7.0 on 3.10.1.25), its Lost/s "—".
+  The chevron before a row shows its full
   description, and the legend sits beside **Close**. On a phone each variant
   is a card: its values and **Apply**, its numbers, its timeline with its own
   axis. **Apply** and **Restore stock** stay off until

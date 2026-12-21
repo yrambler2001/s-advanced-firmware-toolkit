@@ -267,9 +267,14 @@ export function intervalText(seconds: number, nominal?: number) {
 /** A choice's nominal label, as `patch list` names the choices: "18 fps", "~0.5 s", "2 captures". */
 export const choiceLabel = ([kind, value]: LabelSpec) => PATCH_WORDS.choice(kind, kind === "seconds" ? intervalText(value) : short(value));
 export const optionName = (option: OptionData) => PATCH_WORDS.option(option.name);
-/** "stock: 6 fps", "stock: 0.6 s": what the original firmware does; an interval as it is, like `choiceText`. */
-export const optionStock = (option: OptionData) => !option.stock ? null
-    : PATCH_WORDS.stock(option.stock[0] === "seconds" ? PATCH_WORDS.interval(intervalText(option.stock[1])) : choiceLabel(option.stock));
+/** What the original firmware does for an option ("6 fps", "0.6 s"): an interval as it is, like `choiceText`. */
+export const stockChoice = (option: OptionData) => !option.stock ? null
+    : option.stock[0] === "seconds" ? PATCH_WORDS.interval(intervalText(option.stock[1])) : choiceLabel(option.stock);
+/** "stock: 6 fps", "stock: 0.6 s". */
+export const optionStock = (option: OptionData) => {
+    const choice = stockChoice(option);
+    return choice ? PATCH_WORDS.stock(choice) : null;
+};
 const choiceOf = (firmware: FirmwareOptions, option: string, key: string) =>
     firmware.options.find(item => item.key === option)?.choices.find(choice => choice.key === key);
 
@@ -300,18 +305,35 @@ export function variantSummary(firmware: FirmwareOptions, variant: string): Core
 }
 
 /**
- * The compare table's numbers, with one decimal: pictures a second (between temperature frames, as the
- * description says), the pictures a second the temperature frames cost, and how many °C higher than stock
- * temperatures read. Without `variant`, the stock firmware's (its loss is not known: null).
+ * Pictures a row sends a second, from its letter row's first steady pass (from one temperature frame to the next):
+ * its sent pictures (P) over the pass's time. Null without a letter row.
+ */
+export function lettersRate(row: Letters | undefined, captureMs: number) {
+    const pass = row ? letterMarks(row, captureMs).filter(mark => mark.part === "steady" && mark.pass === 0) : [];
+    if (!pass.length) return null;
+    const period = (row!.captureMs ?? captureMs) / 1000;
+    return pass.filter(mark => mark.letter === "P").length / (pass[pass.length - 1].time + period - pass[0].time);
+}
+
+/**
+ * The compare table's numbers, with one decimal. `fps`: the pictures sent a second, net of temperature frames;
+ * `lost`: the pictures a second the temperature frames cost, as the description says it. With temperature frames
+ * the two add up to the rate between them (the description's "(25.4 a second)", `rate`): fps is that rate less
+ * the loss, each rounded first, so the columns add up as shown. The stock firmware's fps is what its letter row
+ * sends (its loss is not known: null); firmware without temperature frames sends every picture. `offset`: how
+ * many °C higher than stock temperatures read.
  */
 export function variantFacts(firmware: FirmwareOptions, variant?: Variant) {
     const numbers = timingNumbers(variant?.timing ?? firmware.timing);
     const offset = variant ? firmware.options.reduce((sum, option) => sum + (choiceOf(firmware, option.key, variant.choices[option.key])?.offset ?? 0), 0) : 0;
-    return {
-        fps: fixed(numbers.fps, 1),
-        lost: variant && "lost" in numbers ? fixed(numbers.lost, 1) : null,
-        offset: offset ? short(offset) : null,
-    };
+    const tenths = (value: number) => Math.round(value * 10);
+    const rate = tenths(numbers.fps);
+    if (variant && "lost" in numbers) {
+        const lost = tenths(numbers.lost);
+        return { fps: fixed((rate - lost) / 10, 1), lost: fixed(lost / 10, 1), rate: fixed(rate / 10, 1), offset: offset ? short(offset) : null };
+    }
+    const sent = variant ? null : lettersRate(firmware.stockLetters, firmware.timing.captureMs);
+    return { fps: fixed(sent ?? numbers.fps, 1), lost: null, rate: fixed(rate / 10, 1), offset: offset ? short(offset) : null };
 }
 
 /** The variant's description, sentence by sentence; `options` says which options' choices each sentence is about. */

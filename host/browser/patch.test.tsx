@@ -6,6 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { descriptionText, firmwareTable, lettersRate } from '../shared/index.ts';
 import type { ConsoleProps } from './console.ts';
 import { Patch } from './flash.tsx';
 
@@ -120,11 +121,42 @@ describe('the Patch tab\'s words', () => {
     expect(stock.querySelectorAll('.letters').length).toBe(1);
     const row = $('#patch-compare-dialog tr[data-variant="rate=32,temp-from=1,temp-every=1s"]')!;
     expect([...row.querySelectorAll('.c-opt, .c-num')].map((cell) => cell.textContent)).toEqual([
-      '32 fps', '1 capture', '1 s', '32.2', '1.0', '+0.4 °C',
+      '32 fps', '1 capture', '1 s', '31.2', '1.0', '+0.4 °C',
     ]);
     expect($$('#patch-compare-dialog p').length).toBe(0);
     await act(async () => row.querySelector<HTMLButtonElement>('.compare-more')!.click());
     expect($('#patch-compare-dialog .compare-detail')?.textContent).toMatch(/^A picture every 31\.1 ms .* about 0\.4 °C higher than stock\. One more picture/);
+  });
+});
+
+describe('the compare table\'s numbers', () => {
+  it('shows the pictures sent a second, net of temperature frames: with Lost/s, the rate between them; stock from its letters', async () => {
+    await show(null, false);
+    const expected = {
+      '3.10.1.25': { fps: ['11.9', '12.9', '15.7', '16.7'], stock: ['Stock', '7 fps', '0.6 s', '7.0', '—', '—'] },
+      '14.12.1.24': {
+        fps: ['22.2', '23.8', '23.7', '24.6', '28.2', '30.2', '30.1', '31.2'],
+        stock: ['Stock', '6 fps', '2 captures', '0.6 s', '6.3', '—', '—'],
+      },
+    } as const;
+    for (const [version, want] of Object.entries(expected)) {
+      await pick(version);
+      const firmware = firmwareTable[version];
+      const rows = $$('#patch-compare-dialog tbody tr[data-variant]');
+      const cells = (row: Element, selector: string) => [...row.querySelectorAll(selector)].map((cell) => cell.textContent);
+      expect(rows.slice(1).map((row) => cells(row, '.c-num')[0])).toEqual(want.fps);
+      for (const row of rows.slice(1)) {
+        const variant = firmware.variants.find((item) => item.key === row.dataset.variant)!;
+        const [fps, lost] = cells(row, '.c-num').map((text) => Math.round(Number(text) * 10));
+        const rate = /\((\d+\.\d) a second\)/.exec(descriptionText(firmware, variant))![1];
+        expect((fps + lost) / 10).toBe(Number(rate));
+        // What the variant's letter row sends a second, within the rounding.
+        expect(Math.abs(fps / 10 - lettersRate(variant.letters, variant.timing.captureMs)!)).toBeLessThanOrEqual(0.1);
+      }
+      // Stock, computed the same way: the pictures its letter row sends a second.
+      expect(cells(rows[0], '.c-lead, .c-opt, .c-num')).toEqual(want.stock);
+      expect(Math.abs(Number(cells(rows[0], '.c-num')[0]) - lettersRate(firmware.stockLetters, firmware.timing.captureMs)!)).toBeLessThan(0.05);
+    }
   });
 });
 

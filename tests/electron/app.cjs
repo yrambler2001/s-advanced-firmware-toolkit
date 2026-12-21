@@ -424,7 +424,7 @@ async function checkPatchViews() {
                 const text = JSON.stringify(label.textContent);
                 if (box.left <= line && box.right >= line) problems.push(where + ": the tick line crosses its label " + text);
                 if (box.left < edge.left - 1 || box.right > edge.right + 1) problems.push(where + ": the label " + text + " leaves the axis");
-                if (previous && box.left < previous.right + 2) problems.push(where + ": the label " + text + " touches the one before it");
+                if (previous && box.left < previous.right + 8) problems.push(where + ": the label " + text + " is less than 8 px from the one before it");
                 previous = box;
             }
         }
@@ -456,6 +456,11 @@ async function checkPatchViews() {
             if (pressed.textContent.trim() !== described + " s") problems.push(version + " " + combination.join(" ") + ": the description says " + described + " s");
             const main = checkView(version + " " + combination.join(" ") + ", main view", byId("patch-description"));
             if (main.length !== 2) problems.push(version + ": the main view has " + main.length + " rows, not stock and the chosen one");
+            // The two rows' blocks (name, count, row) are the same height, and so are their sent captures' letters or marks.
+            const blocks = Array.from(byId("patch-description").querySelectorAll(".timeline-row"), block => block.getBoundingClientRect().height);
+            if (Math.max(...blocks) - Math.min(...blocks) > 0.5) problems.push(version + " " + combination.join(" ") + ": the main view's rows are " + blocks.join(" and ") + " px high");
+            const marks = new Set(main.flatMap(row => Array.from(row.querySelectorAll(".letter.sent"), mark => mark.getBoundingClientRect().height.toFixed(1))));
+            if (marks.size > 1) problems.push(version + " " + combination.join(" ") + ": the main view's sent captures are " + [...marks].join(", ") + " px high");
         }
         // The narrow panel's timeline gets letters where they fit: 25 fps (or 14 fps) at a desktop size.
         document.querySelector("#patch .patch-option[role=group] [data-choice]").click();

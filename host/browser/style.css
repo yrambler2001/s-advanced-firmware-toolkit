@@ -127,6 +127,10 @@ small { display: block; font-size: 13px; margin-top: 8px; color: var(--muted); }
 .timeline-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-bottom: 3px; font-size: 12px; line-height: 1.35; }
 .timeline-name { font-weight: 650; color: var(--ink); }
 .timeline-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* A narrow panel: every row's count under its name, so the rows' blocks are the same height. */
+@container (max-width: 440px) {
+  .timeline-head { flex-direction: column; align-items: flex-start; }
+}
 /* A row fills its width: positions are shares of the view's time span (the same px per second in every row of
    a view). Each capture is centred in its own slot; marks stand on the row's baseline. */
 .letter-p { --c: #007760; }
@@ -178,14 +182,16 @@ table.compare { border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .compare thead .c-time { padding-bottom: 2px; }
 .compare .c-act { padding-right: 2px; }
 .compare .changed { color: var(--teal); font-weight: 650; }
-.compare tr.stock th { font-weight: 650; padding-left: 37px; }
+.compare .c-lead { width: 1px; padding-right: 2px; }
+.compare tr.stock .c-lead { font-weight: 650; color: var(--ink); }
+.compare tr.stock .c-opt { color: var(--muted); }
 .compare tr.stock > * { background: #f7fafa; }
 .compare tr.current > * { background: #fff8ec; }
-.compare-more { display: inline-flex; width: 22px; height: 22px; padding: 0; margin: 0 6px 0 0; vertical-align: middle; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.compare-more { display: inline-flex; width: 22px; height: 22px; padding: 0; margin: 0; vertical-align: middle; border: 0; border-radius: 6px; background: none; color: var(--muted); }
 .compare-more svg { width: 15px; height: 15px; color: inherit; transform: rotate(-90deg); transition: transform .14s; }
 .compare-more[aria-expanded=true] svg { transform: none; }
 .compare-more:hover:enabled { background: #eef4f3; }
-.compare-detail td { white-space: normal; padding: 0 9px 10px 37px; font-size: 13px; color: var(--muted); }
+.compare-detail td { white-space: normal; padding: 0 9px 10px 40px; font-size: 13px; color: var(--muted); }
 /* The description wraps to the table's width and never widens it. */
 .compare-detail-text { width: 0; min-width: 100%; }
 .compare-detail-text span { display: block; max-width: 92ch; }
@@ -206,6 +212,7 @@ table.compare { border-collapse: separate; border-spacing: 0; font-size: 13px; }
   .compare tr.stock { background: #f7fafa; border-radius: 8px; }
   .compare tr.current { background: #fff8ec; }
   .compare .c-opt + .c-opt::before { content: "·"; margin: 0 6px; color: var(--muted); }
+  .compare .c-lead { width: auto; margin-right: 8px; }
   .compare .c-act { order: 1; margin-left: auto; }
   .compare .c-num { order: 3; margin-right: 14px; font-size: 12px; text-align: left; }
   .compare .c-num::before { content: attr(data-label) " "; color: var(--muted); }
