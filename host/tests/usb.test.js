@@ -212,6 +212,8 @@ const changeReplies = (source, target) => [...source.read, ...source.read, ...ta
     layout, source.crc, header(source.raw), source.raw, source.crc,
     bytes(`ready\r\nok: wrote 65536 bytes at 0x14030000, crc ${checksum(target.raw)}\r\n`), target.crc, ...target.read];
 
+// Every pair of every version's states (72 switches for 14.12.1.24), each hashing whole images: about 3 s on a
+// laptop, 5 s on a CI runner, past vitest's default 5 s limit.
 test("every available variant identifies, switches to every other and to stock in one write, and re-identifies", async () => {
     for (const version of Object.keys(patchOptions)) {
         const { table, firmware, image } = synthetic(version);
@@ -245,7 +247,7 @@ test("every available variant identifies, switches to every other and to stock i
             }
         }
     }
-});
+}, 30000);
 
 test("a variant that is the stock image, or the variant already on the camera, writes nothing", async () => {
     for (const [version, key] of [["3.8.1.24", "rate=8"], ["3.10.1.25", "rate=18,temp-every=1s"]]) {
