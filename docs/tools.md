@@ -237,8 +237,9 @@ stock) to any other is one write. The data is
   some only when another option has a given choice
   (`{ "group": "D9", "when": { "rate": "18" } }`); `always` lists the
   groups every variant carries.
-- `groups`: each group's edits (offset, before, after, a one-line comment)
-  and what it does to the timing (`captureMs`, `capturesPerPicture`,
+- `groups`: each group's edits (offset, before, after, a one-line comment;
+  the 3.10.1.25 and 14.12.1.24 groups, names included, are FW-V1's
+  `docs/patch_options.json`, commit `ccfc01323`) and what it does to the timing (`captureMs`, `capturesPerPicture`,
   `picturesPerLoop`, `temperatureCaptures`). A group without `edits` is
   **pending** (`pending` says what it waits for), and so is every variant
   that needs it.
@@ -273,11 +274,14 @@ app to measure temperature and are not shown.
 | --- | --- | --- | --- |
 | 3.8.1.24 (Scan, Mosaic) | Frame rate | 8 fps (stock) / 32 fps (old patch 1) | — |
 | 3.9.2.0 (HT-A2) | Frame rate | 9 fps (stock) / 18 fps (old patch 5) | — |
-| 3.10.1.25 (HT-201) | Frame rate | 14 fps (stock capture timing, 71.74 ms) / 18 fps (4 empty rows, +0x865E `4c → 04`, 56.365 ms) | the USB transfer fix (5 edits) |
-| | Temperature frame every | ~0.5 s (18 fps: 1 in 9, 0.51 s; 14 fps: 1 in 7, 0.50 s) / ~1 s (18 fps: 1 in 18, 1.01 s; 14 fps: 1 in 14, 1.00 s) | |
-| 14.12.1.24 (HT-18) | Frame rate | 25 fps (43 empty rows, 39.411 ms) / 32 fps (0 rows and SCT 80, 31.063 ms) | patch 4's edits (every capture published) |
-| | Temperature frame from | 2 captures, as stock / 1 capture | |
-| | Temperature frame every | 16-capture loop (~0.5 s) / 32-capture loop (~1 s) | |
+| 3.10.1.25 (HT-201) | Frame rate | 14 fps (stock capture timing, 71.737 ms) / 18 fps (`blank-rows-4`: +0x865E `4c → 04`, 56.365 ms) | `usb-transfer-fix` (5 edits) |
+| | Temperature frame every | ~0.5 s (14 fps: `temperature-every-7`, 0.50 s; 18 fps: `temperature-every-9`, 0.51 s) / ~1 s (14 fps: `temperature-every-14`, 1.00 s; 18 fps: `temperature-every-18`, 1.01 s) | |
+| 14.12.1.24 (HT-18) | Frame rate | 25 fps (43 empty rows, 39.411 ms) / 32 fps (`rate-32fps`: 0 rows and SCT 80, 31.063 ms) | `publish-every-capture` and `dma-no-skip` (patch 4) |
+| | Temperature frame from | 2 captures, as stock / 1 capture (`temperature-from-1-capture`) | |
+| | Temperature frame every | 16-capture loop (~0.5 s) / 32-capture loop (`temperature-loop-32`, ~1 s) | |
+
+Only 3.10.1.25's four schedule groups share bytes, and a variant uses one of
+them; no two 14.12.1.24 groups share a byte.
 
 The effects each choice adds to the description:
 
@@ -287,7 +291,13 @@ The effects each choice adds to the description:
   is not known.
 - **14.12.1.24, 32 fps:** temperatures read about 0.4 °C higher than stock.
   Measured on a test board with a Seek Scan's calibration; not measured on an
-  HT-18.
+  HT-18. The app has less time to fetch each frame (about 7 ms instead of
+  about 15 ms), so a busy phone or computer loses a few more frames (on the
+  bench Mac, 5-9 in 800).
+- **14.12.1.24, every ~1 s (32-capture loop):** shutter calibrations come a
+  little less often (after 49/113/177/273 captures instead of
+  33/97/161/257; e.g. every 4.45 s instead of 3.82 s at 25 fps in the first
+  minutes).
 - **14 fps and 25 fps** keep stock capture timing and have no temperature
   offset; so do both choices of 3.8.1.24 and 3.9.2.0, which send no
   temperature frame in their steady stream.
@@ -297,31 +307,32 @@ The effects each choice adds to the description:
   temperature from these frames (its factory setting at flash `0x14020440`
   is 5).
 
-For example, 3.10.1.25 at 18 fps, every ~0.5 s: "A picture every 56.4 ms
-(17.7 a second) between temperature frames. A temperature frame every 0.51
-s, from 1 of every 9 captures. It is not shown: about 2.0 fewer pictures a
-second." 14.12.1.24 at 25 fps, from 2 captures, every ~0.5 s: "… every 0.63
-s, from 2 of every 16 captures … about 3.2 fewer pictures a second."
+A shown interval is the choice's nominal value (0.5 s, 1 s) when the computed
+one is within 10 % of it, else rounded to one decimal (0.63 → 0.6 s, 1.26 →
+1.3 s); the data and the tables here keep the exact values. For example,
+3.10.1.25 at 18 fps, every ~0.5 s: "A picture every 56.4 ms (17.7 a second)
+between temperature frames. A temperature frame every 0.5 s, from 1 of every
+9 captures. It is not shown: about 2.0 fewer pictures a second." 14.12.1.24
+at 25 fps, from 2 captures, every ~0.5 s: "… every 0.6 s, from 2 of every 16
+captures … about 3.2 fewer pictures a second."
 
-### Available, pending and tested
+### Available and tested
 
-| Version | Variant | Status |
+Every variant is built and hash-locked; a group without `edits` (none now)
+would make its variants "Not available yet".
+
+| Version | Variant | Tested |
 | --- | --- | --- |
 | 3.8.1.24 | `rate=32` | emulator and camera (Mosaic) |
 | 3.9.2.0 | `rate=18` | emulator |
-| 3.10.1.25 | `rate=18,temp-every=0.5s`, `rate=18,temp-every=1s` | emulator |
-| 3.10.1.25 | `rate=14,temp-every=0.5s`, `rate=14,temp-every=1s` | not available yet: the 1-in-7 and 1-in-14 schedules (groups `S7`, `S14`) |
-| 14.12.1.24 | `rate=25,temp-from=2,temp-every=0.5s` (patch 4), `rate=32,temp-from=2,…` (FW-V1 option A), `rate=32,temp-from=1,…` (option B) | emulator and the bench board (a Seek Scan board running 14.12.1.24) |
-| 14.12.1.24 | `rate=25,temp-from=1,temp-every=0.5s` | emulator |
-| 14.12.1.24 | the four `temp-every=1s` variants | not available yet: the 32-capture loop (group `loop32`) |
+| 3.10.1.25 | `rate=18,temp-every=0.5s` (`d28dfb86…`) | emulator and camera (HT-201) |
+| 3.10.1.25 | `rate=18,temp-every=1s` (`9055c156…`), `rate=14,temp-every=0.5s` (`75ffc65e…`), `rate=14,temp-every=1s` (`aa6a859e…`) | emulator, not yet on a camera |
+| 14.12.1.24 | all 8 (`rate=25\|32`, `temp-from=2\|1`, `temp-every=0.5s\|1s`) | emulator and the bench board (a Seek Scan board running 14.12.1.24) |
 
 The 3.10.1.25 18 fps variants are made of the same bytes as two earlier
 builds, so a camera that holds one of those builds identifies as that
-variant. The pending groups' timing is in the data already, so their
-descriptions show the expected numbers; their bytes and test statuses come
-from the firmware work (FW-V1 branch `patch-options`, `docs/patch_options.json`):
-put each group's `edits` in place of its `pending`, update `tests` and
-`letters`, then run `npm run patch-lock`.
+variant. Every variant's firmware SHA-256 and plain-LPC4330 firmware SHA-256
+equal FW-V1's (`docs/patch_options.json`, its bench `build.json`).
 
 ### Capture letter rows
 
@@ -338,8 +349,9 @@ row, and the compare table one row per variant, on a true time scale: every
 row is aligned at the end of the shutter group (0 s), the shutter group is
 shaded to the left of it, the steady passes are banded, and the same 2.0 s
 is the same width in every row. `app patch list --letters` prints the rows
-as text. The rows in the data now are provisional (FW-V1's frame-rate notes
-and the README's 3.10.1.25 rows) until the firmware work's rows replace them.
+as text. The rows are FW-V1's (`docs/patch_options.json`): the shutter group,
+then 2.0 s of steady captures, evenly spaced. 3.10.1.25's shutter group is
+`xxSSSxx` (each shutter frame is one capture).
 
 ## Plain-LPC4330 images
 
@@ -381,10 +393,10 @@ each variant's resulting firmware SHA-256.
 
 | Version | Camera | Stock firmware SHA-256 | Settings at `0x141c0000` | Images |
 | --- | --- | --- | --- | --- |
-| 3.10.1.25 | HT-201 | `5e90e272…` | variant 1, 128 bytes | stock and 2 variants (4 when built) |
+| 3.10.1.25 | HT-201 | `5e90e272…` | variant 1, 128 bytes | stock and 4 variants |
 | 3.8.1.24 | Seek Scan | `7f08ed0f…` | variant 2, 64 bytes | stock and 1 variant |
 | 3.9.2.0 | HT-A2 | `deba63af…` | variant 2, 64 bytes | stock and 1 variant |
-| 14.12.1.24 | HT-18 | `812a37c0…` | variant 1, 128 bytes | stock and 4 variants (8 when built) |
+| 14.12.1.24 | HT-18 | `812a37c0…` | variant 1, 128 bytes | stock and 8 variants |
 
 The settings variant follows each firmware's own settings load, not its
 lineage: 3.9.2.0 reads `0x40` bytes and decrypts 4 blocks (and pins +0x18),
@@ -575,6 +587,15 @@ The variants' plain-LPC4330 firmware for FW-V1's options A and B
 `509e2aec…`) is the firmware FW-V1 ran on its HT-18 bench board (a board with
 a Seek Scan's calibration). No image has run on a real plain LPC4330 in an
 HT-18.
+
+**Compared with FW-V1's bench images.** `app patch plain` on the HT-201 read
+gives the four 3.10.1.25 images byte for byte as FW-V1 built them. Built on
+the Seek Scan's read (firmware 1 replaced by stock 14.12.1.24, its settings
+page as both pages, as FW-V1 did), the eight 14.12.1.24 images equal FW-V1's
+in every byte but 36 in the firmware 1 trailer's metadata: this table uses
+the HT-18's own trailer, FW-V1's bench images the Seek Scan's with the
+version bytes set to 14.12.1.24. The slot header, its CRC and the firmware
+are the same.
 
 ### Hardware assumptions and caveats
 
