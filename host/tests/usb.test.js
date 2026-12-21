@@ -334,7 +334,7 @@ test("the hash lock matches the options: every built variant is locked with its 
     }
     // A changed edit byte without a new lock makes the variant unavailable, so it cannot be written.
     const changed = structuredClone(patchOptions);
-    changed["3.10.1.25"].groups.D9.edits[0].after = "03";
+    changed["3.10.1.25"].groups["temperature-every-9"].edits[0].after = "03";
     const table = buildFirmwareTable(changed, patchLock);
     assert.equal(table["3.10.1.25"].variants.find(item => item.key === "rate=18,temp-every=0.5s").available, false);
     assert.equal(table["3.10.1.25"].variants.find(item => item.key === "rate=18,temp-every=1s").available, true);
@@ -372,7 +372,12 @@ test("3.8.1.24 and 3.9.2.0 keep their patches, ids 1 and 5 as aliases; 3.10.1.25
 });
 
 test("unknown hashes, fallback firmware, another version and unavailable variants cannot authorize a write", async () => {
-    const { table, image } = synthetic("3.10.1.25");
+    // A group not built yet makes its variants unavailable (made up here: every group is built now).
+    const options = structuredClone(patchOptions);
+    const group = options["3.10.1.25"].groups["temperature-every-7"];
+    delete group.edits;
+    group.pending = "made up for this test";
+    const { table, image } = synthetic("3.10.1.25", options);
     const stock = image("stock");
     const other = image("rate=18,temp-every=1s");
     const { device, writes } = await session(...stock.read.slice(0, 4),
@@ -1052,4 +1057,19 @@ test("letter rows sit on a true time scale: the shutter group before 0, the stea
     assert.deepEqual(shared.letterMarks({ ...row, times }, 50).map(mark => mark.time), times);
     assert.equal(shared.lettersCounts(row), "shutter: 1 S from 1, 1 x; 4 P from 4, 1 T from 2");
     assert.equal(shared.lettersCounts({ ...row, counts: { steady: "given" } }), "steady: given");
+});
+
+test("a temperature-frame interval shows the choice's nominal value within 10 %, else one decimal", () => {
+    for (const [seconds, nominal, text] of [[0.47, 0.5, "0.5"], [0.5, 0.5, "0.5"], [0.51, 0.5, "0.5"], [0.96, 1, "1"], [0.99, 1, "1"],
+        [1, 1, "1"], [1.01, 1, "1"], [0.59, 0.5, "0.6"], [0.63, 0.5, "0.6"], [1.22, 1, "1.2"], [1.26, 1, "1.3"], [0.57, undefined, "0.6"]]) {
+        assert.equal(shared.intervalText(seconds, nominal), text, `${seconds} ~${nominal}`);
+    }
+    const descriptions = Object.fromEntries(Object.values(firmwareTable).flatMap(firmware =>
+        firmware.variants.map(variant => [`${firmware.version} ${variant.key}`, shared.descriptionText(firmware, variant)])));
+    for (const [key, every] of [["3.10.1.25 rate=18,temp-every=0.5s", "0.5"], ["3.10.1.25 rate=14,temp-every=1s", "1"],
+        ["14.12.1.24 rate=25,temp-from=2,temp-every=0.5s", "0.6"], ["14.12.1.24 rate=32,temp-from=2,temp-every=0.5s", "0.5"],
+        ["14.12.1.24 rate=25,temp-from=1,temp-every=0.5s", "0.6"], ["14.12.1.24 rate=25,temp-from=2,temp-every=1s", "1.3"],
+        ["14.12.1.24 rate=32,temp-from=1,temp-every=1s", "1"]]) {
+        assert.ok(descriptions[key].includes(`A temperature frame every ${every} s,`), `${key}: ${descriptions[key]}`);
+    }
 });

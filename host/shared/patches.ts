@@ -255,7 +255,17 @@ const fixed = (value: number, digits: number) => value.toFixed(digits);
 /** Seconds as the rows show them: at most two decimals, no trailing zeros (0.5, 1, 0.57). */
 const short = (value: number) => String(Number(value.toFixed(2)));
 
-export const choiceLabel = ([kind, value]: LabelSpec) => PATCH_WORDS.choice(kind, short(value));
+/**
+ * A temperature-frame interval as every page, row and CLI line shows it: the choice's nominal value (0.5 s, 1 s)
+ * when the computed interval is within 10 % of it, else one decimal (0.63 -> 0.6, 1.26 -> 1.3). The data keeps
+ * the exact values.
+ */
+export function intervalText(seconds: number, nominal?: number) {
+    if (nominal && Math.abs(seconds - nominal) <= nominal * 0.1 + 1e-9) return short(nominal);
+    return String(Number(seconds.toFixed(1)));
+}
+
+export const choiceLabel = ([kind, value]: LabelSpec) => PATCH_WORDS.choice(kind, kind === "seconds" ? intervalText(value) : short(value));
 export const optionName = (option: OptionData) => PATCH_WORDS.option(option.name);
 export const optionStock = (option: OptionData) => option.stock ? PATCH_WORDS.stock(choiceLabel(option.stock)) : null;
 const choiceOf = (firmware: FirmwareOptions, option: string, key: string) =>
@@ -277,9 +287,11 @@ export function describeVariant(firmware: FirmwareOptions, variant: Variant) {
     const temperature = "loop" in numbers;
     lines.push({ options: rateOption ? [rateOption] : [], message: PATCH_WORDS.rate(fixed(numbers.pictureMs, 1), fixed(numbers.fps, 1), temperature) });
     if ("loop" in numbers) {
+        const nominal = firmware.options.map(option => choiceOf(firmware, option.key, variant.choices[option.key])?.label)
+            .find(label => label?.[0] === "seconds")?.[1];
         lines.push({
             options: firmware.options.filter(option => option.key.startsWith("temp-")).map(option => option.key),
-            message: PATCH_WORDS.temperature(short(numbers.seconds), variant.timing.temperatureCaptures!, numbers.loop, fixed(numbers.lost, 1)),
+            message: PATCH_WORDS.temperature(intervalText(numbers.seconds, nominal), variant.timing.temperatureCaptures!, numbers.loop, fixed(numbers.lost, 1)),
         });
     }
     for (const option of firmware.options) {

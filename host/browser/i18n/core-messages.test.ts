@@ -198,6 +198,7 @@ function samples(): CoreMessage[] {
   out.push(...PATCH_WORDS.known.notes.map(PATCH_WORDS.note));
   for (const kind of ['fps', 'seconds', 'captures'] as const) out.push(PATCH_WORDS.stock(PATCH_WORDS.choice(kind, '2')));
   out.push(PATCH_WORDS.choice('captures', '1'), PATCH_WORDS.testedCamera('HT-201'), PATCH_WORDS.untested());
+  out.push(PATCH_WORDS.unavailable(), PATCH_WORDS.testedEmulator(), PATCH_WORDS.testedBoth('HT-201'));
   for (const firmware of Object.values(firmwareTable)) {
     out.push(variantSummary(firmware, 'stock'));
     for (const variant of firmware.variants) {

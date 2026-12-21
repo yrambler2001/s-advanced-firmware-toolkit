@@ -182,6 +182,12 @@ const PATCH_EFFECTS: Readonly<Record<string, () => CoreMessage>> = {
         "the camera's self-temperature reading comes out lower. Which reading is correct is not known."),
     offset141224: () => coreMessage("patchEffect.offset141224", {},
         "Temperatures read about 0.4 °C higher than stock. Measured on a test board with a Seek Scan's calibration; not measured on an HT-18."),
+    shutterLess: () => coreMessage("patchEffect.shutterLess", {},
+        "Shutter calibrations come a little less often (after 49/113/177/273 captures instead of 33/97/161/257; " +
+        "e.g. every 4.45 s instead of 3.82 s at 25 fps in the first minutes)."),
+    fetchWindow: () => coreMessage("patchEffect.fetchWindow", {},
+        "The app has less time to fetch each frame (about 7 ms instead of about 15 ms), so a busy phone or computer " +
+        "loses a few more frames (on the bench Mac, 5-9 in 800)."),
     oneCapture: () => coreMessage("patchEffect.oneCapture", {},
         "One more picture per temperature frame; slightly noisier temperatures (stock already uses a single capture for most pixels)."),
 };
@@ -219,7 +225,7 @@ export const PATCH_WORDS = {
         `It is not shown: about ${lost} fewer pictures a second.`),
     unavailable: () => coreMessage("patchStatus.unavailable", {}, "Not available yet"),
     testedBoth: (camera: string) => coreMessage("patchStatus.both", { camera }, `Tested in the emulator and on a camera (${camera})`),
-    testedEmulator: () => coreMessage("patchStatus.emulator", {}, "Tested in the emulator"),
+    testedEmulator: () => coreMessage("patchStatus.emulator", {}, "Tested in the emulator, not yet on a camera"),
     testedCamera: (camera: string) => coreMessage("patchStatus.camera", { camera }, `Tested on a camera (${camera})`),
     untested: () => coreMessage("patchStatus.untested", {}, "Not tested yet"),
 };

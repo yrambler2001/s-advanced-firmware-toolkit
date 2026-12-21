@@ -304,29 +304,32 @@ test("patch list works offline; an unmatched firmware cannot be modified", async
     assert.deepEqual(byVersion["3.10.1.25"].aliases, {});
     assert.deepEqual(byVersion["3.10.1.25"].options.map(option => [option.key, option.choices.map(choice => choice.label)]),
         [["rate", ["14 fps", "18 fps"]], ["temp-every", ["~0.5 s", "~1 s"]]]);
-    assert.deepEqual(byVersion["3.10.1.25"].variants.map(variant => [variant.key, variant.available]), [
-        ["rate=14,temp-every=0.5s", false], ["rate=14,temp-every=1s", false],
-        ["rate=18,temp-every=0.5s", true], ["rate=18,temp-every=1s", true],
+    assert.deepEqual(byVersion["3.10.1.25"].variants.map(variant => [variant.key, variant.available, variant.status]), [
+        ["rate=14,temp-every=0.5s", true, "Tested in the emulator, not yet on a camera"],
+        ["rate=14,temp-every=1s", true, "Tested in the emulator, not yet on a camera"],
+        ["rate=18,temp-every=0.5s", true, "Tested in the emulator and on a camera (HT-201)"],
+        ["rate=18,temp-every=1s", true, "Tested in the emulator, not yet on a camera"],
     ]);
     assert.equal(byVersion["14.12.1.24"].variants.length, 8);
-    assert.deepEqual(byVersion["14.12.1.24"].variants.filter(variant => variant.available).map(variant => variant.key), [
-        "rate=25,temp-from=2,temp-every=0.5s", "rate=25,temp-from=1,temp-every=0.5s",
-        "rate=32,temp-from=2,temp-every=0.5s", "rate=32,temp-from=1,temp-every=0.5s",
-    ]);
+    assert.ok(byVersion["14.12.1.24"].variants.every(variant => variant.available &&
+        variant.status === "Tested in the emulator and on a camera (bench board, Seek Scan calibration)"));
     const d9 = byVersion["3.10.1.25"].variants[2];
-    assert.equal(d9.status, "Tested in the emulator");
-    assert.match(d9.description, /^A picture every 56\.4 ms \(17\.7 a second\) between temperature frames\. A temperature frame every 0\.51 s, from 1 of every 9 captures\. It is not shown: about 2\.0 fewer pictures a second\. Temperatures read about 0\.9 °C higher than stock\./);
-    assert.match(byVersion["14.12.1.24"].variants[0].description, /every 0\.63 s, from 2 of every 16 captures.*about 3\.2 fewer/);
+    assert.match(d9.description, /^A picture every 56\.4 ms \(17\.7 a second\) between temperature frames\. A temperature frame every 0\.5 s, from 1 of every 9 captures\. It is not shown: about 2\.0 fewer pictures a second\. Temperatures read about 0\.9 °C higher than stock\./);
+    assert.match(byVersion["14.12.1.24"].variants[0].description, /every 0\.6 s, from 2 of every 16 captures.*about 3\.2 fewer/);
     const text = [];
     await main(["patch", "list"], source, line => text.push(line));
     assert.ok(text.includes("  Frame rate (stock: 7 fps): --rate 14 (14 fps) | --rate 18 (18 fps)"));
-    assert.ok(text.includes("  rate=14,temp-every=0.5s\tNot available yet (pending: S7)"));
+    assert.ok(text.includes("  Temperature frame every (stock: ~0.6 s): --temp-every 0.5s (~0.5 s) | --temp-every 1s (~1 s)"));
+    assert.ok(text.includes("  rate=14,temp-every=0.5s\tTested in the emulator, not yet on a camera"));
+    assert.match(byVersion["14.12.1.24"].variants[1].description, /every 1\.3 s, from 2 of every 32 captures.*Shutter calibrations come a little less often/);
+    assert.match(byVersion["14.12.1.24"].variants[4].description, /about 0\.4 °C higher.*about 7 ms instead of about 15 ms/);
     assert.ok(text.some(line => line.startsWith("  Note: On a real HT-18 the SDK takes every temperature")));
     assert.ok(!text.some(line => line.includes("[xxsssScsssSSSxx]")));
     const letters = [];
     await main(["patch", "list", "--letters"], source, line => letters.push(line));
-    assert.ok(letters.includes("      [xxsssScsssSSSxx] tT tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tT"));
-    assert.ok(letters.includes("      shutter: 4 S from 10, 1 c, 4 x; 28 P from 28, 4 T from 8"));
+    assert.ok(letters.includes("      [xxsssScsssSSSxx] tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTP"));
+    assert.ok(letters.includes("      2.0 s: 43 P from 43, 4 T from 8 | shutter: 4 S from 10, 1 c, 4 x"));
+    assert.ok(letters.includes("      [xxSSSxx] TPPPPPP TPPPPPP TPPPPPP TPPPPPP"));
     assert.equal(source.device.commands.length, 0);
     await main(["patch", "identify", "--json"], source, line => lines.push(JSON.parse(line)));
     assert.equal(lines[1].state, "unknown");

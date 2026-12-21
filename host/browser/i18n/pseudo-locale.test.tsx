@@ -606,7 +606,7 @@ describe('the page in the pseudo language', { timeout: 60_000 }, () => {
         await press('[data-choice="temp-every=1s"]');
         audit('patch: another choice');
         await press('[data-choice="rate=14"]');
-        audit('patch: a choice not available yet');
+        audit('patch: 14 fps, emulator only');
         await press('[data-choice="rate=18"]');
         await press('#patch-compare');
         audit('patch: the compare table');

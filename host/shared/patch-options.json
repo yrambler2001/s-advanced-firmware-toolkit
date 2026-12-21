@@ -156,12 +156,12 @@
     "length": 51712,
     "stockSha256": "5e90e27210ceac59a2ec749c11e34d0d0754e58f824f75e119f070ac366e6d44",
     "timing": {
-      "captureMs": 71.74,
+      "captureMs": 71.737,
       "capturesPerPicture": 2,
       "temperatureCaptures": 1
     },
     "always": [
-      "transfer-fix"
+      "usb-transfer-fix"
     ],
     "options": [
       {
@@ -189,7 +189,7 @@
               18
             ],
             "groups": [
-              "empty-rows"
+              "blank-rows-4"
             ],
             "effects": [
               "offset3101"
@@ -213,13 +213,13 @@
             ],
             "groups": [
               {
-                "group": "S7",
+                "group": "temperature-every-7",
                 "when": {
                   "rate": "14"
                 }
               },
               {
-                "group": "D9",
+                "group": "temperature-every-9",
                 "when": {
                   "rate": "18"
                 }
@@ -234,13 +234,13 @@
             ],
             "groups": [
               {
-                "group": "S14",
+                "group": "temperature-every-14",
                 "when": {
                   "rate": "14"
                 }
               },
               {
-                "group": "D18",
+                "group": "temperature-every-18",
                 "when": {
                   "rate": "18"
                 }
@@ -251,7 +251,7 @@
       }
     ],
     "groups": {
-      "transfer-fix": {
+      "usb-transfer-fix": {
         "edits": [
           {
             "offset": "0x4A7C",
@@ -285,7 +285,7 @@
           }
         ]
       },
-      "empty-rows": {
+      "blank-rows-4": {
         "timing": {
           "captureMs": 56.365
         },
@@ -298,7 +298,83 @@
           }
         ]
       },
-      "D9": {
+      "temperature-every-7": {
+        "timing": {
+          "capturesPerPicture": 1,
+          "picturesPerLoop": 6
+        },
+        "edits": [
+          {
+            "offset": "0x1B62",
+            "before": "000001",
+            "after": "100301",
+            "comment": "row 22 step 0: the no-op capture sends a picture (count stays 2): two pictures per pass"
+          },
+          {
+            "offset": "0x1B98",
+            "before": "000001",
+            "after": "100301",
+            "comment": "row 23 step 0: the no-op capture sends a picture (count stays 2): two pictures per pass"
+          },
+          {
+            "offset": "0x1BC8",
+            "before": "02",
+            "after": "01",
+            "comment": "row 24 count 2 -> 1: one capture per pass, so the loop of rows 20-24 is 7 captures"
+          },
+          {
+            "offset": "0x1BCE",
+            "before": "000001",
+            "after": "100301",
+            "comment": "row 24 step 0: its one capture sends a picture: 6 pictures and one 37 in 7 captures"
+          }
+        ]
+      },
+      "temperature-every-14": {
+        "timing": {
+          "capturesPerPicture": 1,
+          "picturesPerLoop": 13
+        },
+        "edits": [
+          {
+            "offset": "0x1B5C",
+            "before": "02",
+            "after": "04",
+            "comment": "row 22 count 2 -> 4: four picture captures per pass"
+          },
+          {
+            "offset": "0x1B62",
+            "before": "000001100301000000000000",
+            "after": "100301100301100301100301",
+            "comment": "row 22 steps: the no-op capture sends a picture, plus two more picture steps (10 03 01)"
+          },
+          {
+            "offset": "0x1B92",
+            "before": "02",
+            "after": "04",
+            "comment": "row 23 count 2 -> 4: four picture captures per pass"
+          },
+          {
+            "offset": "0x1B98",
+            "before": "000001100301000000000000",
+            "after": "100301100301100301100301",
+            "comment": "row 23 steps: the no-op capture sends a picture, plus two more picture steps (10 03 01)"
+          },
+          {
+            "offset": "0x1BC8",
+            "before": "02",
+            "after": "04",
+            "comment": "row 24 count 2 -> 4: four picture captures per pass"
+          },
+          {
+            "offset": "0x1BCE",
+            "before": "000001100301000000000000",
+            "after": "100301100301100301100301",
+            "comment": "row 24 steps: as rows 22 and 23; row 21 stays stock: 13 pictures and one 37 in 14 captures"
+          }
+        ]
+      },
+      "temperature-every-9": {
         "timing": {
           "capturesPerPicture": 1,
           "picturesPerLoop": 8
@@ -308,35 +384,35 @@
             "offset": "0x1B26",
             "before": "01",
             "after": "02",
-            "comment": "form D9, row 21 count 1 -> 2: two picture captures per pass"
+            "comment": "row 21 count 1 -> 2: two picture captures per pass"
           },
           {
             "offset": "0x1B2F",
             "before": "000000",
             "after": "100301",
-            "comment": "form D9, row 21 steps: one more picture step (10 03 01) after the stock one"
+            "comment": "row 21 step 1: one more picture step (10 03 01) after the stock one"
           },
           {
             "offset": "0x1B62",
             "before": "000001",
             "after": "100301",
-            "comment": "form D9, row 22 steps: the no-op capture publishes (count stays 2): two pictures per pass"
+            "comment": "row 22 step 0: the no-op capture sends a picture (count stays 2): two pictures per pass"
           },
           {
             "offset": "0x1B98",
             "before": "000001",
             "after": "100301",
-            "comment": "form D9, row 23 steps: the no-op capture publishes (count stays 2): two pictures per pass"
+            "comment": "row 23 step 0: the no-op capture sends a picture (count stays 2): two pictures per pass"
           },
           {
             "offset": "0x1BCE",
             "before": "000001",
             "after": "100301",
-            "comment": "form D9, row 24 steps: the no-op capture publishes (count stays 2): 8 pictures in 9 captures"
+            "comment": "row 24 step 0: the no-op capture sends a picture (count stays 2): 8 pictures and one 37 in 9 captures"
           }
         ]
       },
-      "D18": {
+      "temperature-every-18": {
         "timing": {
           "capturesPerPicture": 1,
           "picturesPerLoop": 17
@@ -346,70 +422,63 @@
             "offset": "0x1B26",
             "before": "01",
             "after": "05",
-            "comment": "form D18, row 21 count 1 -> 5: five picture captures per pass (the one row of 5; the others hold 4)"
+            "comment": "row 21 count 1 -> 5: five picture captures per pass (rows 22-24 hold four)"
           },
           {
             "offset": "0x1B2F",
             "before": "000000000000000000000000",
             "after": "100301100301100301100301",
-            "comment": "form D18, row 21 steps: four more picture steps (10 03 01) after the stock one"
+            "comment": "row 21 steps 1-4: four more picture steps (10 03 01) after the stock one"
           },
           {
             "offset": "0x1B5C",
             "before": "02",
             "after": "04",
-            "comment": "form D18, row 22 count 2 -> 4: four picture captures per pass"
+            "comment": "row 22 count 2 -> 4: four picture captures per pass"
           },
           {
             "offset": "0x1B62",
             "before": "000001100301000000000000",
             "after": "100301100301100301100301",
-            "comment": "form D18, row 22 steps: the no-op capture publishes, plus two more picture steps"
+            "comment": "row 22 steps: the no-op capture sends a picture, plus two more picture steps (10 03 01)"
           },
           {
             "offset": "0x1B92",
             "before": "02",
             "after": "04",
-            "comment": "form D18, row 23 count 2 -> 4: four picture captures per pass"
+            "comment": "row 23 count 2 -> 4: four picture captures per pass"
           },
           {
             "offset": "0x1B98",
             "before": "000001100301000000000000",
             "after": "100301100301100301100301",
-            "comment": "form D18, row 23 steps: the no-op capture publishes, plus two more picture steps"
+            "comment": "row 23 steps: the no-op capture sends a picture, plus two more picture steps (10 03 01)"
           },
           {
             "offset": "0x1BC8",
             "before": "02",
             "after": "04",
-            "comment": "form D18, row 24 count 2 -> 4: four picture captures per pass"
+            "comment": "row 24 count 2 -> 4: four picture captures per pass"
           },
           {
             "offset": "0x1BCE",
             "before": "000001100301000000000000",
             "after": "100301100301100301100301",
-            "comment": "form D18, row 24 steps: the no-op capture publishes, plus two more picture steps (17 pictures in 18 captures)"
+            "comment": "row 24 steps: as rows 22 and 23: 17 pictures and one 37 in 18 captures"
           }
         ]
-      },
-      "S7": {
-        "timing": {
-          "capturesPerPicture": 1,
-          "picturesPerLoop": 6
-        },
-        "pending": "the 1-in-7 schedule at stock timing (6 pictures, 1 temperature frame)"
-      },
-      "S14": {
-        "timing": {
-          "capturesPerPicture": 1,
-          "picturesPerLoop": 13
-        },
-        "pending": "the 1-in-14 schedule at stock timing (13 pictures, 1 temperature frame)"
       }
     },
     "tests": {
-      "rate=18,temp-every=0.5s": {
+      "rate=14,temp-every=0.5s": {
         "emulator": true
+      },
+      "rate=14,temp-every=1s": {
+        "emulator": true
+      },
+      "rate=18,temp-every=0.5s": {
+        "emulator": true,
+        "camera": "HT-201"
       },
       "rate=18,temp-every=1s": {
         "emulator": true
@@ -417,19 +486,39 @@
     },
     "letters": {
       "stock": {
-        "label": "Stock, 28 captures (2.0 s) (README, provisional)",
-        "shutter": "",
-        "steady": "PxPxPxPT PxPxPxPT PxPxPxPT PxPx"
+        "label": "Stock (14 fps capture, 4 pictures in 8 captures), 37 every 8 captures — shutter (7 captures) + 2.0 s (28 captures)",
+        "shutter": "xxSSSxx",
+        "steady": "TPxPxPxP TPxPxPxP TPxPxPxP TPxP",
+        "counts": "2.0 s: 14 P from 14, 4 T from 4, 10 x | shutter: 3 S from 3, 4 x",
+        "captureMs": 71.737
+      },
+      "rate=14,temp-every=0.5s": {
+        "label": "14 fps, every 0.5 s — shutter (7 captures) + 2.0 s (28 captures)",
+        "shutter": "xxSSSxx",
+        "steady": "TPPPPPP TPPPPPP TPPPPPP TPPPPPP",
+        "counts": "2.0 s: 24 P from 24, 4 T from 4 | shutter: 3 S from 3, 4 x",
+        "captureMs": 71.737
+      },
+      "rate=14,temp-every=1s": {
+        "label": "14 fps, every 1 s — shutter (7 captures) + 2.0 s (28 captures)",
+        "shutter": "xxSSSxx",
+        "steady": "TPPPPPPPPPPPPP TPPPPPPPPPPPPP",
+        "counts": "2.0 s: 26 P from 26, 2 T from 2 | shutter: 3 S from 3, 4 x",
+        "captureMs": 71.737
       },
       "rate=18,temp-every=0.5s": {
-        "label": "18 fps, 1 in 9, 36 captures (2.0 s) (README, provisional)",
-        "shutter": "",
-        "steady": "PPPPPPPPT PPPPPPPPT PPPPPPPPT PPPPPPPPT"
+        "label": "18 fps, every 0.5 s — shutter (7 captures) + 2.0 s (35 captures)",
+        "shutter": "xxSSSxx",
+        "steady": "TPPPPPPPP TPPPPPPPP TPPPPPPPP TPPPPPPP",
+        "counts": "2.0 s: 31 P from 31, 4 T from 4 | shutter: 3 S from 3, 4 x",
+        "captureMs": 56.365
       },
       "rate=18,temp-every=1s": {
-        "label": "18 fps, 1 in 18, 36 captures (2.0 s) (README, provisional)",
-        "shutter": "",
-        "steady": "PPPPPPPPPPPPPPPPPT PPPPPPPPPPPPPPPPPT"
+        "label": "18 fps, every 1 s — shutter (7 captures) + 2.0 s (35 captures)",
+        "shutter": "xxSSSxx",
+        "steady": "TPPPPPPPPPPPPPPPPP TPPPPPPPPPPPPPPPP",
+        "counts": "2.0 s: 33 P from 33, 2 T from 2 | shutter: 3 S from 3, 4 x",
+        "captureMs": 56.365
       }
     }
   },
@@ -445,7 +534,8 @@
       "temperatureCaptures": 2
     },
     "always": [
-      "patch4"
+      "publish-every-capture",
+      "dma-no-skip"
     ],
     "options": [
       {
@@ -473,10 +563,11 @@
               32
             ],
             "groups": [
-              "rows0-sct80"
+              "rate-32fps"
             ],
             "effects": [
-              "offset141224"
+              "offset141224",
+              "fetchWindow"
             ]
           }
         ]
@@ -503,7 +594,7 @@
               1
             ],
             "groups": [
-              "p21skip"
+              "temperature-from-1-capture"
             ],
             "effects": [
               "oneCapture"
@@ -533,14 +624,17 @@
               1
             ],
             "groups": [
-              "loop32"
+              "temperature-loop-32"
+            ],
+            "effects": [
+              "shutterLess"
             ]
           }
         ]
       }
     ],
     "groups": {
-      "patch4": {
+      "publish-every-capture": {
         "timing": {
           "capturesPerPicture": 1,
           "picturesPerLoop": 14
@@ -550,26 +644,30 @@
             "offset": "0x8B66",
             "before": "2305000123340301",
             "after": "2321030123210301",
-            "comment": "steady page 22 (loop 21-25): seed/mean2 -> two copies with the push bit: both captures are published"
+            "comment": "steady page 22: seed, mean2_slew -> two copies with the push bit: both captures are sent as pictures"
           },
           {
             "offset": "0x8BAA",
             "before": "23050001231100012312000123330301",
             "after": "23210301232103012321030123210301",
-            "comment": "steady page 23: seed/accumulate/accumulate/mean4 -> four copies with the push bit: every capture is published"
+            "comment": "steady page 23: seed, agree2, agree3, mean4_agree -> four copies with the push bit: every capture is a picture"
           },
           {
             "offset": "0x8BEE",
             "before": "23050001231100012312000123330301",
             "after": "23210301232103012321030123210301",
-            "comment": "steady page 24: the same four copies with the push bit, no 4-frame mean"
+            "comment": "steady page 24: the same four copies with the push bit, no 4-capture mean"
           },
           {
             "offset": "0x8C32",
             "before": "23050001231100012312000123330301",
             "after": "23210301232103012321030123210301",
-            "comment": "steady page 25: the same; counts, next pointers and page 21 (its type-0x25 frame) stay stock (8 -> 32 Hz)"
-          },
+            "comment": "steady page 25: the same; page 21 (the type-37 frame) and the shutter detour pages stay stock"
+          }
+        ]
+      },
+      "dma-no-skip": {
+        "edits": [
           {
             "offset": "0x1B1E",
             "before": "c0b1",
@@ -578,7 +676,7 @@
           }
         ]
       },
-      "rows0-sct80": {
+      "rate-32fps": {
         "timing": {
           "captureMs": 31.063
         },
@@ -587,17 +685,17 @@
             "offset": "0x2110",
             "before": "2b22",
             "after": "0022",
-            "comment": "load_settings_or_default: movs r2,#43 -> #0, settings +0x18 on pages 0 and 1: 0 blank rows, as the Seek Scan (goes with the SCT edit)"
+            "comment": "load_settings_or_default: movs r2,#43 -> #0, settings +0x18/+0x58: 0 blank rows, capture 39.41 -> 31.06 ms"
           },
           {
             "offset": "0x1634",
             "before": "b83a0c00",
             "after": "50000000",
-            "comment": "capture_engine_start pool word: SCT MATCH1/MATCHREL1 801,464 -> 80, as the Seek Scan: capture 39.411 -> 31.063 ms (goes with the rows edit)"
+            "comment": "capture_engine_start pool word: SCT MATCH1 801,464 -> 80 counts, the gate over the blank rows; goes with +0x2110"
           }
         ]
       },
-      "p21skip": {
+      "temperature-from-1-capture": {
         "timing": {
           "temperatureCaptures": 1
         },
@@ -606,27 +704,76 @@
             "offset": "0x88BD",
             "before": "00",
             "after": "01",
-            "comment": "page 12 enters page 21 at substep 1 (reset 0 -> 1): the temperature frame's seed capture is skipped"
-          },
-          {
-            "offset": "0x8C31",
-            "before": "00",
-            "after": "01",
-            "comment": "page 25 enters page 21 at substep 1 (reset 0 -> 1), as page 12"
+            "comment": "page 12 (the shutter detour's end) reset 0 -> 1: page 21 is entered at its substep 1"
           },
           {
             "offset": "0x8B27",
             "before": "34",
             "after": "21",
-            "comment": "page 21 substep 1: mean2_slew -> copy with the push bit: the temperature frame (type 0x25) from one capture"
+            "comment": "page 21 substep 1 op mean2_slew+push -> copy+push: the type-37 frame is this one capture"
+          },
+          {
+            "offset": "0x8C31",
+            "before": "00",
+            "after": "01",
+            "comment": "page 25 (the picture loop's end) reset 0 -> 1: page 21 is entered at its substep 1"
           }
         ]
       },
-      "loop32": {
+      "temperature-loop-32": {
         "timing": {
           "picturesPerLoop": 30
         },
-        "pending": "the 32-capture loop (30 pictures and the temperature frame's captures)"
+        "edits": [
+          {
+            "offset": "0x8B62",
+            "before": "02",
+            "after": "06",
+            "comment": "page 22 count 2 -> 6: six picture captures per pass"
+          },
+          {
+            "offset": "0x8B6E",
+            "before": "00000000000000000000000000000000",
+            "after": "23210301232103012321030123210301",
+            "comment": "page 22 steps 2-5: four more copies with the push bit (23 21 03 01), each capture a picture"
+          },
+          {
+            "offset": "0x8BA6",
+            "before": "04",
+            "after": "08",
+            "comment": "page 23 count 4 -> 8: eight picture captures per pass"
+          },
+          {
+            "offset": "0x8BBA",
+            "before": "00000000000000000000000000000000",
+            "after": "23210301232103012321030123210301",
+            "comment": "page 23 steps 4-7: four more copies with the push bit (23 21 03 01)"
+          },
+          {
+            "offset": "0x8BEA",
+            "before": "04",
+            "after": "08",
+            "comment": "page 24 count 4 -> 8: eight picture captures per pass"
+          },
+          {
+            "offset": "0x8BFE",
+            "before": "00000000000000000000000000000000",
+            "after": "23210301232103012321030123210301",
+            "comment": "page 24 steps 4-7: four more copies with the push bit (23 21 03 01)"
+          },
+          {
+            "offset": "0x8C2E",
+            "before": "04",
+            "after": "08",
+            "comment": "page 25 count 4 -> 8: eight picture captures per pass"
+          },
+          {
+            "offset": "0x8C42",
+            "before": "00000000000000000000000000000000",
+            "after": "23210301232103012321030123210301",
+            "comment": "page 25 steps 4-7: four more copies; the loop 21-25 is 2 + 6 + 8 + 8 + 8 = 32 captures"
+          }
+        ]
       }
     },
     "tests": {
@@ -634,38 +781,98 @@
         "emulator": true,
         "camera": "bench board, Seek Scan calibration"
       },
+      "rate=25,temp-from=2,temp-every=1s": {
+        "emulator": true,
+        "camera": "bench board, Seek Scan calibration"
+      },
       "rate=25,temp-from=1,temp-every=0.5s": {
-        "emulator": true
+        "emulator": true,
+        "camera": "bench board, Seek Scan calibration"
+      },
+      "rate=25,temp-from=1,temp-every=1s": {
+        "emulator": true,
+        "camera": "bench board, Seek Scan calibration"
       },
       "rate=32,temp-from=2,temp-every=0.5s": {
         "emulator": true,
         "camera": "bench board, Seek Scan calibration"
       },
+      "rate=32,temp-from=2,temp-every=1s": {
+        "emulator": true,
+        "camera": "bench board, Seek Scan calibration"
+      },
       "rate=32,temp-from=1,temp-every=0.5s": {
+        "emulator": true,
+        "camera": "bench board, Seek Scan calibration"
+      },
+      "rate=32,temp-from=1,temp-every=1s": {
         "emulator": true,
         "camera": "bench board, Seek Scan calibration"
       }
     },
     "letters": {
       "stock": {
-        "label": "Stock: shutter (15 captures) + 36 captures (FW-V1 HT18_14_12_1_24_FRAME_RATE.md sec. 3.6, provisional)",
+        "label": "Stock (25 fps capture, 4 captures a picture), 37 every 16 captures — shutter (15 captures) + 2.0 s (51 captures)",
         "shutter": "xxsssScsssSSSxx",
-        "steady": "tT tTpPpppPpppPpppP tTpPpppPpppPpppP tT"
+        "steady": "tTpPpppPpppPpppP tTpPpppPpppPpppP tTpPpppPpppPpppP tTp",
+        "counts": "2.0 s: 12 P from 43, 4 T from 8 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 39.411
       },
       "rate=25,temp-from=2,temp-every=0.5s": {
-        "label": "25 fps, T from 2 captures: shutter (15 captures) + 36 captures (FW-V1 HT18_14_12_1_24_FRAME_RATE.md sec. 3.6, provisional)",
+        "label": "25 fps, from 2 captures, 16-capture loop — shutter (15 captures) + 2.0 s (51 captures)",
         "shutter": "xxsssScsssSSSxx",
-        "steady": "tT tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tT"
+        "steady": "tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTP",
+        "counts": "2.0 s: 43 P from 43, 4 T from 8 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 39.411
+      },
+      "rate=25,temp-from=2,temp-every=1s": {
+        "label": "25 fps, from 2 captures, 32-capture loop — shutter (15 captures) + 2.0 s (51 captures)",
+        "shutter": "xxsssScsssSSSxx",
+        "steady": "tTPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP tTPPPPPPPPPPPPPPPPP",
+        "counts": "2.0 s: 47 P from 47, 2 T from 4 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 39.411
+      },
+      "rate=25,temp-from=1,temp-every=0.5s": {
+        "label": "25 fps, from 1 capture, 16-capture loop — shutter (15 captures) + 2.0 s (51 captures)",
+        "shutter": "xxsssScsssSSSxx",
+        "steady": "TPPPPPPPPPPPPPP TPPPPPPPPPPPPPP TPPPPPPPPPPPPPP TPPPPP",
+        "counts": "2.0 s: 47 P from 47, 4 T from 4 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 39.411
+      },
+      "rate=25,temp-from=1,temp-every=1s": {
+        "label": "25 fps, from 1 capture, 32-capture loop — shutter (15 captures) + 2.0 s (51 captures)",
+        "shutter": "xxsssScsssSSSxx",
+        "steady": "TPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP TPPPPPPPPPPPPPPPPPPP",
+        "counts": "2.0 s: 49 P from 49, 2 T from 2 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 39.411
       },
       "rate=32,temp-from=2,temp-every=0.5s": {
-        "label": "32 fps, T from 2 captures: shutter (15 captures) + 49 captures (FW-V1 HT18_14_12_1_24_FRAME_RATE.md sec. 3.6, provisional)",
+        "label": "32 fps, from 2 captures, 16-capture loop — shutter (15 captures) + 2.0 s (64 captures)",
         "shutter": "xxsssScsssSSSxx",
-        "steady": "tT tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPP"
+        "steady": "tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP tTPPPPPPPPPPPPPP",
+        "counts": "2.0 s: 56 P from 56, 4 T from 8 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 31.063
+      },
+      "rate=32,temp-from=2,temp-every=1s": {
+        "label": "32 fps, from 2 captures, 32-capture loop — shutter (15 captures) + 2.0 s (64 captures)",
+        "shutter": "xxsssScsssSSSxx",
+        "steady": "tTPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP tTPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+        "counts": "2.0 s: 60 P from 60, 2 T from 4 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 31.063
       },
       "rate=32,temp-from=1,temp-every=0.5s": {
-        "label": "32 fps, T from 1 capture: shutter (15 captures) + 49 captures (FW-V1 HT18_14_12_1_24_FRAME_RATE.md sec. 3.6, provisional)",
+        "label": "32 fps, from 1 capture, 16-capture loop — shutter (15 captures) + 2.0 s (64 captures)",
         "shutter": "xxsssScsssSSSxx",
-        "steady": "T TPPPPPPPPPPPPPP TPPPPPPPPPPPPPP TPPPPPPPPPPPPPP TPP"
+        "steady": "TPPPPPPPPPPPPPP TPPPPPPPPPPPPPP TPPPPPPPPPPPPPP TPPPPPPPPPPPPPP TPPP",
+        "counts": "2.0 s: 59 P from 59, 5 T from 5 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 31.063
+      },
+      "rate=32,temp-from=1,temp-every=1s": {
+        "label": "32 fps, from 1 capture, 32-capture loop — shutter (15 captures) + 2.0 s (64 captures)",
+        "shutter": "xxsssScsssSSSxx",
+        "steady": "TPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP TPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP TP",
+        "counts": "2.0 s: 61 P from 61, 3 T from 3 | shutter: 4 S from 10, 1 c, 4 x",
+        "captureMs": 31.063
       }
     }
   }

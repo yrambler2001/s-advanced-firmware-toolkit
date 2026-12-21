@@ -197,6 +197,12 @@ export default {
   /** Seek Scan and HT-18 are camera models: keep them. */
   'patchEffect.offset141224':
     "Temperatures read about 0.4 °C higher than stock. Measured on a test board with a Seek Scan's calibration; not measured on an HT-18.",
+  /** "Shutter calibrations": the camera closes its shutter to recalibrate; keep the numbers as they are. */
+  'patchEffect.shutterLess':
+    'Shutter calibrations come a little less often (after 49/113/177/273 captures instead of 33/97/161/257; e.g. every 4.45 s instead of 3.82 s at 25 fps in the first minutes).',
+  /** "The app": the program on the phone or computer that shows the picture. "The bench Mac": the computer of the test bench. */
+  'patchEffect.fetchWindow':
+    'The app has less time to fetch each frame (about 7 ms instead of about 15 ms), so a busy phone or computer loses a few more frames (on the bench Mac, 5-9 in 800).',
   'patchEffect.oneCapture':
     'One more picture per temperature frame; slightly noisier temperatures (stock already uses a single capture for most pixels).',
   /** SDK: the camera maker's software library. Keep the hex address. */
@@ -206,7 +212,7 @@ export default {
   'patchStatus.unavailable': 'Not available yet',
   /** `{camera}` names the camera or board (data, in English): keep it. */
   'patchStatus.both': 'Tested in the emulator and on a camera ({camera})',
-  'patchStatus.emulator': 'Tested in the emulator',
+  'patchStatus.emulator': 'Tested in the emulator, not yet on a camera',
   'patchStatus.camera': 'Tested on a camera ({camera})',
   'patchStatus.untested': 'Not tested yet',
 
